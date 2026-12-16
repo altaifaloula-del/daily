@@ -42,10 +42,11 @@ import { homeOrderKey, mergeOrder, moveId, arrowDelta, readOrder, writeOrder } f
 import { shellOn, shellHub, shellApp } from './ui-shell.js';
 import { ui3Nodes } from './ui3-icons.js';   // v56.226: أيقونات تطبيقات مُتوازن الملوّنة (واجهة v3 وحدها)   // نموذج أولي «واجهة العمل v2» (shell-proto-87) — معطّل افتراضيًا (org.uiShell.v2)
 import { GripVertical } from 'lucide-react';
-import { cloud, KEYS, kb, authApi, brKey, bfKey, lybKey, pushApi, accessMfaNeeded, ACCESS_MFA_MSG } from './storage';
+import { cloud, KEYS, kb, authApi, brKey, bfKey, lybKey, hrPinKey, pushApi, accessMfaNeeded, ACCESS_MFA_MSG } from './storage';
 import { meterAdd, auditPoller, pollLoop, LISTEN_PAUSE_MS, VIS_REFRESH_GAP_MS } from './read-guard.js';   // v56.78.1 خفض القراءات
 import { InfoNote } from './mods/ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 import { infoTipsOn, setInfoTips, uiCfgDir } from './infotips.js';
+import { posDirBcs } from './pos-barcode.js';   // v56.270 نقطة البيع للمعارض م1: الباركود (org.posCfg.barcode، معطّل افتراضيًا)
 import { hrsSplit, hrsStrip, slipSourceAmount } from './hr-sign.js';   // v56.262 (H3d) وضع الفصل: نسخة الفرع بلا مبالغ
 import { hrpMode, hrpElsFor, hrpLoadParts, hrpView, hrpPrepareSave, hrpDocId, hrpPayrollReady, hrpPayAdds, HRP_PAY_MSG, hrpSetLoaded, hrpStrip, HRP_ELS, hrpCan, hrpCanAll, hrpTotals, hrpBrTot, hrpCalc, hrpTot } from './hr-pii.js';   // v56.239 (H2a) حجب بيانات الموظفين الحساسة — مطفأ افتراضيًا   // v56.86
 
@@ -1000,14 +1001,27 @@ async function posMonthsRead(b, doc, useCache) {
 }
 /** قراءة مستند الفرع «مجمّعًا» — tryMode كـ cloud.tryGet (يميّز الرفض)، وإلا كـ cloud.get */
 async function brRead(b, tryMode) {
-  const r = tryMode ? await cloud.tryGet(brKey(b)) : { ok: true, value: await cloud.get(brKey(b), null) };
-  if (r.denied || !posSplitOn(r.value)) return r;
-  const M = await posMonthsRead(b, r.value, !tryMode);   // v56.71.1: الذاكرة للعرض فقط؛ مسار الكتابة من الخادم
-  return { ...r, value: posJoin(r.value, M.vals), ...(M.failed ? { failed: true } : {}), ...(M.denied ? { denied: true } : {}) };
+  let r = tryMode ? await cloud.tryGet(brKey(b)) : { ok: true, value: await cloud.get(brKey(b), null) };
+  if (!r.denied && posSplitOn(r.value)) {
+    const M = await posMonthsRead(b, r.value, !tryMode);   // v56.71.1: الذاكرة للعرض فقط؛ مسار الكتابة من الخادم
+    r = { ...r, value: posJoin(r.value, M.vals), ...(M.failed ? { failed: true } : {}), ...(M.denied ? { denied: true } : {}) };
+  }
+  if (r.denied || !PIN_ON.has(b)) return r;   // v56.274: الفرع غير المنقول كما كان حرفيًا (بلا أي قراءة إضافية)
+  const P = await pinRead(b, tryMode);
+  if (P.denied) return { ...r, denied: true };
+  if (!P.failed) PIN_MC.set(b, P.value || null);
+  return { ...r, value: pinJoin(r.value, P.value), ...(P.failed ? { failed: true } : {}) };
 }
 async function brCompose(b, v) { if (!posSplitOn(v)) return v; const M = await posMonthsRead(b, v, true); return posJoin(v, M.vals); }   // v56.71.1: الاستماع يقرأ الأشهر المفتوحة فقط
+/** v56.274: الاستماع للفرع المنقول — تُضم أرقامه من ذاكرة مستندها (بلا قراءة)؛ وغير المنقول كما هو */
+const pinCompose = (b, v) => PIN_ON.has(b) ? pinJoin(v, PIN_MC.has(b) ? PIN_MC.get(b) : undefined) : v;
 /** كتابة مستند الفرع (مجمّعًا) — المفصول: الأشهر المتغيرة فقط ثم المستند الصغير؛ تعيد 'ok' | 'conflict' | 'fail' */
 async function brWrite(b, doc, prev) {
+  if (prev && prev._pinSrc !== undefined) {   // v56.274: الفرع المنقول — الأرقام إلى مستندها، والحقل القديم يمرّ كما هو
+    const P = await pinWritePart(b, doc, prev);
+    if (!P.doc) return P.r;
+    doc = P.doc;
+  }
   if (!posSplitOn(prev) && !posSplitOn(doc)) return cloud.setIfUnchanged(brKey(b), doc);
   const lg = new Set((prev && prev._posLegacy) || []);
   const S = posSplitDoc(doc, (prev && prev.posMonths) || []), P = posSplitDoc({ ...(prev || {}), posOrders: ((prev && prev.posOrders) || []).filter(o => !lg.has(o.id)) });
@@ -1036,18 +1050,237 @@ async function posSplitBranch(b) {
 async function posUnsplitBranch(b) {
   const r = await brRead(b, true); if (r.denied || r.failed) return { ok: false, err: 'تعذّرت قراءة الفرع أو أحد أشهره' };
   const doc = r.value || {}; if (!posSplitOn(doc)) return { ok: true, already: true };
-  const { posMonths, _posLegacy, ...rest } = doc; const w = await cloud.setIfUnchanged(brKey(b), rest);
+  const { posMonths, _posLegacy, ...rest } = doc; const w = await cloud.setIfUnchanged(brKey(b), pinStrip(rest));   // v56.274: لا تُكتب أرقام مستند PIN في الحقل القديم
   return w === 'ok' ? { ok: true, n: (doc.posOrders || []).length } : { ok: false, err: 'تعذّر تحديث مستند الفرع (' + w + ')' };
 }
 
+/* ===== v56.274 — HR-07 (قرار المالك 2026-12-14 «نعم انقلها»): أرقام PIN وبطاقات QR في مستند خاص لكل فرع rms8_pin_<b> =====
+   يكتبه HR_PIN_WRITERS وحدهم (قواعد Firestore: [ROLES:HRPIN])، ويقرؤه كل عضو في الفرع كما اليوم (الكشك يتحقق في المتصفح).
+   • المفتاح org.hrPinDoc.branches (ومرآته في الدليل) يكتبه المسؤول وحده. غيابه = السلوك القديم حرفيًا بلا أي قراءة إضافية.
+   • الفرع المنقول: الأرقام من مستندها وحده، وما في الحقل القديم بمستند الفرع **يُتجاهل ولا يُدمج** (يكتبه أي عضو والقواعد لا ترى داخله)،
+     والحفظ العادي يمرّره كما هو؛ لا يغيّره إلا النقل والتراجع.
+   • hrPins يبقى في BR_COLS: كل الشاشات تعمل على ops.hrPins المدمجة؛ الفصل عند حواف التخزين فقط (كفصل فواتير نقطة البيع v52.7). */
+const PIN_COLS = ['hrPins'];
+const PIN_MIN_CV = 587400;   // v56.274 — لا نقل قبل رفع الإصدار الإلزامي إليه: الأجهزة الأقدم تقرأ الحقل القديم وحده
+const PIN_ON = new Set(), PIN_MC = new Map();
+const PIN_EMP = new Map();   // F1 (مراجعة الأمن): رقم الموظف ← فرعه من المنشأة/الدليل — لمعرفة من يغطيه فرع منقول عند التجميع
+/** فروع المفتاح من المنشأة أو الدليل — معرّفات فقط */
+function pinBranchesOf(o) { const h = o && o.hrPinDoc; return Array.isArray(h && h.branches) ? [...new Set(h.branches.filter(x => typeof x === 'string' && x))] : []; }
+/** يضبط فروع الوضع الجديد من المنشأة/الدليل المقروء؛ يعيد true إن تغيّرت (لإعادة بناء الاستماع) */
+function pinModeSet(o) {
+  if (!o || typeof o !== 'object') return false;
+  PIN_EMP.clear(); (Array.isArray(o.employees) ? o.employees : []).forEach(e => { if (e && e.id) PIN_EMP.set(e.id, e.branchId || ''); });
+  const nx = pinBranchesOf(o);
+  if (nx.length === PIN_ON.size && nx.every(b => PIN_ON.has(b))) return false;
+  PIN_ON.clear(); nx.forEach(b => PIN_ON.add(b)); return true;
+}
+const pinModeOf = () => [...PIN_ON].sort();
+const pinMcPut = (b, v) => { PIN_MC.set(b, v || null); };
+/** الضم (نقي): الأرقام من مستندها وحده — والحقل القديم يُحفظ في _pinLegacy ليمر كما هو عند الكتابة */
+function pinJoin(brVal, pinVal) {
+  const v = brVal || {};
+  const legacy = Object.prototype.hasOwnProperty.call(v, '_pinLegacy') ? (v._pinLegacy || []) : (Array.isArray(v.hrPins) ? v.hrPins : []);
+  const src = pinVal && Array.isArray(pinVal.hrPins) ? pinVal.hrPins : [];
+  const { _pinMissing, ...rest } = v;
+  return { ...rest, hrPins: src, _pinSrc: src, _pinLegacy: legacy, ...(pinVal ? {} : { _pinMissing: true }) };
+}
+/** عكس الضم (نقي): مستند الفرع كما يُخزَّن — بلا علامات، والحقل القديم كما قُرئ */
+function pinStrip(doc, prev) {
+  const { _pinSrc, _pinLegacy, _pinMissing, ...d } = doc || {};
+  const p = prev || doc || {};
+  return p._pinSrc !== undefined ? { ...d, hrPins: p._pinLegacy || [] } : d;
+}
+async function pinRead(b, tryMode) {
+  const k = hrPinKey(b);
+  if (!tryMode) return { ok: true, value: await cloud.get(k, undefined) };
+  const pk = cloud.peek(k); if (pk) return { ok: true, value: pk };   // v56.69: بلا قراءة متى طابقت البصمة (الكتابة المشروطة تحمي)
+  return cloud.tryGet(k);
+}
+/** كتابة الفرع المنقول: (1) مستند الأرقام إن تغيّرت (2) الحقل القديم يمر كما هو (3) لا يُكتب مستند الفرع إن لم يتغير غيرها */
+/** مراجعة الأمن (الجولة الثانية): سجل مستند أرقام الفرع b مقبول فقط إن كان لفرعه b ولموظف فرعه b (أو لا يُعرف فرعه) */
+const pinOwn = (b, empBr = PIN_EMP) => (p) => !!p && typeof p === 'object' && p.branchId === b && (!empBr.get(p.employeeId) || empBr.get(p.employeeId) === b);
+async function pinWritePart(b, doc, prev) {
+  // ما استبعده pinOwn عند القراءة يبقى في المستند كما هو (مثل الحقل القديم) ولا يُقارن — كي لا يحاول كل حفظ (ولو من الكاشير) إعادة كتابة مستند الأرقام
+  const src = Array.isArray(prev._pinSrc) ? prev._pinSrc : [], own = pinOwn(b);
+  const mine = ((doc && doc.hrPins) || []).filter(own), kept = src.filter(p => !own(p));
+  // رقم جديد أو معدّل لا يقبله pinOwn (فرع الموظف في الذاكرة لم يُحدَّث بعد نقله مثلًا): فشل صريح بدل إسقاطه بصمت
+  const srcJ = new Set(src.map(p => JSON.stringify(p)));
+  if (((doc && doc.hrPins) || []).some(p => !own(p) && !srcJ.has(JSON.stringify(p)))) return { r: 'fail' };
+  if (JSON.stringify(mine) !== JSON.stringify(src.filter(own))) {
+    const want = mine.concat(kept);
+    const pv = { b, hrPins: want, rev: ((PIN_MC.get(b) || {}).rev || 0) + 1, wtag: (doc && doc.wtag) || uid('w') };
+    const r = await cloud.setIfUnchanged(hrPinKey(b), pv);
+    if (r !== 'ok') return { r };
+    PIN_MC.set(b, pv);
+  }
+  const d2 = pinStrip(doc, prev);
+  const other = BR_COLS.some(c => !PIN_COLS.includes(c) && JSON.stringify(d2[c] || []) !== JSON.stringify(prev[c] || []));
+  return other ? { doc: d2 } : { r: 'ok' };
+}
+const pinFmt = (h) => !h ? '' : /^p2\$/.test(String(h)) ? 'p2' : 'sha';
+/** المعاينة (نقية، بلا كتابة): ما يُنقل لفرع. rows بلا أي قيمة تجزئة. _target (فيه التجزئات) للتنفيذ وحده — لا يُعرض.
+ *  • الفرع غير المنقول (on=false): الحقل القديم هو المرجع وحده — مستند أرقام قائم (بقي بعد تراجع) قديم ويُستبدل، كي لا يعود رقم أُلغي أو غُيّر بعد التراجع.
+ *  • الفرع المنقول (on=true): لا يُنقل شيء؛ ما في الحقل القديم مُتجاهَل ويُفرَّغ (ما عدا اليتيم).
+ *  قرار المالك (البندان 3 و4): تبقى التجزئات كما هي، واليتيم (موظف غير نشط في الفرع أو بلا رقم موظف) لا يُنقل ولا يُحذف ويبقى في الحقل القديم */
+function pinPlanOf(org, b, brVal, pinVal, on) {
+  const legacy = (((brVal || {}).hrPins) || []).filter(p => p && typeof p === 'object');
+  const cur = pinVal && Array.isArray(pinVal.hrPins) ? pinVal.hrPins : null;
+  const emps = (org && org.employees) || [];
+  const active = new Set(emps.filter(e => e && e.isActive !== false && e.branchId === b).map(e => e.id));
+  const nameOf = (id) => ((emps.find(e => e && e.id === id) || {}).name) || '';
+  const byEmp = new Map(), dupN = new Map();
+  legacy.forEach(p => { const k = p.employeeId; if (!k) return; dupN.set(k, (dupN.get(k) || 0) + 1); const a = byEmp.get(k); if (!a || String(p.updatedAt || '') >= String(a.updatedAt || '')) byEmp.set(k, p); });
+  const target = on ? [...(cur || [])] : [], rows = [];
+  for (const [k, p] of byEmp) {
+    const act = !active.has(k) ? 'orphan' : on ? 'ignored' : 'move';
+    if (act === 'move') target.push({ ...p, branchId: p.branchId || b });
+    rows.push({ employeeId: k, name: nameOf(k), hasPin: !!p.pinHash, hasBadge: !!p.badgeHash, format: pinFmt(p.pinHash), updatedAt: p.updatedAt || '', dup: dupN.get(k) > 1 ? dupN.get(k) : 0, act });
+  }
+  const noEmp = legacy.filter(p => !p.employeeId).length;
+  const inLegacy = new Set(byEmp.keys()), inCur = new Set((cur || []).map(p => p && p.employeeId));
+  const leftover = emps.filter(e => e && e.branchId === b && e.attendancePinHash && !inLegacy.has(e.id) && !inCur.has(e.id)).map(e => ({ employeeId: e.id, name: e.name || '' }));
+  const n = (a) => rows.filter(r => r.act === a).length;
+  return { b, on: !!on, legacyN: legacy.length, pinExists: pinVal !== undefined && pinVal !== null, pinN: cur ? cur.length : 0, moveN: n('move'), ignoredN: n('ignored'),
+    dupN: rows.filter(r => r.dup).length, orphanN: n('orphan') + noEmp, noEmp, leftover, rows, _target: target };
+}
+/** ما يبقى في الحقل القديم بعد النقل: اليتيم وحده (لا يُحذف شيء لم يُنقل) */
+const pinKeepLegacy = (org, b, legacy) => { const act = new Set(((org && org.employees) || []).filter(e => e && e.isActive !== false && e.branchId === b).map(e => e.id)); return (legacy || []).filter(p => p && (!p.employeeId || !act.has(p.employeeId))); };
+/** تطابق ما قُرئ مع الهدف: العدد و(pinHash، badgeHash) لكل موظف */
+function pinSame(val, target) {
+  const L = (val && Array.isArray(val.hrPins)) ? val.hrPins : null; if (!L || L.length !== (target || []).length) return false;
+  const m = new Map(L.map(p => [p.employeeId, p]));
+  return (target || []).every(t => { const p = m.get(t.employeeId); return !!p && (p.pinHash || '') === (t.pinHash || '') && (p.badgeHash || '') === (t.badgeHash || ''); });
+}
+/** شروط النقل (نقية): مسؤول النظام، والإصدار الإلزامي ≥ PIN_MIN_CV (بلا سحابة: لا حد) */
+function pinMovePre(me, rel, live) {
+  if (!me || !(ROLES[me.role] || {}).admin) return 'نقل أرقام PIN لمسؤول النظام فقط';
+  if (live && !rel) return 'تعذّرت قراءة الإصدار الإلزامي — أعد المحاولة';
+  if (rel && (Number(rel.minCv) || 0) < PIN_MIN_CV) return 'ارفع الإصدار الإلزامي أولًا (افتح المنصة بحساب المدير بهذا الإصدار) — وإلا بقي جهاز قديم يقرأ الأرقام من مستند الفرع';
+  return '';
+}
+const PIN_READ_ERR = 'تعذّرت قراءة مستند الفرع أو مستند الأرقام أو الإعدادات — لم يتغير شيء';
+/** المعاينة لفرع: قراءة فقط، صفر كتابة */
+async function pinSplitPlan(b) {
+  const [rb, rp, ro] = await Promise.all([cloud.tryGet(brKey(b)), cloud.tryGet(hrPinKey(b)), cloud.tryGet(KEYS.org)]);
+  if (rb.denied || rb.failed || rp.denied || rp.failed || ro.denied || ro.failed || !ro.value) return { ok: false, err: PIN_READ_ERR };
+  return { ok: true, ...pinPlanOf(ro.value, b, rb.value, rp.value, pinBranchesOf(ro.value).includes(b)) };
+}
+/** إزالة ما نُقل من الحقل القديم (يبقى اليتيم) — كتابة مشروطة مع إعادة القراءة حتى 5 مرات */
+async function pinStripLegacy(org, b) {
+  for (let i = 0; i < 5; i++) {
+    const r = await cloud.tryGet(brKey(b)); if (r.denied || r.failed) return 'fail';
+    const raw = r.value || {}; const L = raw.hrPins || [], keep = pinKeepLegacy(org, b, L);
+    if (keep.length === L.length) return 'ok';
+    const w = await cloud.setIfUnchanged(brKey(b), { ...raw, hrPins: keep });
+    if (w === 'ok') return 'ok'; if (w !== 'conflict') return w;
+  }
+  return 'conflict';
+}
+/** النقل لفرع (مسؤول النظام، بعد موافقة المالك): نسخة احتياطية ← مستند الأرقام ← تحقق بإعادة القراءة ← المفتاح (المنشأة ثم الدليل) ← تفريغ ما نُقل من الحقل القديم.
+ *  opts: { rel: platform/release، backup: async () => true } — فشل أي خطوة قبل المفتاح لا يغيّر سلوك أي جهاز */
+async function pinSplitBranch(b, me, opts = {}) {
+  const pre = pinMovePre(me, opts.rel, cloud.live); if (pre) return { ok: false, err: pre };
+  const [rb, rp, ro] = await Promise.all([cloud.tryGet(brKey(b)), cloud.tryGet(hrPinKey(b)), cloud.tryGet(KEYS.org)]);
+  if (rb.denied || rb.failed || rp.denied || rp.failed || ro.denied || ro.failed || !ro.value) return { ok: false, err: PIN_READ_ERR };
+  let org = ro.value; const wasOn = pinBranchesOf(org).includes(b) && rp.value !== undefined && rp.value !== null;
+  const P = pinPlanOf(org, b, rb.value, rp.value, wasOn);
+  if (wasOn && pinKeepLegacy(org, b, (rb.value || {}).hrPins).length === P.legacyN) return { ok: true, already: true, n: 0 };
+  if (!wasOn) {
+    try { if (typeof opts.backup !== 'function' || !(await opts.backup())) return { ok: false, err: 'تعذّرت النسخة الاحتياطية قبل النقل — لم يتغير شيء' }; }
+    catch { return { ok: false, err: 'تعذّرت النسخة الاحتياطية قبل النقل — لم يتغير شيء' }; }
+    const by = (me && (me.email || me.name)) || '';
+    const pv = { b, hrPins: P._target, rev: (((rp.value || {}).rev) || 0) + 1, wtag: uid('w'), movedAt: nowISO(), movedBy: by };
+    const w = await cloud.setIfUnchanged(hrPinKey(b), pv); if (w !== 'ok') return { ok: false, err: 'تعذّرت كتابة مستند الأرقام (' + w + ') — لم يتغير سلوك أي جهاز' };
+    const g = await cloud.tryGet(hrPinKey(b));
+    if (g.denied || g.failed || !pinSame(g.value, P._target)) return { ok: false, err: 'فشل التحقق من مستند الأرقام بعد كتابته — لم يُفعَّل النقل ولم يُمس مستند الفرع' };
+    PIN_MC.set(b, g.value);
+    const org2 = { ...org, hrPinDoc: { branches: [...new Set([...pinBranchesOf(org), b])].sort(), at: nowISO(), by } };
+    const wo = await cloud.setIfUnchanged(KEYS.org, org2); if (wo !== 'ok') return { ok: false, err: 'تعذّر حفظ المفتاح في الإعدادات (' + wo + ') — مستند الأرقام محفوظ، أعد المحاولة' };
+    org = org2;
+  }
+  // المرآة في الدليل تسبق التفريغ دائمًا: جهاز فرع بلا المفتاح يقرأ الحقل القديم الذي ما زال يحمل الأرقام
+  if (!(await cloud.set(KEYS.dir, dirOf(org)))) return { ok: false, partial: true, err: 'فُعّل النقل في الإعدادات لكن تعذّر تحديث الدليل — أعد المحاولة (لم يُفرَّغ الحقل القديم)' };
+  pinModeSet(org);
+  const s = await pinStripLegacy(org, b);
+  return { ok: true, n: wasOn ? 0 : P.moveN, orphans: P.orphanN, leftover: P.leftover.length, already: wasOn, stripped: s === 'ok', ...(s === 'ok' ? {} : { stripErr: s }) };
+}
+/** معاينة التراجع (نقية): ما يعود للحقل القديم. «المتأخر» = سجل في الحقل القديم تاريخ تحديثه بعد النقل (movedAt) — كُتب بعد النقل
+ *  والحقل مُتجاهَل، فلا يُعرف كاتبه (قد يكون محقونًا): لا يُعاد افتراضيًا (keepLate=false) ويُحذف من الحقل عند التراجع.
+ *  ملاحظة: updatedAt يكتبه العميل نفسه — العدّ مؤشر لا ضمان (سجل مؤرَّخ بتاريخ أقدم لا يُكشف). */
+function pinUnsplitPlanOf(brVal, pinVal, keepLate) {
+  const pins = ((pinVal || {}).hrPins) || []; const ids = new Set(pins.map(p => p && p.employeeId).filter(Boolean));
+  const movedAt = String((pinVal || {}).movedAt || '');
+  const late = (p) => !!movedAt && typeof p.updatedAt === 'string' && p.updatedAt > movedAt;
+  const L = ((brVal || {}).hrPins || []).filter(p => p && (!p.employeeId || !ids.has(p.employeeId)));
+  const lateL = L.filter(late);
+  return { n: pins.length, movedAt, lateN: lateL.length, late: lateL.map(p => ({ employeeId: p.employeeId || '', updatedAt: p.updatedAt })), _hrPins: [...pins, ...(keepLate ? L : L.filter(p => !late(p)))] };
+}
+/** معاينة التراجع لفرع: قراءة فقط */
+async function pinUnsplitPlan(b) {
+  const [rb, rp] = await Promise.all([cloud.tryGet(brKey(b)), cloud.tryGet(hrPinKey(b))]);
+  if (rb.denied || rb.failed || rp.denied || rp.failed) return { ok: false, err: PIN_READ_ERR };
+  const { _hrPins, ...P } = pinUnsplitPlanOf(rb.value, rp.value, false); return { ok: true, ...P };
+}
+/** التراجع لفرع: أرقام مستندها تعود إلى الحقل القديم (مع اليتيم الباقي فيه) ثم يُزال الفرع من المفتاح. مستند الأرقام يبقى (لا حذف).
+ *  مراجعة الأمن (ب): ما كُتب في الحقل القديم بعد النقل لا يُعاد إلا بـ opts.keepLate */
+async function pinUnsplitBranch(b, me, opts = {}) {
+  if (!me || !(ROLES[me.role] || {}).admin) return { ok: false, err: 'التراجع لمسؤول النظام فقط' };
+  const [rp, ro] = await Promise.all([cloud.tryGet(hrPinKey(b)), cloud.tryGet(KEYS.org)]);
+  if (rp.denied || rp.failed || ro.denied || ro.failed || !ro.value) return { ok: false, err: PIN_READ_ERR };
+  const org = ro.value; if (!pinBranchesOf(org).includes(b)) return { ok: true, already: true, n: 0 };
+  const pins = ((rp.value || {}).hrPins) || [];
+  let w = 'conflict', lateN = 0;
+  for (let i = 0; i < 5 && w === 'conflict'; i++) {
+    const r = await cloud.tryGet(brKey(b)); if (r.denied || r.failed) return { ok: false, err: PIN_READ_ERR };
+    const raw = r.value || {}; const U = pinUnsplitPlanOf(raw, rp.value, !!opts.keepLate); lateN = U.lateN;
+    w = await cloud.setIfUnchanged(brKey(b), { ...raw, hrPins: U._hrPins });
+  }
+  if (w !== 'ok') return { ok: false, err: 'تعذّرت إعادة الأرقام إلى مستند الفرع (' + w + ') — لم يتغير المفتاح' };
+  const left = pinBranchesOf(org).filter(x => x !== b); const { hrPinDoc, ...o0 } = org;
+  const org2 = left.length ? { ...o0, hrPinDoc: { ...hrPinDoc, branches: left, at: nowISO() } } : o0;
+  const wo = await cloud.setIfUnchanged(KEYS.org, org2); if (wo !== 'ok') return { ok: false, err: 'أُعيدت الأرقام لمستند الفرع لكن تعذّر حفظ المفتاح (' + wo + ') — أعد المحاولة' };
+  if (!(await cloud.set(KEYS.dir, dirOf(org2)))) return { ok: false, partial: true, err: 'تعذّر تحديث الدليل — أعد المحاولة' };
+  pinModeSet(org2);
+  return { ok: true, n: pins.length, lateN, lateKept: !!opts.keepLate };
+}
+/** صفوف Excel للمعاينة — بلا أي تجزئة */
+const PIN_PLAN_HEAD = ['رقم الموظف', 'الاسم', 'له رقم PIN', 'له بطاقة QR', 'صيغة التجزئة', 'آخر تحديث', 'مكرر', 'الإجراء'];
+const PIN_ACT_AR = { move: 'يُنقل', ignored: 'مُتجاهَل — الفرع منقول (يُفرَّغ)', orphan: 'يتيم — لا يُنقل' };
+const pinPlanRows = (plan) => ((plan && plan.rows) || []).map(r => [r.employeeId, r.name, r.hasPin ? 'نعم' : 'لا', r.hasBadge ? 'نعم' : 'لا', r.format === 'p2' ? 'p2 (PBKDF2)' : r.format === 'sha' ? 'قديمة (SHA)' : '—', r.updatedAt || '', r.dup ? String(r.dup) : '', PIN_ACT_AR[r.act] || r.act])
+  .concat(((plan && plan.leftover) || []).map(e => [e.employeeId, e.name, 'نعم (قديم في ملف الموظف)', '', '', '', '', 'باقٍ من v24 — لا يُنقل']));
+
+/** F1 (مراجعة الأمن v56.274): ops.hrPins الموثوقة متى نُقل أي فرع — وإلا null (التجميع القديم حرفيًا).
+ *  الشاشات تبحث بـ find(employeeId) فأول سجل يغلب: سجل محقون في المركزي (يكتبه المحاسب ومراقب التكلفة) أو في الحقل القديم لفرع
+ *  غير منقول (يكتبه كاشيره) كان يحجب سجل الفرع المنقول، بل ينتقل إلى مستند أرقامه عند حفظ مدير (splitOps بالفرع). لذا:
+ *  • الفرع المنقول: سجلات مستند أرقامه وحدها (من الضم، أو من ذاكرة مستنده إن غابت العلامات — وإلا لا شيء).
+ *  • الفرع غير المنقول: سجلاته برقم فرعه نفسه فقط، ولموظف لا يغطيه فرع منقول (بفرعه في المنشأة/الدليل أو بوجوده في مستند أرقام منقول).
+ *  • المركزي: لا شيء (لا يكتب فيه أي مسار مشروع إلا موظفًا بلا فرع — ولا كشك بلا فرع).
+ *  pc للاختبار: { on, empBr: Map, mc: Map } */
+function pinScopeOf(core, brMap, pc = {}) {
+  const M = brMap || {}, on = new Set(pc.on || PIN_ON), empBr = pc.empBr || PIN_EMP, mc = pc.mc || PIN_MC;
+  const sw = (b) => on.has(b) || !!(M[b] && M[b]._pinSrc !== undefined);
+  const ks = Object.keys(M);
+  if (!on.size && !ks.some(sw)) return null;
+  // مراجعة الأمن (الجولة الثانية): القواعد تتحقق ممن يكتب مستند الفرع لا من محتواه — فمدير الفرع A قد يضع في pin_A سجلًا لموظف الفرع B.
+  // لذا لا يُقبل من pin_<b> إلا سجل فرعه b، ولموظف فرعه b (أو موظف لا يُعرف فرعه)؛ غير ذلك يُهمل فلا يظلّل سجل فرعه ولا يُنقل إليه عند الحفظ.
+  const own = (b) => pinOwn(b, empBr);
+  const trusted = (b) => { const v = M[b] || {}; const raw = v._pinSrc !== undefined ? (Array.isArray(v.hrPins) ? v.hrPins : []) : (mc.has(b) ? (((mc.get(b) || {}).hrPins) || []) : []);
+    return raw.filter(own(b)); };
+  const covered = new Set(); ks.filter(sw).forEach(b => trusted(b).forEach(p => { if (p && p.employeeId) covered.add(p.employeeId); }));
+  const owned = (id) => !!id && (covered.has(id) || on.has(empBr.get(id)));
+  let out = [];
+  ks.forEach(b => { out = out.concat(sw(b) ? trusted(b) : (((M[b] || {}).hrPins) || []).filter(p => p && typeof p === 'object' && p.branchId === b && !on.has(p.branchId) && !owned(p.employeeId))); });
+  return out;
+}
 // تجميع المستندات المقسّمة إلى ops واحدة كما اعتاد التطبيق
-function composeOps(core, brMap) {
+function composeOps(core, brMap, pc) {
   const out = emptyOps();
   CORE_COLS.forEach(c => { out[c] = (core && core[c]) || []; });
   BR_COLS.forEach(c => {
     out[c] = [...((core && core[c]) || [])];
     Object.keys(brMap || {}).forEach(b => { out[c] = out[c].concat((brMap[b] && brMap[b][c]) || []); });
   });
+  const hp = pinScopeOf(core, brMap, pc); if (hp) out.hrPins = hp;   // F1: متى نُقل أي فرع — وإلا كما كان حرفيًا
   return out;
 }
 
@@ -1062,7 +1295,7 @@ function dirOf(org) {
     company: { name: (org.company || {}).name || '', logoUrl: (org.company || {}).logoUrl || '', activity: (org.company || {}).activity || '', taxNumber: (org.company || {}).taxNumber || '' },
     branding: tbNorm(org.branding),   // v56.0: هوية المنشأة (بلا أسرار) — كي تطبع أجهزة الفروع الإيصالات والتقارير بهوية منشأتها
     // v34.0: ما تحتاجه نقطة البيع على أجهزة الفروع — الأصناف بأسعار البيع فقط (بلا تكلفة ولا وصفات)، الإعدادات، العروض، الولاء، الضريبة
-    products: (org.products || []).map(p => ({ id: p.id, name: p.name, sellPrice: p.sellPrice || 0, cat: p.cat || '', ...(p.posOff ? { posOff: true } : {}), ...(p.disc ? { disc: p.disc } : {}), ...(p.img ? { img: p.img } : {}) })),   // v45.4: صورة المنتج المصغّرة لنقطة البيع
+    products: (org.products || []).map(p => ({ id: p.id, name: p.name, sellPrice: p.sellPrice || 0, cat: p.cat || '', ...(p.posOff ? { posOff: true } : {}), ...(p.disc ? { disc: p.disc } : {}), ...(p.img ? { img: p.img } : {}), ...posDirBcs(org, p) })),   // v45.4: صورة المنتج المصغّرة لنقطة البيع
     posCfg: org.posCfg || {}, posPromos: org.posPromos || [], loyaltyCfg: org.loyaltyCfg || {}, mkt: { loy: ((org.mkt || {}).loy) || {}, seg: ((org.mkt || {}).seg) || {}, approveDiscPct: (org.mkt || {}).approveDiscPct },   // v48.1 إعداد الولاء المتقدم وقواعد الشرائح (بلا أسرار)
     taxCfg: { enabled: !!(org.taxCfg || {}).enabled, rate: (org.taxCfg || {}).rate || 15 },
     branches: (org.branches || []).map(b => ({ id: b.id, name: b.name, defaultFloat: b.defaultFloat || 0, isActive: b.isActive !== false, logoUrl: b.logoUrl || '', brandColor: tbHex(b.brandColor), city: b.city || '', bankName: b.bankName || '', bankAcc: b.bankAcc || '', geofence: b.geofence || null })),   // v24.0: الجيوفنس لازم لكشك الحضور على جهاز الفرع
@@ -1092,6 +1325,7 @@ function dirOf(org) {
     uiCfg: uiCfgDir(org),   // v56.86: مفتاح «شرح الأقسام خلف i» (منطقي وحده) — كي تتبع أجهزة الفروع إعداد المنشأة
     // v24.0: إعدادات HR غير الحساسة التي تحتاجها شاشات الفروع (سماحية التأخير، أوزان الدرجة، قواعد النقاط، أهداف KPI)
     hrPolicies: org.hrPolicies || {}, pointsRules: org.pointsRules || {}, kpiTargets: org.kpiTargets || {}, rewardTiers: org.rewardTiers || {}, trainingPrograms: org.trainingPrograms || [], roleKpis: org.roleKpis || [],
+    ...(pinBranchesOf(org).length ? { hrPinDoc: { branches: pinBranchesOf(org) } } : {}),   // v56.274 (HR-07): فروع «أرقام PIN في مستندها» — معرّفات فقط، وغيابها = الدليل كما كان حرفيًا
     setupComplete: true, migratedV9: org.migratedV9 || ''
   };
 }
@@ -5698,7 +5932,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.272';
+const APP_VER = 'v56.307';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -6007,6 +6241,7 @@ function PlatformApp() {
   const lastDupMsg = useRef(''); const lastNegMsg = useRef(''); const lastFiMsg = useRef('');
   const lastWriteErr = useRef('');   // 'denied' | 'net' | 'scope' | ''
   const [brSetVer, setBrSetVer] = useState(0);   // v27.3: يتغيّر عند تغيّر مجموعة الفروع المشترَك بها — يُعيد بناء الاشتراكات الحيّة
+  const [pinVer, setPinVer] = useState(0);   // v56.274: يتغيّر عند تغيّر فروع «أرقام PIN في مستندها» — يُعيد بناء الاستماع
   const sid = useRef(uid('s'));
   // v15.29 — جلسة واحدة لكل مستخدم (عدا أدوار الإدارة): هوية ثابتة لهذا المتصفح تبقى
   // عبر إعادة التحميل وتتشاركها تبويبات المتصفح الواحد (فلا يطرد المتصفح نفسه)،
@@ -6073,6 +6308,7 @@ function PlatformApp() {
       if (dr.denied) setAccessErr({ kind: 'dir' });
       if (!dir) { setBoot('ready'); setNeedAuth(false); setOrg(emptyOrg()); setOps(emptyOps()); return emptyOrg(); }
       o = { ...emptyOrg(), ...dir };
+      if (pinModeSet(dir)) setPinVer(v => v + 1);   // v56.274: قبل قراءة الفروع — الفرع المنقول تُقرأ أرقامه من مستندها
       const em = dataCtx.current.email || ((await authApi.ready()) || {}).email || '';
       const meU = (o.users || []).find(x => (x.email || '').toLowerCase() === em && x.isActive);
       // v27.1: نطاق الجلسة يطابق myBranches حرفيًا (المدير الإقليمي = فروعه المُسندة وإن كان له branchId)
@@ -6138,6 +6374,7 @@ function PlatformApp() {
     }
     const branchIds = (o.branches || []).map(b => b.id);
     dataCtx.current = { central: true, myBrIds: branchIds, email: dataCtx.current.email };
+    if (pinModeSet(o)) setPinVer(v => v + 1);   // v56.274: قبل قراءة الفروع
     // v29.0: مستند المركز ومستندات الفروع ونبض النظام تُقرأ معًا بالتوازي بدل الطابور
     const [core0, brVals, pulse0] = await Promise.all([
       cloud.get(KEYS.core, null),
@@ -6366,12 +6603,14 @@ function PlatformApp() {
     if (!silent) setSyncing(true);
     const ctx = dataCtx.current;
     const orgKey = ctx.central ? KEYS.org : KEYS.dir;
-    const [o, core, pu, ...brs] = await Promise.all([
+    let [o, core, pu, ...brs] = await Promise.all([
       cloud.get(orgKey, null),
       ctx.central ? cloud.get(KEYS.core, null) : Promise.resolve(null),
       cloud.get(KEYS.pulse, null),
       ...ctx.myBrIds.map(b => brRead(b, false).then(r => r.value || null))
     ]);
+    // v56.274: تغيّر مفتاح «أرقام PIN في مستندها» ⇒ تُعاد قراءة الفروع بالوضع الجديد (نادر: عند النقل أو التراجع فقط)
+    if (o && pinModeSet(o)) { setPinVer(v => v + 1); brs = await Promise.all(ctx.myBrIds.map(b => brRead(b, false).then(r => r.value || null))); }
     const brMap = {}; ctx.myBrIds.forEach((b, i) => { brMap[b] = brs[i] || {}; });
     docsCache.current = { core: core || null, br: brMap };
     const p = composeOps(core, brMap);
@@ -6409,7 +6648,7 @@ function PlatformApp() {
       if (un) subs.push(un);
     };
     const ctx = dataCtx.current;
-    wire('org', ctx.central ? KEYS.org : KEYS.dir, (v) => setOrg(ctx.central ? hrpView(v, hrpRef.current.parts) : { ...emptyOrg(), ...v }));
+    wire('org', ctx.central ? KEYS.org : KEYS.dir, (v) => { if (pinModeSet(v)) { setPinVer(x => x + 1); refresh(true); } setOrg(ctx.central ? hrpView(v, hrpRef.current.parts) : { ...emptyOrg(), ...v }); });   // v56.274: مفتاح مستند الأرقام
     wire('pulse', KEYS.pulse, setPulse);
     // v15.28: المستند الواصل لحظياً يُخزَّن في المخبأ ويُعاد التجميع محلياً — صفر قراءات
     // إضافية (سابقاً كان كل إشعار يستدعي refresh كاملاً يقرأ كل المستندات من جديد).
@@ -6423,10 +6662,12 @@ function PlatformApp() {
       snap.current.ops = j; setOps(composed); setLastSync(new Date());
     };
     if (ctx.central) { const un = cloud.subscribe?.(KEYS.core, (v) => { docsCache.current.core = v || {}; cacheRecompose(); }); if (un) subs.push(un); }
-    ctx.myBrIds.forEach(b => { const un = cloud.subscribe?.(brKey(b), (v) => { brCompose(b, v || {}).then(cv => { docsCache.current.br[b] = cv || {}; cacheRecompose(); }).catch(() => {}); }); if (un) subs.push(un); });   // v52.7: المفصول تُضم أشهره
+    ctx.myBrIds.forEach(b => { const un = cloud.subscribe?.(brKey(b), (v) => { brCompose(b, v || {}).then(cv => { docsCache.current.br[b] = pinCompose(b, cv || {}); cacheRecompose(); }).catch(() => {}); }); if (un) subs.push(un); });   // v52.7: المفصول تُضم أشهره
+    // v56.274 (HR-07): الفرع المنقول — مستند أرقامه يُستمع له وحده ويُضم في المخبأ (بلا قراءة إضافية)
+    ctx.myBrIds.filter(b => pinModeOf().includes(b)).forEach(b => { const un = cloud.subscribe?.(hrPinKey(b), (v) => { pinMcPut(b, v); const cur = docsCache.current.br[b]; if (cur) { docsCache.current.br[b] = pinJoin(cur, v); cacheRecompose(); } }); if (un) subs.push(un); });
     if (subs.length) setLive(true);
     return () => subs.forEach(u => u());
-  }, [boot, needAuth, refresh, brSetVer, bgPause]);   // v27.3: brSetVer يُعيد بناء الاشتراكات عند تغيّر مجموعة الفروع (فرع جديد يظهر حيًّا بلا إعادة تحميل)
+  }, [boot, needAuth, refresh, brSetVer, bgPause, pinVer]);   // v27.3: brSetVer يُعيد بناء الاشتراكات عند تغيّر مجموعة الفروع (فرع جديد يظهر حيًّا بلا إعادة تحميل)
   // v42.2: الاستماع للسجلات المستقلة متى فُعّلت القراءة منها (وإلا يبقى مستند الفرع وحده كما كان)
   useEffect(() => {
     if (boot !== 'ready' || needAuth || !clrOnRead) { setClRecs(null); return; }
@@ -6956,7 +7197,10 @@ function PlatformApp() {
   // v28.1: تفريغ المنصة لمسؤول النظام فقط، بتأكيد مكتوب، ويبقى سجل التدقيق ويُقيَّد فيه الحدث
   const resetAll = useCallback(async () => {
     if (!me || !(ROLES[me.role] || {}).admin) return say('تفريغ المنصة لمسؤول النظام فقط', 'no');
-    const typed = window.prompt('سيُحذف كل ما أُدخل نهائياً (الإغلاقات، الموظفون، الموردون، المستخدمون) وتعود المنصة فارغة.\nنزّل نسخة احتياطية أولًا.\n\nللتأكيد اكتب: تفريغ نهائي');
+    const pinN = pinBranchesOf(org).length;   // مراجعة الأمن (أ): التفريغ يزيل حماية أرقام PIN (HR-07) — يُنبَّه صراحةً
+    const typed = window.prompt('سيُحذف كل ما أُدخل نهائياً (الإغلاقات، الموظفون، الموردون، المستخدمون) وتعود المنصة فارغة.\nنزّل نسخة احتياطية أولًا.'
+      + (pinN ? '\n\nتنبيه أمني: ' + pinN + ' فرعًا أرقام PIN فيه في مستند خاص (HR-07). التفريغ يزيل هذه الحماية — بعده تُكتب الأرقام في مستند الفرع (يكتبه أي عضو فيه)، فانقل الفروع ثانيةً من «صيانة النظام».' : '')
+      + '\n\nللتأكيد اكتب: تفريغ نهائي');
     if ((typed || '').trim() !== 'تفريغ نهائي') return say('أُلغي التفريغ — لم يتغير شيء', 'no');
     const keepCompany = org?.company;
     const o = emptyOrg(keepCompany); const p = emptyOps();
@@ -6966,6 +7210,8 @@ function PlatformApp() {
     if (!(await cloud.set(KEYS.pulse, nx))) return say('تعذّر توثيق التفريغ في السجل — أُلغي ولم يتغير شيء', 'no');
     const results = [await cloud.set(KEYS.org, o), await cloud.set(KEYS.ops, p), await cloud.set(KEYS.core, { rev: 1 })];
     for (const b of (org.branches || [])) results.push(await cloud.set(brKey(b.id), { rev: 1 }));
+    // v56.274: مستند أرقام الفرع المنقول يُفرَّغ أيضًا — كي لا تعود أرقام قديمة إن نُقل الفرع ثانيةً
+    for (const b of pinBranchesOf(org)) results.push(await cloud.set(hrPinKey(b), { b, hrPins: [] }));
     results.push(await cloud.set(KEYS.dir, dirOf(o)));
     // v56.239 (H2a، مدقق الأمن): التفريغ يشمل مستندات بيانات الموظفين المحمية (لا بيانات يتيمة) — متى كان الحجب مفعّلًا
     if (hrpMode(org) !== 'off') for (const el of HRP_ELS) results.push(await cloud.set(hrpDocId(el), { e: {} }));
@@ -22714,6 +22960,8 @@ async function signDecision(kind, stage, x, extra = {}) {
 // v44.3 (ث34) — طلب شراء الفرع واستلامه لأمر شراء: لمدير الفرع وحده (قرار المالك). مستند الفرع كتلة واحدة لا تفحصها القواعد،
 //   فيُثبت كل سجل بتوقيع تقديم من مدير ذلك الفرع (القواعد ترفضه من غيره)، والمركز لا يحوّل الطلب ولا يرحّل الاستلام إلا بتوقيع موثّق مطابق.
 const BR_PURCHASERS = ['branch_manager'];
+// v56.274 — HR-07 (قرار المالك 2026-12-14): من يضبط أرقام PIN وبطاقات QR للحضور = واجهة اليوم بلا الكاشير (يُفرض في قواعد Firestore: [ROLES:HRPIN])
+const HR_PIN_WRITERS = ['branch_manager', 'regional_manager', 'head_office', 'general_management', 'finance_department', 'system_admin'];
 const canBrPurchase = (me) => BR_PURCHASERS.includes(me && me.role);
 /** 'ok' موثّق (أو خارج Firestore) · 'bad' بلا توقيع مدير الفرع أو لا يطابق · 'wait' تعذّر التحقق الآن */
 async function brSigCheck(kind, x, me, branchIds) {
@@ -23041,7 +23289,7 @@ export { peekDoc, DocLink, DocPeekHost, VoiceSearchHost, voiceNorm };
 export { fefoPick, lotsFor, projList, projectPL, projNextCode };
 export { COST_ADJ_ACC, costAdjOn, costAdjLive, costAdjEvents, costAdjPreview };   // v56.134 مستند تعديل التكلفة
 export { LANDED_BY, LANDED_ACC_CONS, landedOn, landedBy, lndDate, landedLive, landedReceipts, landedSrcAccs, landedAlloc, landedEvents };   // v56.131 التكاليف الإضافية
-export { GateCover, finPicture, fxRevalOn, fxRevalRows, CLOSE_TASKS_DEF, closeListOn, closeAutoChecks, closeManualState, closeLockBlock, closeHardBlock, negTrfLockRows, equityStatement, EQS_ROWS, posGlOpen, posGlAt, posGlRanges, posGlFrom, posGlPv, posGlOn, posGlDay, posGlIndex, posGlLines, posGlCheck, lvReturnPlan, lvTrack, leaveSignDoc, appOfTab, appTaskBadges, homeKpis, isLateWork, HUB_BASE, hubTabs, HR_TABS, refsApi, docxPages, textPages, xlsxPages, cfoDash, REC_PRI, REC_DEPT, finRecs, recRealized, CTL_SEV, CTL_ST, CTL_OPEN, CTL_CAT, CTL_FLOW, ctlScan, caseSync, caseMove, FA_RATIOS, faSnap, faQuality, finAnalyze, MCP_KINDS, mcpPlanJournal, mcpPlanReclass, mcpApplyReclass, mcpPlanExp, MCP_XI_HEAD, mcpApi, invPayments, INV_CLS, XI_CLS, accClsOf, invCls, PJ_PRE, IMP_PRE, pjNumber, pjStamp, pjBackfill, pjMissing, XI_KW, XI_AR, XI_TEMPLATE, xiDetect, xiPlan, xiRecords, xiNum, CAT_FOR, catListOf, catsFor, catOf, recDomains, DOMAIN_DEF, domCfgOf, domOk, domFilter, userBrIds, DomainChips, usersApi, closingImgs, closingArchiveOne, closingStripImgs, posKey, posYmOf, posSplitOn, posSplitDoc, posJoin, brRead, brWrite, posSplitBranch, posUnsplitBranch, LOY_AUDIT_WHY, loyAudit, AI_GROWTH_PRESETS, growthDigest, aiGrowthClean, aiGrowthAsk, COMMS_PROVIDERS, COMMS_CH, COMMS_VARS, COMMS_DEF, commsCfgOf, commsRender, smsParts, commsQuiet, commsTplErr, BRR_CH, brReport, dtLocal, REC_DEF, recCfgOf, recIndex, recFor, recStats, CAMP_ST, campNextNo, campStatusOf, campStats, campSpend, AUTO_DEFAULTS, autoCfgOf, payrollAccrualApply, poSuggestions, autoAlerts, prevMonthOf, SecPager, recurApply, EDIT_KINDS, editPermOf, canEditRec, BrandSymbol, BrandLockup, ACCT_GROUPS, MYWORK_CATS, myWorkGroups, MyWork, rptShell, RPT_TEMPLATES, rptFmt, rptFlat, rptTotals, rptHtml, printReport, rptXlsxRows, makeRptXlsx, rptCsv, rptDownload, DEP_METHODS, depMethod, deprSchedule, glLedger, acctActivity, COST_METHODS, costMethod, stockCostingAvg, stockCostingFifo, costCompare, itemBin, binSort, binOrder, pmPeriod, profitMatrix, RFQ_ST, rfqNextNo, rfqCompare, rfqToPOs, DLV_ST, DLV_NEXT, posDrivers, dlvNeeded, dlvRecord, dlvMove, dlvSummary, posAreas, tableArea, areasErr, salesByArea, computeSmartAlerts, stockShortages, CV_KIND, cvNextNo, partyOpenDocs, applyCashVoucher, cashVoucherHtml, VCH_T, VCH_TRF, vchTypeOf, assignVouchers, voucherList, voucherHtml, saleDeductFrom, saleDeductOn, saleUse, saleRecipeItems, saleDayUse, syncSaleMoves, itemLedger, UOM_LIST, UOM_GROUPS, uomOf, uomConv, uomOk, uomNeeded, lineUnits, lineFac, UomSelect, Notifications, closeAlertsCfg, closeAlertEvents, closeAlertFor, shiftSumText, waShare, CLOSE_ALERT_ROLES, posDocView, printScreen, cutoutPixels, productThumb, prepWasteStats, normDigits, normScan, posPaper, posPaperDev, setPosPaperDev, prepShelfH, prepBatchState, PREP_ST, canBrPurchase, brSigCheck, BR_PURCHASERS, poWhOf, syncPoInbox, INV_BILLERS, ITEM_NEW_TYPES, itemsSeq, nextItemCode, vatNoOk, supVatOf, ItemPick, A4_CSS, posTables, kdsOn, openTab, tabSum, tableStates, KDS_NEXT, KDS_ST, kdsLive, kdsTicket, posTrim, restCfg, coversOf, posWaiters, coversEff, salesByWaiter, tabRemain, tabSplitItems, tabSplitSet, tabPartPriced, tabSplitReset, tabPayPart, tabMerge, tabSplitEqual, tabPartTotals, tabPayWhole, posConflicts, POS_CONFLICT_ROLES, posConflictResolve, posConflictBulkKeep, AI_CENTRAL_ROLES, aiCentralOk, tabConflictMark, posConflictBlock, tabCouponMove, EQ_LINE_NAME, posDiscOf, posItemLines, posRetEqItems, posRetItemLines, EQ_CP_USE, tabEqCpRelease, tabEqCpAllVoid, tabEqCpMark, posConflictOn, posConflictLate, pcrWrite, pcrLoad, pcrCached, pcfRec, pcfWrite, pcfPut, pcfLoad, pcfCached, pcfMissing, pcfGate, pcfNeedRes, PCF_READ_MSG, tabPartVoid, tabPaidParts, tabReOpen, tabRemainFree, tabRemainPay, tabCpHeldCarry, tabPartHasCp, kdsStations, kdsStationOf, kdsStationsErr, kdsSplit, kdsPrepReport, kdsPrepSheets, prepItemId, prepItemOf, prodNeeds, prodCheck, prodMoves, clrMerge, clrRead, clrViewStats, ppvReport, invTurnover, dirOf, isMzbk, mzbkDecrypt, clrData, clrRecord, clrSigRef, clrDiff, clrCompare, clrOn, clrState, clrMirror, clrLoad, clrSeed, fjData, fjStatus, fjRecord, fjDiff, fjCompare, fjOn, fjState, fjMirror, fjLoad, fpLockedTo, fpOn, fpLoad, fmLoad, fmSet, fjSeed, fjLegacyRecord, dedupeSameId, findRecentDups, negStockChanges, negStockMsg, FD_KINDS, fdDate, fdData, fdProg, fdPaid, fdRecord, fdDiff, fdCompare, fdLoad, fdSeed, OdooBar, ACCT_SECTIONS, ACCT_SEC_AR, ACC_KIND, ALL_TABS, APPS, AdvanceForm, AppPermsPanel, AppsStrip, BR_COLS, Badge, BalCell, BlindCount, BranchForm, COUNT_FREQ, COUNT_ST, CameraModal, CategoriesPanel, ClosingView, CloudHealth, CountScheduleCard, DAYS_AR, DENOMS, DOC_LABEL, DOC_TYPES, DailyBranchReport, DeliveryAppsPanel, DisbursementForm, DupInvHint, EXP_CATS, FILE_CATS, Field, FinancialReports, GROWTH_MONTHS, HR_WEEK_DAYS, HrSignPad, ITEM_TYPES, Kpi, LAUNCH_APPS, LEAVE_TYPES, LOCK_MSG, MAIN_WH, MFA_DEFAULT_ROLES, MOVE_KINDS, MZ_FIXED, MZ_KIND_AR, MZ_LOGO_HTML, MZ_SUGGEST, MfaPolicyCard, MizanMerge, Modal, MoneyField, NUM_FACE, NUM_LOCALE, NationalAddressFields, Num, OutputDialog, PAY_ADD_TYPES, PAY_GUESS, PEN_TYPES, POS_DEV_KEY, POS_SH_KEY, PROMO_IDEAS, PROMO_T, PT_SRC, PT_TYPE, PartnerChip, PdfTile, PhotoField, PosLoyalty, PosPromos, PosQuickProducts, PosSettings, PosShifts, PriceAlerts, QR_ITEMS, QR_STATUS, QUOTA_MSG, QrBranchesView, QrComplaints, QrDashboard, RB_KIND_AR, RB_PM_AR, RB_SOURCES, REG_APPS, REG_CATS, REG_IX, ROLES, SC_KPIS, SIGN_DOC_AR, SIG_H, SIG_W, SectionNav, SigView, SignDocsModal, SignaturePad, SystemPanel, TAB_AR, TRAIN_STATUS_AR, UsageVariance, UserForm, WASTE_REASONS, WH_KIND, WH_MOVE, WH_ST, WarehousesPanel, WasteControl, WasteFields, WastePending, WhLines, _normName, _xe, aCountDone, aItemsOf, acctSecKey, activePriorCorrectives, activeTrainingRecord, aiHeaders, appCanSee, appOpenNow, appUseGet, appUseSet, arDT, arDate, arTime, bankOfBranch, bioEnroll, bookHidden, branchBanks, branchEntityId, browserName, bsLayout, bsRowsOf, buildAccounting, buildClosingA4, buildPartners, buildPayslipSignDocs, businessDay, canApproveCount, canApproveWaste, capOK, chartTone, closingInvoices, clr, compressImage, computeIncome, contactFields, contactOf, correctiveExpiry, correctiveSignDoc, countCfgOf, countDenoms, countFocus, countSchedule, countedClosing, customerAging, daysBetween, defaultHrPolicies, defaultPenaltySchedule, defaultPointsRules, defaultRewardTiers, defaultRoleKpis, defaultTrainingPrograms, deficitCfg, deficitPatterns, detectStmtMap, deviceType, emptyDenoms, entityById, entityList, eosAccrualLines, eosCumAt, eosState, eosYears, escH, expiringTraining, expiryLots, exportExcel, fineSuggest, fmtBalP, fmtNA, frozenSnapshotFor, gosiRatesFor, haversineMeters, hrAttendanceDetail, hrEmpStats, hrQrWindowCode, hrScoreFor, isCostCtl, isLayout, isPdfData, isRowsOf, isStocked, isoD, itemAvgCosts, itemType, kpiAchievement, leaveBalance, leaveDeductPlan, lockedThru, loyBal, loyEarn, loyPost, loyQ, loyQSet, loyRedeemMax, lvAccrualLines, lvAddD, lvCfg, lvDaily, lvDays, lvRequired, lvState, makeXlsx, missingRequiredTraining, mizanPlan, money, moneyP, monthEnd, monthLabel, monthLedger, multiEntityOn, mzNewCode, mzR2, naClean, naErr, naHas, naMissing, newBranchDraft, nextPartnerCode, nextWhAcc, normPhone, normalizeSupPays, nowISO, onLeave, openDocWin, openPdfData, otFromAttendance, otRateOf, overdueSignDocs, pFactor, parseCsvGrid, parseMt940, parseXlsxGrid, partGross, partYield, payCashPart, payLabel, paySplits, payTotal, payrollRowsOf, penTypeAr, pendShiftsGet, pendShiftsSet, periodLocked, piAggregate, piDetect, piNorm, pipTriggered, posCashNet, posClrOf, posDaySummary, posDev, posOrdersStats, posPriceCart, posPrint, posQueue, posQueueSet, posR2, posReceiptHtml, posShiftHtml, posTotals, posZHtml, positionJdHtml, printA4, printClosingA4, printIncomeA4, printPartnerStatement, printReceipt, printSalesInvoice, programRequiredFor, promoActive, promoDesc, promoHits, purKey, pwStrength, q3, qrAnalyzeComments, qrAvg, qrBranchStats, qrDate, qrF1, qrFs, qrIsComplaint, qrMs, qrOverall, qrOverdue, qrPrintReport, qrRateUrl, qrSentBadge, qrStatusOf, qrSvg, rewardSignDoc, roleEdit, roleHasTab, roleKpisFor, rolePost, salesDaySource, sha, sha256Hex, short, siCredited, siRem, siSorted, siStamp, siVerify, sigBlockHtml, sigPoints, sigSvg, signDeclaration, signDocHtml, simplifySig, slimBranchDoc, snapAll, snapMonths, snapPut, stAddDays, stDate, stNum, stockByWh, submitWaste, suggestNextLevel, sum, supplierAging, supplierPrices, today, trainingExpiryOf, trainingStatusNow, uid, usageReport, useSecNav, verifyBackup, waNum, wasteCfg, wasteDaily, wasteReasonAr, wasteRows, webauthnSupported, whForBranch, whName, whOf, whOn, zatcaTLV };
+export { GateCover, finPicture, fxRevalOn, fxRevalRows, CLOSE_TASKS_DEF, closeListOn, closeAutoChecks, closeManualState, closeLockBlock, closeHardBlock, equityStatement, EQS_ROWS, posGlOpen, posGlAt, posGlRanges, posGlFrom, posGlPv, posGlOn, posGlDay, posGlIndex, posGlLines, posGlCheck, lvReturnPlan, lvTrack, leaveSignDoc, appOfTab, appTaskBadges, homeKpis, isLateWork, HUB_BASE, hubTabs, HR_TABS, refsApi, docxPages, textPages, xlsxPages, cfoDash, REC_PRI, REC_DEPT, finRecs, recRealized, CTL_SEV, CTL_ST, CTL_OPEN, CTL_CAT, CTL_FLOW, ctlScan, caseSync, caseMove, FA_RATIOS, faSnap, faQuality, finAnalyze, MCP_KINDS, mcpPlanJournal, mcpPlanReclass, mcpApplyReclass, mcpPlanExp, MCP_XI_HEAD, mcpApi, invPayments, INV_CLS, XI_CLS, accClsOf, invCls, PJ_PRE, IMP_PRE, pjNumber, pjStamp, pjBackfill, pjMissing, XI_KW, XI_AR, XI_TEMPLATE, xiDetect, xiPlan, xiRecords, xiNum, CAT_FOR, catListOf, catsFor, catOf, recDomains, DOMAIN_DEF, domCfgOf, domOk, domFilter, userBrIds, DomainChips, usersApi, closingImgs, closingArchiveOne, closingStripImgs, posKey, posYmOf, posSplitOn, posSplitDoc, posJoin, brRead, brCompose, pinCompose, pinScopeOf, brWrite, posSplitBranch, posUnsplitBranch, PIN_COLS, PIN_MIN_CV, PIN_PLAN_HEAD, pinBranchesOf, pinModeSet, pinModeOf, pinJoin, pinStrip, pinPlanOf, pinPlanRows, pinMovePre, pinSame, pinSplitPlan, pinSplitBranch, pinUnsplitBranch, pinUnsplitPlanOf, pinUnsplitPlan, HR_PIN_WRITERS, LOY_AUDIT_WHY, loyAudit, AI_GROWTH_PRESETS, growthDigest, aiGrowthClean, aiGrowthAsk, COMMS_PROVIDERS, COMMS_CH, COMMS_VARS, COMMS_DEF, commsCfgOf, commsRender, smsParts, commsQuiet, commsTplErr, BRR_CH, brReport, dtLocal, REC_DEF, recCfgOf, recIndex, recFor, recStats, CAMP_ST, campNextNo, campStatusOf, campStats, campSpend, AUTO_DEFAULTS, autoCfgOf, payrollAccrualApply, poSuggestions, autoAlerts, prevMonthOf, SecPager, recurApply, EDIT_KINDS, editPermOf, canEditRec, BrandSymbol, BrandLockup, ACCT_GROUPS, MYWORK_CATS, myWorkGroups, MyWork, rptShell, RPT_TEMPLATES, rptFmt, rptFlat, rptTotals, rptHtml, printReport, rptXlsxRows, makeRptXlsx, rptCsv, rptDownload, DEP_METHODS, depMethod, deprSchedule, glLedger, acctActivity, COST_METHODS, costMethod, stockCostingAvg, stockCostingFifo, costCompare, itemBin, binSort, binOrder, pmPeriod, profitMatrix, RFQ_ST, rfqNextNo, rfqCompare, rfqToPOs, DLV_ST, DLV_NEXT, posDrivers, dlvNeeded, dlvRecord, dlvMove, dlvSummary, posAreas, tableArea, areasErr, salesByArea, computeSmartAlerts, stockShortages, CV_KIND, cvNextNo, partyOpenDocs, applyCashVoucher, cashVoucherHtml, VCH_T, VCH_TRF, vchTypeOf, assignVouchers, voucherList, voucherHtml, saleDeductFrom, saleDeductOn, saleUse, saleRecipeItems, saleDayUse, syncSaleMoves, itemLedger, UOM_LIST, UOM_GROUPS, uomOf, uomConv, uomOk, uomNeeded, lineUnits, lineFac, UomSelect, Notifications, closeAlertsCfg, closeAlertEvents, closeAlertFor, shiftSumText, waShare, CLOSE_ALERT_ROLES, posDocView, printScreen, cutoutPixels, productThumb, prepWasteStats, normDigits, normScan, posPaper, posPaperDev, setPosPaperDev, prepShelfH, prepBatchState, PREP_ST, canBrPurchase, brSigCheck, BR_PURCHASERS, poWhOf, syncPoInbox, INV_BILLERS, ITEM_NEW_TYPES, itemsSeq, nextItemCode, vatNoOk, supVatOf, ItemPick, A4_CSS, posTables, kdsOn, openTab, tabSum, tableStates, KDS_NEXT, KDS_ST, kdsLive, kdsTicket, posTrim, restCfg, coversOf, posWaiters, coversEff, salesByWaiter, tabRemain, tabSplitItems, tabSplitSet, tabPartPriced, tabSplitReset, tabPayPart, tabMerge, tabSplitEqual, tabPartTotals, tabPayWhole, posConflicts, POS_CONFLICT_ROLES, posConflictResolve, posConflictBulkKeep, AI_CENTRAL_ROLES, aiCentralOk, tabConflictMark, posConflictBlock, tabCouponMove, EQ_LINE_NAME, posDiscOf, posItemLines, posRetEqItems, posRetItemLines, EQ_CP_USE, tabEqCpRelease, tabEqCpAllVoid, tabEqCpMark, posConflictOn, posConflictLate, pcrWrite, pcrLoad, pcrCached, pcfRec, pcfWrite, pcfPut, pcfLoad, pcfCached, pcfMissing, pcfGate, pcfNeedRes, PCF_READ_MSG, tabPartVoid, tabPaidParts, tabReOpen, tabRemainFree, tabRemainPay, tabCpHeldCarry, tabPartHasCp, kdsStations, kdsStationOf, kdsStationsErr, kdsSplit, kdsPrepReport, kdsPrepSheets, prepItemId, prepItemOf, prodNeeds, prodCheck, prodMoves, clrMerge, clrRead, clrViewStats, ppvReport, invTurnover, dirOf, isMzbk, mzbkDecrypt, clrData, clrRecord, clrSigRef, clrDiff, clrCompare, clrOn, clrState, clrMirror, clrLoad, clrSeed, fjData, fjStatus, fjRecord, fjDiff, fjCompare, fjOn, fjState, fjMirror, fjLoad, fpLockedTo, fpOn, fpLoad, fmLoad, fmSet, fjSeed, fjLegacyRecord, dedupeSameId, findRecentDups, negStockChanges, negStockMsg, FD_KINDS, fdDate, fdData, fdProg, fdPaid, fdRecord, fdDiff, fdCompare, fdLoad, fdSeed, OdooBar, ACCT_SECTIONS, ACCT_SEC_AR, ACC_KIND, ALL_TABS, APPS, AdvanceForm, AppPermsPanel, AppsStrip, BR_COLS, Badge, BalCell, BlindCount, BranchForm, COUNT_FREQ, COUNT_ST, CameraModal, CategoriesPanel, ClosingView, CloudHealth, CountScheduleCard, DAYS_AR, DENOMS, DOC_LABEL, DOC_TYPES, DailyBranchReport, DeliveryAppsPanel, DisbursementForm, DupInvHint, EXP_CATS, FILE_CATS, Field, FinancialReports, GROWTH_MONTHS, HR_WEEK_DAYS, HrSignPad, ITEM_TYPES, Kpi, LAUNCH_APPS, LEAVE_TYPES, LOCK_MSG, MAIN_WH, MFA_DEFAULT_ROLES, MOVE_KINDS, MZ_FIXED, MZ_KIND_AR, MZ_LOGO_HTML, MZ_SUGGEST, MfaPolicyCard, MizanMerge, Modal, MoneyField, NUM_FACE, NUM_LOCALE, NationalAddressFields, Num, OutputDialog, PAY_ADD_TYPES, PAY_GUESS, PEN_TYPES, POS_DEV_KEY, POS_SH_KEY, PROMO_IDEAS, PROMO_T, PT_SRC, PT_TYPE, PartnerChip, PdfTile, PhotoField, PosLoyalty, PosPromos, PosQuickProducts, PosSettings, PosShifts, PriceAlerts, QR_ITEMS, QR_STATUS, QUOTA_MSG, QrBranchesView, QrComplaints, QrDashboard, RB_KIND_AR, RB_PM_AR, RB_SOURCES, REG_APPS, REG_CATS, REG_IX, ROLES, SC_KPIS, SIGN_DOC_AR, SIG_H, SIG_W, SectionNav, SigView, SignDocsModal, SignaturePad, SystemPanel, TAB_AR, TRAIN_STATUS_AR, UsageVariance, UserForm, WASTE_REASONS, WH_KIND, WH_MOVE, WH_ST, WarehousesPanel, WasteControl, WasteFields, WastePending, WhLines, _normName, _xe, aCountDone, aItemsOf, acctSecKey, activePriorCorrectives, activeTrainingRecord, aiHeaders, appCanSee, appOpenNow, appUseGet, appUseSet, arDT, arDate, arTime, bankOfBranch, bioEnroll, bookHidden, branchBanks, branchEntityId, browserName, bsLayout, bsRowsOf, buildAccounting, buildClosingA4, buildPartners, buildPayslipSignDocs, businessDay, canApproveCount, canApproveWaste, capOK, chartTone, closingInvoices, clr, compressImage, computeIncome, contactFields, contactOf, correctiveExpiry, correctiveSignDoc, countCfgOf, countDenoms, countFocus, countSchedule, countedClosing, customerAging, daysBetween, defaultHrPolicies, defaultPenaltySchedule, defaultPointsRules, defaultRewardTiers, defaultRoleKpis, defaultTrainingPrograms, deficitCfg, deficitPatterns, detectStmtMap, deviceType, emptyDenoms, entityById, entityList, eosAccrualLines, eosCumAt, eosState, eosYears, escH, expiringTraining, expiryLots, exportExcel, fineSuggest, fmtBalP, fmtNA, frozenSnapshotFor, gosiRatesFor, haversineMeters, hrAttendanceDetail, hrEmpStats, hrQrWindowCode, hrScoreFor, isCostCtl, isLayout, isPdfData, isRowsOf, isStocked, isoD, itemAvgCosts, itemType, kpiAchievement, leaveBalance, leaveDeductPlan, lockedThru, loyBal, loyEarn, loyPost, loyQ, loyQSet, loyRedeemMax, lvAccrualLines, lvAddD, lvCfg, lvDaily, lvDays, lvRequired, lvState, makeXlsx, missingRequiredTraining, mizanPlan, money, moneyP, monthEnd, monthLabel, monthLedger, multiEntityOn, mzNewCode, mzR2, naClean, naErr, naHas, naMissing, newBranchDraft, nextPartnerCode, nextWhAcc, normPhone, normalizeSupPays, nowISO, onLeave, openDocWin, openPdfData, otFromAttendance, otRateOf, overdueSignDocs, pFactor, parseCsvGrid, parseMt940, parseXlsxGrid, partGross, partYield, payCashPart, payLabel, paySplits, payTotal, payrollRowsOf, penTypeAr, pendShiftsGet, pendShiftsSet, periodLocked, piAggregate, piDetect, piNorm, pipTriggered, posCashNet, posClrOf, posDaySummary, posDev, posOrdersStats, posPriceCart, posPrint, posQueue, posQueueSet, posR2, posReceiptHtml, posShiftHtml, posTotals, posZHtml, positionJdHtml, printA4, printClosingA4, printIncomeA4, printPartnerStatement, printReceipt, printSalesInvoice, programRequiredFor, promoActive, promoDesc, promoHits, purKey, pwStrength, q3, qrAnalyzeComments, qrAvg, qrBranchStats, qrDate, qrF1, qrFs, qrIsComplaint, qrMs, qrOverall, qrOverdue, qrPrintReport, qrRateUrl, qrSentBadge, qrStatusOf, qrSvg, rewardSignDoc, roleEdit, roleHasTab, roleKpisFor, rolePost, salesDaySource, sha, sha256Hex, short, siCredited, siRem, siSorted, siStamp, siVerify, sigBlockHtml, sigPoints, sigSvg, signDeclaration, signDocHtml, simplifySig, slimBranchDoc, snapAll, snapMonths, snapPut, stAddDays, stDate, stNum, stockByWh, submitWaste, suggestNextLevel, sum, supplierAging, supplierPrices, today, trainingExpiryOf, trainingStatusNow, uid, usageReport, useSecNav, verifyBackup, waNum, wasteCfg, wasteDaily, wasteReasonAr, wasteRows, webauthnSupported, whForBranch, whName, whOf, whOn, zatcaTLV, negTrfLockRows };
 export { ClosingForm };
 // v38.3 — للاختبارات الآلية (tests/): دوال المحرك والشاشات تُستورد من النواة مباشرة
 export { stockCosting, eosEntitledAmt, eosFullAmt, findDupInvoices, invNoNorm, promoLineDisc, tafqeet, MktGrowth, Hub, Launcher, PosApp, Inventory, Partners, SalesHub, QrFeedback, AppsCenter, BranchWarehouse, Admin, AuditView, Accounting, emptyOrg, emptyOps, HUBS };
