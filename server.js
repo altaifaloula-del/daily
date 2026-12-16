@@ -25,6 +25,7 @@ import { providerConfig, mountProvider, writeTenantStatus } from './server-provi
 import { mountUserAdmin } from './server-users.js';
 import { mountLedger } from './server-ledger.js';
 import { mountZatcaChain } from './server-zatca-chain.js';
+import { mountZatcaIssueDefault } from './server-zatca-issue.js';
 import { mountComms } from './server-comms.js';   // v56.50 إرسال الرسائل للعملاء (المحوّل التجريبي وحده)
 import { mountHrSign, firestoreHrStore } from './server-hrsign.js';   // v56.252 (H3a) توقيع القسائم عبر الخادم — مطفأ (platform/hrmode + HR_SIGN_KEY)
 import { mountPosCredit } from './server-poscredit.js';   // v56.46 تفويض البيع الآجل من نقطة البيع   // v56.15 D5 الترحيل إلى الدفتر المخزّن من الخادم
@@ -288,6 +289,8 @@ mountUserAdmin(app, { express, requireMember, rateLimit, T: TENANTS, cv: SERVER_
 mountLedger(app, { express, requireMember, rateLimit, T: TENANTS, cv: SERVER_CV });
 // v56.315 (فاتورة م2 G2): سلسلة جهاز الإصدار على الخادم وحده — مطفأة ما لم يُضبط ZATCA_CHAIN=1 (مسار قراءة الطابور فقط)
 mountZatcaChain(app, { requireMember, rateLimit, T: TENANTS });
+// v56.329 (فاتورة م2 G3): إصدار الفواتير على الخادم — بيئة المطورين والمحاكاة فقط، مطفأ ما لم يُضبط ZATCA_ISSUE=1 مع ZATCA_CHAIN=1
+mountZatcaIssueDefault(app, { express, requireMember, rateLimit, T: TENANTS, vaultOf: (t) => ({ secret: t.zatcaKey, tenant: t.id }) });
 mountPosCredit(app, { express, requireMember, rateLimit, T: TENANTS });
 // v56.252 (H3a): مفتاح التوقيع لكل منشأة مشتق من HR_SIGN_KEY ومعرّفها (لا يُفك توقيع منشأة بمفتاح أخرى)؛ بلا مفتاح أو حساب خدمة ⇒ 409
 { const hrStores = new Map();

@@ -1,0 +1,140 @@
+/**
+ * v56.329 — فاتورة م2 (G3): مسار إصدار الفواتير على الخادم — بيئة المطورين والمحاكاة فقط، والإنتاج مرفوض في الكود.
+ * التسلسل لكل مستند (معرّفه UUID يولّده الطالب فيكون الطلب آمنًا للإعادة):
+ *   1) بيانات البائع (org.einvCfg) وسجل الجهاز (org.zatcaEgs[الفرع][البيئة]) من قاعدة المنشأة بحساب الخدمة — لا من جسم الطلب.
+ *   2) فحص المستند (docProblems) ← حجز العداد والتجزئة السابقة (server-zatca-chain) ← التوقيع على الخادم بمفتاح الجهاز المفكوك من الخزنة
+ *   3) ختم السلسلة مع النص الموقّع وبصمة المدخلات ← ثم فقط الإرسال: المبسّطة «إبلاغ»، والضريبية «اعتماد».
+ *   4) نتيجة المنصة تُحفظ: مقبول/مرفوض نهائي، أو «في الطابور» عند انقطاع أو خطأ خادم (يُعاد إرسال النص نفسه لا مستند جديد).
+ * لا يُعاد للطالب ما يُسلَّم للعميل قبل الختم، والضريبية لا تُعلَّم قابلة للتسليم قبل اعتمادها.
+ * مطفأ: لا مسار إلا بـ ZATCA_ISSUE=1 مع ZATCA_CHAIN=1، وللمفوَّضين فقط في هذه المرحلة (تجربة المحاكاة، لا نقطة البيع).
+ */
+import crypto from 'node:crypto';
+import { signInvoice } from './zatca/invoice.js';
+import { reportInvoice, clearInvoice, certFromToken } from './zatca/api.js';
+import { sellerProblems } from './zatca/onboard.js';
+import { open } from './zatca/vault.js';
+import { docProblems, UUID_RE } from './zatca/chain.js';
+import { chainEnabled, EGS_RE, makeChainStore } from './server-zatca-chain.js';
+import { saTokenSource } from './server-billing.js';
+
+export const ISSUE_ENVS = ['sandbox', 'simulation'];   // الإنتاج غير مدعوم هنا عمدًا — يحتاج موافقة المالك ومرحلة مستقلة
+export const issueEnabled = (env = process.env) => env.ZATCA_ISSUE === '1' && chainEnabled(env);
+const ISSUE_ROLES = new Set(['system_admin', 'general_management', 'head_office']);
+const BR_RE = /^[A-Za-z0-9_-]{1,100}$/;
+const err = (code, msg, status = 400) => Object.assign(new Error(msg), { code, status });
+
+/** بصمة مدخلات المستند (بترتيب مفاتيح ثابت) — لمنع إعادة استعمال المعرّف نفسه لمحتوى مختلف */
+export function inputDigest(d) {
+  const pick = (o, ks) => Object.fromEntries(ks.filter(k => o && o[k] !== undefined).map(k => [k, o[k]]));
+  const norm = (v) => Array.isArray(v) ? v.map(norm) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, norm(v[k])])) : v;
+  return crypto.createHash('sha256').update(JSON.stringify(norm(pick(d, ['kind', 'doc', 'id', 'lines', 'buyer', 'payment', 'reason', 'refId', 'note'])))).digest('hex');
+}
+/** وقت الإصدار بتوقيت الرياض (UTC+3 بلا توقيت صيفي) */
+export const ksaStamp = (iso) => { const t = new Date(Date.parse(iso) + 3 * 3600e3).toISOString(); return { issueDate: t.slice(0, 10), issueTime: t.slice(11, 19) }; };
+/** ترجمة رد المنصة إلى حالة السلسلة */
+export function outcomeOf(r, kind) {
+  const j = (r && r.json) || {}; const st = j.reportingStatus || j.clearanceStatus || '';
+  if (r && r.ok && (st === 'REPORTED' || st === 'CLEARED')) return kind === 'simplified' ? 'REPORTED' : 'CLEARED';
+  if (r && (r.status === 400 || st === 'NOT_REPORTED' || st === 'NOT_CLEARED')) return 'REJECTED';
+  return 'NETWORK';   // انقطاع، مهلة، 401/429/5xx… يبقى في الطابور ويُعاد بالنص نفسه
+}
+const msgsOf = (r) => { const v = r && r.json && r.json.validationResults; return v ? [...(v.errorMessages || []), ...(v.warningMessages || [])].slice(0, 10).map(m => ({ type: m.type || '', code: m.code || '', message: String(m.message || '').slice(0, 300) })) : []; };
+const qrOf = (xml) => { const m = /<cbc:ID>QR<\/cbc:ID><cac:Attachment><cbc:EmbeddedDocumentBinaryObject[^>]*>([^<]+)</.exec(String(xml || '')); return m ? m[1] : ''; };
+
+export function makeIssuer({ store, loadOrg, vaultOf, api = { reportInvoice, clearInvoice }, now = () => new Date().toISOString() }) {
+  async function device(t, env, branchId) {
+    if (!ISSUE_ENVS.includes(env)) throw err('env', 'الإصدار هنا لبيئة المطورين أو المحاكاة فقط');
+    if (!BR_RE.test(String(branchId || ''))) throw err('branch', 'معرّف الفرع غير صالح');
+    const org = (await loadOrg(t)) || {};
+    const egs = (((org.zatcaEgs || {})[branchId]) || {})[env];
+    if (!egs || !egs.vault || !EGS_RE.test(String(egs.egsId || '')) || egs.env !== env) throw err('no-egs', 'لا جهاز مسجّل لهذا الفرع في هذه البيئة', 409);
+    const c = org.einvCfg || {}, co = org.company || {};
+    const s = { name: c.name || co.name || '', vat: c.vat || co.taxNumber || '', crn: c.crn || co.commercialReg || '', address: c.address || {} };
+    const bad = sellerProblems(s); if (bad.length) throw err('seller', 'بيانات المنشأة ناقصة: ' + bad.join('، '), 409);
+    return { egs, seller: { name: s.name, vat: s.vat, idValue: s.crn, idScheme: 'CRN', address: s.address }, ref: { env, egs: egs.egsId } };
+  }
+  const secrets = (t, env, egs) => { const v = open(egs.vault, 'egs|' + env + '|' + egs.egsId, vaultOf(t)); if (!v || !v.privateKeyPem || !v.production) throw err('vault', 'أسرار الجهاز ناقصة', 409); return v; };
+  async function send(t, ref, uuid, env, sec, kind, xml, hash) {
+    const auth = { token: sec.production.token, secret: sec.production.secret };
+    let r; try { r = await (kind === 'simplified' ? api.reportInvoice : api.clearInvoice)(env, auth, { xml, hash, uuid }); } catch { r = null; }
+    const status = outcomeOf(r, kind);
+    const { state } = await store.result(t, ref, uuid, status);
+    return { state, messages: msgsOf(r), ...(r && r.json && r.json.clearedInvoice ? { clearedInvoice: r.json.clearedInvoice } : {}) };
+  }
+  return {
+    /** تهيئة سلسلة جهاز في المحاكاة أو بيئة المطورين — فقط لجهاز لم يُصدر منه شيء (عداده في سجل المنشأة صفر) */
+    async initChain(t, { env, branchId }) {
+      const { egs, ref } = await device(t, env, branchId);
+      if (Number(egs.icv || 0) !== 0) throw err('migrate', 'للجهاز عداد سابق — نقله يحتاج موافقة المالك', 409);
+      return store.init(t, ref);
+    },
+    async issue(t, { env, branchId, uuid, doc }) {
+      if (!UUID_RE.test(String(uuid || ''))) throw err('uuid', 'معرّف المستند ليس UUID');
+      const d = doc && typeof doc === 'object' ? doc : {};
+      const { egs, seller, ref } = await device(t, env, branchId);
+      const probs = docProblems({ ...d, seller }); if (probs.length) throw err('doc', 'المستند ناقص: ' + probs.join('، '));
+      const digest = inputDigest(d);
+      const prev = await store.signed(t, ref, uuid);
+      if (prev && prev.state !== 'reserved') {
+        if (prev.digest !== digest) throw err('uuid-reused', 'المعرّف مستعمل لمستند بمحتوى مختلف', 409);
+        if (prev.state !== 'queued') return { uuid, icv: prev.icv, state: prev.state, hash: prev.hash, qr: qrOf(prev.xml), deliverable: prev.state === 'reported' || prev.state === 'cleared', existing: true };
+        const sec = secrets(t, env, egs);
+        const o = await send(t, ref, uuid, env, sec, prev.kind, prev.xml, prev.hash);
+        return { uuid, icv: prev.icv, hash: prev.hash, qr: qrOf(prev.xml), ...o, deliverable: prev.kind === 'simplified' || o.state === 'cleared', existing: true };
+      }
+      const sec = secrets(t, env, egs);
+      const { icv, pih } = await store.reserve(t, ref, uuid);
+      const at = now(); const { issueDate, issueTime } = ksaStamp(at);
+      const signed = signInvoice({ ...d, uuid, icv, pih, issueDate, issueTime, seller, buyer: d.kind === 'standard' ? d.buyer : (d.buyer || null) }, certFromToken(sec.production.token), sec.privateKeyPem);
+      await store.seal(t, ref, uuid, { hash: signed.hash, kind: d.kind, xml: signed.xml, digest });
+      // بعد الختم فقط: الإرسال. المبسّطة قابلة للتسليم الآن (تُبلَّغ خلال 24 ساعة)، والضريبية بعد الاعتماد.
+      const o = await send(t, ref, uuid, env, sec, d.kind, signed.xml, signed.hash);
+      return { uuid, icv, hash: signed.hash, qr: signed.qr, ...o, deliverable: d.kind === 'simplified' ? o.state !== 'rejected' : o.state === 'cleared' };
+    }
+  };
+}
+
+/** يركّب مسارَي التهيئة والإصدار فقط بـ ZATCA_ISSUE=1 وZATCA_CHAIN=1. يعيد true إن رُكّبا. */
+export function mountZatcaIssue(app, { env = process.env, express, requireMember, rateLimit, T, issuer, log = console } = {}) {
+  if (!issueEnabled(env)) return false;
+  const json = express ? express.json({ limit: '256kb' }) : (q, r, n) => n();
+  const lim = rateLimit ? rateLimit({ windowMs: 60 * 1000, max: 30, keyFn: (r) => 'zissue:' + ((r.user && r.user.email) || r.ip) }) : (q, r, n) => n();
+  const tenantOf = (req) => T.byId((req.user && req.user.tenant) || 'default') || T.def;
+  const guard = (req, res) => {
+    if (!ISSUE_ROLES.has(req.user && req.user.role)) { res.status(403).json({ error: 'إصدار الفواتير التجريبية للمفوَّضين فقط' }); return null; }
+    const t = tenantOf(req); if (!t || !t.sa) { res.status(409).json({ error: 'لم يُضبط حساب الخدمة على الخادم (FIREBASE_SERVICE_ACCOUNT)' }); return null; }
+    return t;
+  };
+  const fail = (res, t, where, e) => { if (e && e.status && e.code) return res.status(e.status).json({ error: e.message, code: e.code });
+    if (e && /^(bad-|pending-seal|no-chain|exists|final|kind-mismatch)/.test(String(e.code || ''))) return res.status(409).json({ error: String(e.message || ''), code: e.code });
+    log.error('zatca/' + where, t && t.id, e && e.message); return res.status(502).json({ error: 'تعذّر إكمال الطلب — أعد المحاولة بالمعرّف نفسه' }); };
+  app.post('/api/zatca/chain/init', requireMember, lim, json, async (req, res) => {
+    const t = guard(req, res); if (!t) return; const b = req.body || {};
+    try { res.json(await issuer.initChain(t, { env: b.env, branchId: b.branchId })); } catch (e) { fail(res, t, 'chain/init', e); }
+  });
+  app.post('/api/zatca/issue', requireMember, lim, json, async (req, res) => {
+    const t = guard(req, res); if (!t) return; const b = req.body || {};
+    try { const r = await issuer.issue(t, { env: b.env, branchId: b.branchId, uuid: b.uuid, doc: b.doc });
+      log.log('zatca/issue', t.id, b.env, b.branchId, r.icv, r.state); res.json(r); }
+    catch (e) { fail(res, t, 'issue', e); }
+  });
+  return true;
+}
+
+/** قارئ بيانات المنشأة (platform/rms8_org وأجزاؤها) بحساب الخدمة — النمط نفسه في server-posdev.js */
+export function makeOrgLoader({ fetchImpl = fetch } = {}) {
+  const tokens = new Map();
+  const tok = (t) => { if (!tokens.has(t.id)) tokens.set(t.id, saTokenSource(t.sa, { fetchImpl })); return tokens.get(t.id)(); };
+  const get = async (t, path) => { const r = await fetchImpl('https://firestore.googleapis.com/v1/projects/' + (t.dataProject || t.projectId) + '/databases/(default)/documents/' + path, { headers: { authorization: 'Bearer ' + await tok(t) } });
+    if (r.status === 404) return {}; const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error((j.error && j.error.message) || ('HTTP ' + r.status));
+    const o = {}; Object.entries(j.fields || {}).forEach(([k, f]) => { o[k] = f.stringValue ?? (f.integerValue != null ? Number(f.integerValue) : undefined); }); return o; };
+  return async (t) => { const h = await get(t, 'platform/rms8_org'); const parts = Number(h.parts) || 1; let text = h.value;
+    if (parts > 1) { if (parts > 500) throw new Error('org parts'); const ch = []; for (let i = 0; i < parts; i++) ch.push((await get(t, 'platform/rms8_org__' + (h.ver ? h.ver + '_' : '') + i)).chunk || ''); text = ch.join(''); }
+    return text ? JSON.parse(text) : {}; };
+}
+/** تركيب كامل من server.js: المخزن والقارئ والخزنة */
+export function mountZatcaIssueDefault(app, { express, requireMember, rateLimit, T, vaultOf }) {
+  if (!issueEnabled()) return false;
+  const issuer = makeIssuer({ store: makeChainStore(), loadOrg: makeOrgLoader(), vaultOf });
+  return mountZatcaIssue(app, { express, requireMember, rateLimit, T, issuer });
+}

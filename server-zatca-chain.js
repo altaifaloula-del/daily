@@ -97,14 +97,15 @@ export function makeChainStore({ fetchImpl = fetch, now = () => new Date().toISO
     }),
     /** يثبّت تجزئة المستند ونصه الموقّع بعد توقيعه على الخادم — وقت الختم من ساعة الخادم.
      *  آمن للإعادة: إن خُتم سابقًا بالتجزئة والنوع نفسيهما يعيد النجاح بلا كتابة، وإن اختلفا فخطأ صريح. */
-    seal: (t, ref, uuid, { hash, kind, xml }) => {
+    seal: (t, ref, uuid, { hash, kind, xml, digest }) => {
+      if (digest != null && !/^[0-9a-f]{64}$/.test(String(digest))) return Promise.reject(err('bad-digest', 'بصمة المدخلات غير صالحة'));
       if (!HASH_RE.test(String(hash || ''))) return Promise.reject(err('bad-hash', 'تجزئة غير صالحة'));
       if (typeof xml !== 'string' || !xml.startsWith('<?xml') || xml.length > XML_MAX) return Promise.reject(err('bad-xml', 'النص الموقّع مفقود أو أكبر من المسموح'));
       return txn(t, ref, uuid, (c) => {
         const d = c.docs[uuid];
-        if (d && d.state !== 'reserved') { if (d.hash === hash && d.kind === kind) return { ret: { icv: d.icv, existing: true }, writes: [] }; throw err('sealed', 'المستند مختوم بتجزئة أخرى'); }
+        if (d && d.state !== 'reserved') { if (d.hash === hash && d.kind === kind && (digest == null || d.digest === digest)) return { ret: { icv: d.icv, existing: true }, writes: [] }; throw err('sealed', 'المستند مختوم بتجزئة أخرى'); }
         const n = sealDoc(c, uuid, { hash, kind, at: now() });
-        return { ret: { icv: n.docs[uuid].icv }, writes: [head(n, ''), { ...docW(n, uuid, true, { xml }), pre: { exists: true } }] };
+        return { ret: { icv: n.docs[uuid].icv }, writes: [head(n, ''), { ...docW(n, uuid, true, { xml, ...(digest ? { digest } : {}) }), pre: { exists: true } }] };
       });
     },
     /** نتيجة المنصة: REPORTED | CLEARED | REJECTED | NETWORK */
