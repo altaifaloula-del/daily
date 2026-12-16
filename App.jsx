@@ -45,6 +45,7 @@ import { cloud, KEYS, kb, authApi, brKey, bfKey, lybKey, hrPinKey, pushApi, acce
 import { meterAdd, auditPoller, pollLoop, LISTEN_PAUSE_MS, VIS_REFRESH_GAP_MS } from './read-guard.js';   // v56.78.1 خفض القراءات
 import { InfoNote } from './mods/ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 import { infoTipsOn, setInfoTips, uiCfgDir } from './infotips.js';
+import { posDirBcs } from './pos-barcode.js';   // v56.270 نقطة البيع للمعارض م1: الباركود (org.posCfg.barcode، معطّل افتراضيًا)
 import { hrsSplit, hrsStrip, slipSourceAmount } from './hr-sign.js';   // v56.262 (H3d) وضع الفصل: نسخة الفرع بلا مبالغ
 import { hrpMode, hrpElsFor, hrpLoadParts, hrpView, hrpPrepareSave, hrpDocId, hrpPayrollReady, hrpPayAdds, HRP_PAY_MSG, hrpSetLoaded, hrpStrip, HRP_ELS, hrpCan, hrpCanAll, hrpTotals, hrpBrTot, hrpCalc, hrpTot } from './hr-pii.js';   // v56.239 (H2a) حجب بيانات الموظفين الحساسة — مطفأ افتراضيًا   // v56.86
 
@@ -1293,7 +1294,7 @@ function dirOf(org) {
     company: { name: (org.company || {}).name || '', logoUrl: (org.company || {}).logoUrl || '', activity: (org.company || {}).activity || '', taxNumber: (org.company || {}).taxNumber || '' },
     branding: tbNorm(org.branding),   // v56.0: هوية المنشأة (بلا أسرار) — كي تطبع أجهزة الفروع الإيصالات والتقارير بهوية منشأتها
     // v34.0: ما تحتاجه نقطة البيع على أجهزة الفروع — الأصناف بأسعار البيع فقط (بلا تكلفة ولا وصفات)، الإعدادات، العروض، الولاء، الضريبة
-    products: (org.products || []).map(p => ({ id: p.id, name: p.name, sellPrice: p.sellPrice || 0, cat: p.cat || '', ...(p.posOff ? { posOff: true } : {}), ...(p.disc ? { disc: p.disc } : {}), ...(p.img ? { img: p.img } : {}) })),   // v45.4: صورة المنتج المصغّرة لنقطة البيع
+    products: (org.products || []).map(p => ({ id: p.id, name: p.name, sellPrice: p.sellPrice || 0, cat: p.cat || '', ...(p.posOff ? { posOff: true } : {}), ...(p.disc ? { disc: p.disc } : {}), ...(p.img ? { img: p.img } : {}), ...posDirBcs(org, p) })),   // v45.4: صورة المنتج المصغّرة لنقطة البيع
     posCfg: org.posCfg || {}, posPromos: org.posPromos || [], loyaltyCfg: org.loyaltyCfg || {}, mkt: { loy: ((org.mkt || {}).loy) || {}, seg: ((org.mkt || {}).seg) || {}, approveDiscPct: (org.mkt || {}).approveDiscPct },   // v48.1 إعداد الولاء المتقدم وقواعد الشرائح (بلا أسرار)
     taxCfg: { enabled: !!(org.taxCfg || {}).enabled, rate: (org.taxCfg || {}).rate || 15 },
     branches: (org.branches || []).map(b => ({ id: b.id, name: b.name, defaultFloat: b.defaultFloat || 0, isActive: b.isActive !== false, logoUrl: b.logoUrl || '', brandColor: tbHex(b.brandColor), city: b.city || '', bankName: b.bankName || '', bankAcc: b.bankAcc || '', geofence: b.geofence || null })),   // v24.0: الجيوفنس لازم لكشك الحضور على جهاز الفرع
@@ -5914,7 +5915,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.289';
+const APP_VER = 'v56.307';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
