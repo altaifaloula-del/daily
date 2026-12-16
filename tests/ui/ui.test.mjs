@@ -12648,6 +12648,7 @@ test('v56.332 رأس الرئيسية: لوحة البيانات أعلى الص
     await p.screenshot({ path: dir + '/03-slash-search.png' });
     await p.keyboard.press('Escape'); await p.waitForTimeout(150);
     assert.equal(await p.locator('[data-hh-q]').count(), 0); assert.equal(await p.locator('.lh-grid').last().locator('.lh-tile').count(), all);
+    assert.equal(await p.evaluate(() => document.activeElement && document.activeElement.hasAttribute('data-hh-search') ? 1 : 0), 1, 'Esc يعيد التركيز إلى زر البحث');
     // الزر الصغير يفتح الخانة نفسها، وCtrl+K يبقى للبحث العام
     await p.click('[data-hh-search]'); await p.waitForSelector('[data-hh-q] input'); await p.click('[data-hh-qclose]'); assert.equal(await p.locator('[data-hh-q]').count(), 0);
     // «/» لا يعمل والدرج مفتوح
@@ -12662,6 +12663,11 @@ test('v56.332 رأس الرئيسية: لوحة البيانات أعلى الص
     const hubY = await p.locator('[data-homehub]').evaluate(e => e.getBoundingClientRect().top), gY = await p.locator('.lh-grid').last().evaluate(e => e.getBoundingClientRect().top);
     assert.ok(hubY > gY, 'مطفأ ⇒ البطاقة أسفل التطبيقات كما كانت');
     await p.screenshot({ path: dir + '/01-before-desktop-full.png', fullPage: true });
+    // لوحة البيانات مطفأة للمنشأة (أو غير متاحة للمستخدم): الرأس يبقى بالتحية والتاريخ والبحث ومهامي، بلا زر اللوحة، واللوحتان القديمتان أسفل التطبيقات
+    await p.evaluate(() => window.setOrg(o => ({ ...o, uiCfg: { ...(o.uiCfg || {}), homeHero: true, dataHub: false } }))); await p.waitForTimeout(300);
+    assert.equal(await p.locator('[data-homehero]').count(), 1); assert.equal(await p.locator('[data-homehub-open]').count(), 0); assert.equal(await p.locator('[data-homehub]').count(), 0);
+    assert.equal(await p.locator('[data-hh-hijri]').count(), 1); assert.equal(await p.locator('[data-roledash]').count(), 1); assert.equal(await p.locator('[data-hometoday]').count(), 1);
+    await p.keyboard.press('/'); await p.waitForSelector('[data-hh-q] input'); await p.click('[data-hh-qclose]');
     assert.deepEqual(errs, []); await ctx.close(); }
   { const { p, errs, ctx } = await v3(devices['iPhone 13']);
     await p.waitForSelector('[data-homehero]');

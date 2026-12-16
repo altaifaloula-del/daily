@@ -19485,7 +19485,10 @@ function HomeHero({ org, ops, me, myBranches, scoped, setTab, greet, hub, tasksN
   const [mbOpen, setMbOpen] = useState(false);
   const D = homeDates(new Date(), isEn());
   const searching = sOpen || !!q.trim();
-  const closeS = () => { setQ(''); setSOpen(false); };
+  const btnRef = useRef(null); const backFocus = useRef(false);
+  // الإغلاق بـ Esc أو × يعيد التركيز إلى زر البحث (لا يضيع إلى الصفحة) — مراجعة مستقلة
+  const closeS = () => { setQ(''); setSOpen(false); backFocus.current = true; };
+  useEffect(() => { if (!searching && backFocus.current) { backFocus.current = false; try { btnRef.current && btnRef.current.focus(); } catch { } } }, [searching]);
   useEffect(() => { if (sOpen) { try { sRef.current && sRef.current.focus(); } catch { } } }, [sOpen, sRef]);
   return <div className="hh" data-homehero {...(hub ? { 'data-homehub': '' } : {})}>
     <div className="hh-band">
@@ -19497,10 +19500,10 @@ function HomeHero({ org, ops, me, myBranches, scoped, setTab, greet, hub, tasksN
       <div className="hh-acts">
         {searching
           ? <div className="hh-q" data-hh-q><Search size={15} aria-hidden="true" />
-              <input ref={sRef} value={q} onChange={e => setQ(e.target.value)} placeholder={TX('ابحث في التطبيقات والأقسام…')} aria-label={TX('ابحث في التطبيقات والأقسام')}
+              <input ref={sRef} type="search" value={q} onChange={e => setQ(e.target.value)} placeholder={TX('ابحث في التطبيقات والأقسام…')} aria-label={TX('ابحث في التطبيقات والأقسام')}
                 onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeS(); } }} onBlur={() => { if (!q.trim()) setSOpen(false); }} />
               <button type="button" aria-label={TX('إغلاق البحث')} onMouseDown={e => e.preventDefault()} onClick={closeS} data-hh-qclose><X size={14} /></button></div>
-          : <button type="button" className="hh-ic" onClick={() => setSOpen(true)} data-hh-search aria-label={TX('ابحث في الصفحة')} title={TX('ابحث في الصفحة') + ' ( / )'} aria-keyshortcuts="/"><Search size={16} /><kbd>/</kbd></button>}
+          : <button type="button" ref={btnRef} className="hh-ic" onClick={() => setSOpen(true)} data-hh-search aria-label={TX('ابحث في الصفحة')} title={TX('ابحث في الصفحة') + ' ( / )'} aria-keyshortcuts="/"><Search size={16} /><kbd>/</kbd></button>}
         {hub && (myBranches || []).some(b => b.isActive !== false) && <button type="button" className="hh-ic" onClick={() => setMbOpen(true)} data-homehub-morning aria-label={TX('التقرير الصباحي')}><ClipboardCheck size={16} aria-hidden="true" /><span className="hh-lbl">{TX('التقرير الصباحي')}</span></button>}
         <button type="button" className="lh-tasks" data-tasksbtn onClick={onTasks}><ListChecks size={17} />{TX('مهامي')}<span className="n" data-mywork-n>{tasksN}</span></button>
       </div>
@@ -19520,9 +19523,9 @@ function Launcher({ org, ops, me, myBranches, scoped, setTab, openAcctView, open
   useEffect(() => {
     if (!hero) return undefined;
     const h = (e) => {
-      const blocked = !!document.querySelector('.modal,.gs-back,.lh-drawer,[role="dialog"]');
+      const blocked = !!document.querySelector('.modal,.gs-back,.lh-drawer,.mask,[role="dialog"],[role="alertdialog"],[aria-modal="true"]');
       if (!homeSlashKey(e, kbTyping(e.target), blocked)) return;
-      e.preventDefault(); e.stopPropagation(); setSOpen(true); setTimeout(() => { try { sRef.current && sRef.current.focus(); } catch { } }, 0);
+      e.preventDefault(); e.stopPropagation(); setSOpen(true);   // التركيز في الخانة يتولاه HomeHero عند فتحها
     };
     window.addEventListener('keydown', h, true); return () => window.removeEventListener('keydown', h, true);
   }, [hero]);

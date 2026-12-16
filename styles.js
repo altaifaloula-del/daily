@@ -2607,8 +2607,9 @@ html[data-ui="v3"] .rms .hh-ic kbd{font:600 11px/1 inherit;font-family:inherit;p
 html[data-ui="v3"] .rms .hh-q{display:inline-flex;align-items:center;gap:6px;height:44px;width:210px;max-width:100%;padding:0 6px 0 10px;border-radius:12px;background:#fff;color:#0B192C}
 html[data-ui="v3"] .rms .hh-q:focus-within{box-shadow:0 0 0 2px var(--ui3-gold)}
 html[data-ui="v3"] .rms .hh-q svg{color:#5B6B7E;flex-shrink:0}
+html[data-ui="v3"] .rms .hh-q input::-webkit-search-cancel-button{display:none}
 html[data-ui="v3"] .rms .hh-q input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:inherit;font:inherit;font-size:14px}
-html[data-ui="v3"] .rms .hh-q button{display:inline-grid;place-items:center;width:32px;height:32px;border:0;border-radius:8px;background:transparent;color:#5B6B7E;cursor:pointer}
+html[data-ui="v3"] .rms .hh-q button{display:inline-grid;place-items:center;width:40px;height:40px;border:0;border-radius:8px;background:transparent;color:#5B6B7E;cursor:pointer}
 html[data-ui="v3"] .rms .hh-q button:hover{background:#EEF1F4}
 html[data-ui="v3"] .rms .hh .lh-tasks{min-height:44px}
 html[data-ui="v3"] .rms .hh button:focus-visible{outline:2px solid var(--ui3-gold);outline-offset:2px}
@@ -2621,7 +2622,7 @@ html[data-ui="v3"] .rms .hh .lh-kpis{margin:12px 0 0}
   html[data-ui="v3"] .rms .hh-open{flex-basis:100%}
   html[data-ui="v3"] .rms .hh-acts{flex-basis:100%}
   html[data-ui="v3"] .rms .hh-q{flex:1 1 auto;width:auto}
-  html[data-ui="v3"] .rms .hh-ic .hh-lbl{display:none}
+  html[data-ui="v3"] .rms .hh-ic .hh-lbl,html[data-ui="v3"] .rms .hh-ic kbd{display:none}
   html[data-ui="v3"] .rms .hh .lh-tasks{margin-inline-start:auto}
 }
 /* v56.86 — شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا) — mods/ui/InfoTip.jsx. رموز الهوية وحدها (لا ألوان جديدة)،
