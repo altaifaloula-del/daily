@@ -69,7 +69,8 @@ export function makeChainStore({ fetchImpl = fetch, now = () => new Date().toISO
       const writes = out.writes.map(w => w.del ? { delete: name(t, w.path), currentDocument: { exists: true } }
         : { update: { name: name(t, w.path), fields: enc(w.fields) }, ...(w.mask ? { updateMask: { fieldPaths: Object.keys(w.fields) } } : {}), ...(w.pre ? { currentDocument: w.pre } : {}) });
       try { await call(t, '/documents:commit', { writes, transaction: tx }); return out.ret; }
-      catch (e) { if (e.code === 'ABORTED' || e.status === 409) continue; throw e; }
+      // التزاحم وحده يُعاد؛ «موجود سابقًا» (شرط exists:false) تعارض حقيقي لا تنفع إعادته
+      catch (e) { if (e.code === 'ALREADY_EXISTS') throw err('conflict', 'تعارض: المستند أو العلامة موجودة سابقًا'); if (e.code === 'ABORTED' || e.status === 409) continue; throw e; }
     }
     throw err('contention', 'تزاحم — أعد المحاولة');
   }

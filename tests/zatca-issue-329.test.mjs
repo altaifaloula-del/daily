@@ -254,3 +254,23 @@ test('قرار المالك 2026-12-16 (2): إعادة تسجيل جهاز ال�
   const b = await I.issue(T0, { env: 'simulation', branchId: 'b1', uuid: U(2), doc: { ...SIMP, id: 'INV-2' } });
   assert.equal(b.icv, 2); assert.ok(z.sent[1].xml.includes(a.hash));
 });
+
+test('مراجعة مستقلة (قرار 1): تصحيح المرفوض بنوع مستند مختلف مرفوض، والتصحيح المتزامن لا يمر مرتين', async () => {
+  const f = fakeDb(); const z = fakeZatca('reject');
+  const store = makeChainStore({ fetchImpl: f.fetchImpl, now: () => '2026-12-16T10:00:00.000Z' });
+  // محاكاة سباق: فحص «صُحّح سابقًا؟» لا يرى التصحيح الأول، فيبقى الحارس الأخير علامة الاستبدال في المعاملة
+  const racy = { ...store, replacedBy: async () => null };
+  const I = makeIssuer({ store: racy, loadOrg: async () => ORG(), vaultOf: () => VAULT, api: z.api, now: () => '2026-12-16T10:00:00.000Z' });
+  await I.initChain(T0, { env: 'simulation', branchId: 'b1' });
+  const CN = { ...SIMP, doc: 'credit', id: 'CN-1', refId: 'INV-0', reason: 'مرتجع' };
+  const bad = await I.issue(T0, { env: 'simulation', branchId: 'b1', uuid: U(1), doc: CN });
+  assert.equal(bad.state, 'rejected');
+  z.set('ok');
+  await assert.rejects(I.issue(T0, { env: 'simulation', branchId: 'b1', uuid: U(2), doc: { ...SIMP, replaces: U(1) } }), (e) => e.code === 'replaces' && e.status === 409, 'إشعار دائن مرفوض لا يُصحَّح بفاتورة');
+  const fix = await I.issue(T0, { env: 'simulation', branchId: 'b1', uuid: U(3), doc: { ...CN, replaces: U(1) } });
+  assert.equal(fix.state, 'reported');
+  await assert.rejects(I.issue(T0, { env: 'simulation', branchId: 'b1', uuid: U(4), doc: { ...CN, replaces: U(1) } }), (e) => e.code === 'replaces' && e.status === 409, 'التصحيح الثاني المتزامن يُرفض');
+  assert.equal(f.F('zatca_chain_docs/simulation_br1__' + U(4)), null, 'المسودة الثانية أُلغيت');
+  const next = await I.issue(T0, { env: 'simulation', branchId: 'b1', uuid: U(5), doc: { ...SIMP, id: 'INV-5' } });
+  assert.equal(next.state, 'reported', 'الجهاز لا يُقفل بعد التعارض');
+});

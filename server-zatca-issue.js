@@ -11,7 +11,7 @@
  * مطفأ: لا مسار إلا بـ ZATCA_ISSUE=1 مع ZATCA_CHAIN=1، وللمفوَّضين فقط في هذه المرحلة (تجربة المحاكاة، لا نقطة البيع).
  */
 import crypto from 'node:crypto';
-import { signInvoice } from './zatca/invoice.js';
+import { signInvoice, TYPE_CODE } from './zatca/invoice.js';
 import { reportInvoice, clearInvoice, certFromToken } from './zatca/api.js';
 import { sellerProblems } from './zatca/onboard.js';
 import { open } from './zatca/vault.js';
@@ -113,7 +113,8 @@ export function makeIssuer({ store, loadOrg, vaultOf, api = { reportInvoice, cle
         if (!UUID_RE.test(String(d.replaces)) || d.replaces === uuid) throw err('replaces', 'مرجع المستند المرفوض غير صالح');
         const old = await store.signed(t, ref, d.replaces);
         if (!old || old.state !== 'rejected') throw err('replaces', 'المرجع ليس مستندًا مرفوضًا من هذا الجهاز', 409);
-        if (old.kind !== d.kind) throw err('replaces', 'نوع التصحيح يجب أن يطابق نوع المرفوض', 409);
+        const oldType = (/<cbc:InvoiceTypeCode[^>]*>(\d+)<\/cbc:InvoiceTypeCode>/.exec(String(old.xml || '')) || [])[1];
+        if (old.kind !== d.kind || oldType !== TYPE_CODE[d.doc || 'invoice']) throw err('replaces', 'نوع التصحيح (مبسّطة/ضريبية، فاتورة/دائن/مدين) يجب أن يطابق نوع المرفوض', 409);
         stamp = stampOf(old.xml); if (!stamp) throw err('replaces', 'تعذّر قراءة تاريخ المرفوض', 409);
         const by = await store.replacedBy(t, ref, d.replaces); if (by && by !== uuid) throw err('replaces', 'المرفوض صُحّح سابقًا بالمستند ' + by, 409);
       }
@@ -128,6 +129,7 @@ export function makeIssuer({ store, loadOrg, vaultOf, api = { reportInvoice, cle
       } catch (e) {
         // لم يُختم ⇒ لم يُسلَّم ولم يُرسل شيء: تُلغى المسودة بأثر تدقيق فلا تقفل سلسلة الجهاز
         await store.release(t, ref, uuid, 'فشل التوقيع أو الختم: ' + String((e && e.code) || 'error')).catch(() => {});
+        if (d.replaces && e && e.code === 'conflict') throw err('replaces', 'المرفوض صُحّح سابقًا بطلب متزامن', 409);
         throw e;
       }
       // بعد الختم فقط: الإرسال. المبسّطة قابلة للتسليم الآن (تُبلَّغ خلال 24 ساعة)، والضريبية بعد الاعتماد.
