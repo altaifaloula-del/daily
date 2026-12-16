@@ -33,6 +33,8 @@ export function Inventory({ org, ops, me, myBranches, brWhTab, commit, commitOrg
   const [view, setView] = useState('items');        // items | moves | count | recipes
   const [repOpen, setRepOpen] = useState(false);    // v9.4 قائمة تقارير التطبيق
   const [itemF, setItemF] = useState(null);         // نموذج صنف
+  const [binWh, setBinWh] = useState(MAIN_WH);       // v56.313 (طلب المالك): المستودع المختار لموقع التخزين
+  useEffect(() => { if (!itemF) setBinWh(MAIN_WH); }, [!itemF]);   // يبدأ كل نموذج بالمستودع الرئيسي
   const [impF, setImpF] = useState(null);           // v30.3 استيراد أصناف من Excel/CSV: {name, grid, map, start, update, opening}
   const [impConf, setImpConf] = useState(null);     // v56.85 (قرار المالك): تأكيد صريح قبل إضافة رصيد افتتاحي فوق رصيد صنف موجود
   const [moveF, setMoveF] = useState(null);         // نموذج حركة
@@ -746,10 +748,17 @@ export function Inventory({ org, ops, me, myBranches, brWhTab, commit, commitOrg
             <Field label={'التكلفة المرجعية / ' + (itemF.unit || 'الوحدة')}><input className="inp n" inputMode="decimal" value={itemF.cost} onChange={e => setItemF(f => ({ ...f, cost: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
             {isStocked(itemF) && <Field label="حد الطلب الأدنى"><input className="inp n" inputMode="decimal" value={itemF.minQty} onChange={e => setItemF(f => ({ ...f, minQty: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>}
           </div>
-          {isStocked(itemF) && <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 4 }} data-bins>
-            {[{ id: MAIN_WH, name: whOf(org).length ? (whOf(org).find(w => w.id === MAIN_WH) || {}).name || 'المستودع الرئيسي' : 'المخزن' }, ...whOf(org).filter(w => w.id !== MAIN_WH)].map(w =>
-              <Field key={w.id} label={'موقع التخزين — ' + w.name} style={{ minWidth: 150 }}><input className="inp" aria-label={'موقع ' + w.name} placeholder="مثال: A-03-2" value={((itemF.bins || {})[w.id]) ?? itemBin(itemF, w.id)} onChange={e => setItemF(f => ({ ...f, bins: { ...(f.bins || {}), [w.id]: e.target.value } }))} /></Field>)}
-          </div>}
+          {isStocked(itemF) && (() => {   // v56.313 (طلب المالك): قائمة منسدلة للمستودع وخانة واحدة لموقعه بدل حقل لكل مستودع — البيانات كما هي (item.bins)
+            const W = [{ id: MAIN_WH, name: whOf(org).length ? (whOf(org).find(w => w.id === MAIN_WH) || {}).name || 'المستودع الرئيسي' : 'المخزن' }, ...whOf(org).filter(w => w.id !== MAIN_WH)];
+            const cur = W.some(w => w.id === binWh) ? binWh : MAIN_WH; const binOf = (id) => ((itemF.bins || {})[id]) ?? itemBin(itemF, id);
+            const others = W.filter(w => w.id !== cur && String(binOf(w.id) || '').trim());
+            return <div style={{ marginTop: 4 }} data-bins>
+              <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+                {W.length > 1 && <Field label="المستودع" style={{ minWidth: 200, flex: 1 }}><select className="inp sel" aria-label="مستودع موقع التخزين" value={cur} onChange={e => setBinWh(e.target.value)}>{W.map(w => <option key={w.id} value={w.id}>{w.name}{String(binOf(w.id) || '').trim() ? ' — ' + String(binOf(w.id)).trim() : ''}</option>)}</select></Field>}
+                <Field label={'موقع التخزين' + (W.length > 1 ? '' : ' — ' + W[0].name)} style={{ minWidth: 150, flex: 1 }}><input className="inp" aria-label={'موقع ' + (W.find(w => w.id === cur) || W[0]).name} placeholder="مثال: A-03-2" value={binOf(cur)} onChange={e => setItemF(f => ({ ...f, bins: { ...(f.bins || {}), [cur]: e.target.value } }))} /></Field>
+              </div>
+              {others.length > 0 && <div className="hint" data-bins-others style={{ fontSize: 11.5, marginTop: 4 }}>مواقع مسجّلة في مستودعات أخرى: {others.map(w => w.name + ' ' + String(binOf(w.id)).trim()).join(' · ')}</div>}
+            </div>; })()}
           {isStocked(itemF) && (
             <div className="grid g3">
               <Field label="وحدة الشراء (اختياري)"><input className="inp" value={itemF.purchaseUnit || ''} placeholder="كرتون · كيس · صندوق" onChange={e => setItemF(f => ({ ...f, purchaseUnit: e.target.value }))} /></Field>

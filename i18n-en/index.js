@@ -143,6 +143,8 @@ import * as P104 from './b100-rfq-sup-search.js';   // منتقي موردي ط�
 parts.push(P104);
 import * as P103 from './b91-pos-barcode.js';   // v56.293 المعارض م1: الباركود في شاشة البيع
 parts.push(P103);
+import * as P106 from './b99-inv-bin.js';   // v56.313 موقع التخزين بقائمة منسدلة
+parts.push(P106);
 import * as P120 from './b94-neg-transfer.js';   // v56.309 صرف التحويل بالسالب قبل فاتورة المورد
 parts.push(P120);
 import * as P105 from './b101-hr-pii-h4.js';   // v56.303 حجب بيانات الموظفين H4: بطاقة التشغيل
