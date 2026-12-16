@@ -1,22 +1,25 @@
 {
- "commit": "974b894435fcb6ed66b158bbd8f7074dd7f6bbd7",
+ "commit": "75a801eea696518dd70c2d6acac779f1242d054c",
  "by": "design-quality-auditor",
  "author": "claude-code-main-session",
  "date": "2026-12-16",
  "verdict": "PASS",
  "issues": [
-  "مغلق — D2-1: زر طباعة إذن التسليم/الإرجاع على 390: الزر 44×44 والأيقونة 14×14 داخل الزر في العربية والإنجليزية، فاتح وداكن، الواجهة الافتراضية والقديمة",
-  "مغلق — D2-3: عمود المطبوع موحد «الكمية المطلوبة» (App.jsx:17240)",
-  "منخفضة — مفتوحة لا تمنع — D3-1 (جديد، موجود قبل الجولة): أيقونة Undo2 في زر «إرجاع» المجاور تنهار على 390 (0px إنجليزي، 0.5px عربي افتراضي، 6.1px عربي قديم) لغياب flexShrink:0، وارتفاع الزر 38px أقل من 44؛ النص ظاهر (mods/pos/SalesOrders.jsx:106)",
-  "منخفضة — مفتوحة لا تمنع — D2-2 وD2-4 وD2-5 وD2-6 كما في الجولة 2"
+  "مغلق — D4-5: تسمية مبلغ تنبيه soawait صارت «بقيمة بيع غير مفوترة (مع خدماتها) X قبل الضريبة» وبالإنجليزية «uninvoiced sales value (including their services) X before VAT … their cost is recognised in this month without the related revenue» (App.jsx:5452، i18n-en/b104-so-flow.js:151-152 و:182)",
+  "مغلق — D2-1: زر طباعة إذن التسليم/الإرجاع 44×44 والأيقونة 14×14 على 390 (الجولة 3)",
+  "مغلق — D2-3: عمود المطبوع موحد «الكمية المطلوبة» (الجولة 3)",
+  "منخفضة — مفتوحة لا تمنع — D3-1: أيقونة Undo2 في زر «إرجاع» تنهار على 390 لغياب flexShrink:0، وارتفاع الزر 38px (mods/pos/SalesOrders.jsx:106)",
+  "منخفضة — مفتوحة لا تمنع — D2-2 وD2-4 وD2-5 وD2-6 كما في الجولة 2",
+  "منخفضة — مفتوحة لا تمنع — في نص التنبيه العربي يظهر الشهر «2026-01» بصريًا «01-2026» بسبب ثنائية الاتجاه (لقطة soawait-ar-390)؛ سابق لهذه الجولة ولم يغيّره الفرق"
  ],
  "evidence": [
-  "probe4-r3 (Playwright، 390، 8 حالات: ar/en × light/dark × default/legacy، الأمران SO-0001 وSO-0002): btn 44×44، svg 14×14 داخل الزر، لا تراكب، pageOver=0، modalOver=0، النافذة [0,390]، pageerror=[]، الجدول يمرَّر داخل حاويته (tw 520–584/352)",
-  "probe5-ret: 1440 الطباعة 44×44/svg 14، الإرجاع svg 12؛ 390 الإرجاع svg 0–6.1px (D3-1)",
-  "لقطات خارج المستودع: /tmp/so-audit/shots/r3-*-notes.png و r3-*-modal.png",
-  "node --test --test-name-pattern=v56.300 tests/ui/ui.test.mjs: 4/4 نجح؛ أعيدت لقطات PROJECT_AUDIT/V56/design/so-flow-300 بـ git checkout والحالة نظيفة",
-  "design-lint نجح (exit 0، SVG 97، ملفات متغيرة 68؛ تحذيرات ألوان في ملفات أخرى ليس بينها SalesOrders.jsx)",
-  "جولات سابقة: 523c63fd FAIL (الجولة 1)، a898f157 FAIL (الجولة 2، D2-1)، 974b8944 PASS (الجولة 3)",
-  "المراجعة المحاسبية المستقلة (accounting-validation-agent): الجولة 2 CONDITIONAL على a898f157 (F4 وalloc والمواصفة)، الجولة 3 PASS على 974b8944 (132/132، البصمة متطابقة للفواتير بلا soId)"
+  "git diff a0631c15..75a801ee: App.jsx (نص soawait + soAwaitingAt للمحرك فقط) وi18n-en/b104-so-flow.js (المفتاح وRX) وtests/so-flow-300.test.mjs",
+  "probe r5 (Playwright، /tmp/dqa-r4/probe.mjs بعد إعادة بناء tests/.cache/ui، والتحقق من وجود النص الجديد في الحزمة): ar/en × 390/1440 — n=1، clip=false، pageHScroll=0، pageerror=[]، dir rtl/ltr، badge b-amber، الارتفاع 76.8/115.1px على 390 و38.4/57.6px على 1440، والنص الإنجليزي مترجم بالكامل؛ المبلغ 350 = 3×100 + خدمة 50",
+  "لقطات خارج المستودع: /tmp/dqa-r4/shots/soawait-{ar,en}-{390,1440}.png وcloselist-*.png",
+  "node --test tests/i18n-gate.test.mjs: 9/9 نجح",
+  "design-lint نجح (exit 0)",
+  "git checkout -- PROJECT_AUDIT test-results بعد الفحص؛ الحالة نظيفة",
+  "جولات تصميم سابقة: 523c63fd FAIL (الجولة 1)، a898f157 FAIL (الجولة 2، D2-1)، 974b8944 PASS (الجولة 3)، a0631c15 PASS (الجولة 4، D4-5 مفتوحة)",
+  "المراجعة المحاسبية المستقلة (accounting-validation-agent): الجولة 2 CONDITIONAL على a898f157، الجولة 3 PASS على 974b8944، الجولة 4 CONDITIONAL على a0631c15، الجولة 5 PASS على 75a801ee"
  ]
 }
