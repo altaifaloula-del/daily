@@ -12726,5 +12726,19 @@ test('v56.300 أمر البيع: موافقة العميل ← أمر ← تسل
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'بلا تجاوز أفقي');
   await p.locator('[data-so]').screenshot({ path: dir + '/05-orders-390-ar.png' });
   await p.click('[data-so-open]'); await p.waitForSelector('[data-so-lines]'); await p.locator('.modal').last().screenshot({ path: dir + '/06-order-detail-390-ar.png' });
+
+test('v56.325 تقرير التشغيل التجريبي لأداة النقل في بطاقة التشغيل: أعداد وفروق بالمعرّف والفرع والسبب', async () => {
+  const dir = 'PROJECT_AUDIT/V56/design/hr-slips-dryrun-325'; fs.mkdirSync(dir, { recursive: true });
+  const { p, errs, ctx } = await open({ viewport: { width: 1200, height: 900 }, deviceScaleFactor: 2 }, 'hrmode');
+  const dry = { at: Date.parse('2026-12-16T10:00:00Z'), total: 42, existing: 0, toMove: 39, summary: { match: 37, voided: 2, 'no-payout': 2, 'no-branch': 1 },
+    mismatches: [{ id: 'sg-a1', docType: 'payslip', branchId: 'b1', why: 'no-payout' }, { id: 'sg-a2', docType: 'reward', branchId: 'b1', why: 'no-advance' }, { id: 'sg-a3', docType: 'payslip', branchId: '', why: 'no-branch' }], more: 0 };
+  await p.route('**/api/hr/sign/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, key: true, store: true, migrated: false, dry }) }));
+  await p.waitForSelector('[data-hrp-mode]'); await p.locator('button', { hasText: 'إعادة الفحص' }).click();
+  await p.waitForSelector('[data-hrp-dry]');
+  const t = await p.locator('[data-hrp-dry]').innerText();
+  assert.match(t, /42/); assert.match(t, /39/); assert.match(t, /لا قيد صرف للموظف في الشهر/);
+  await p.locator('[data-hrp-dry] summary').click(); await p.waitForTimeout(200);
+  assert.match(await p.locator('[data-hrp-dry]').innerText(), /sg-a2[\s\S]*إشعار مكافأة/);
+  await p.screenshot({ path: dir + '/01-dryrun-report.png' });
   assert.deepEqual(errs, []); await ctx.close();
 });
