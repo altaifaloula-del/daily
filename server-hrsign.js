@@ -1,6 +1,6 @@
 /**
  * v56.252 (H3a) — توقيع القسائم والإشعارات المالية عبر الخادم (قرارات المالك 2026-12-14 — DECISION_LOG؛ تصميم database-architect
- * ومراجعتا security-auditor وaccounting-validation-agent). **مطفأ**: كل نقطة ترد 409 ما لم يكن platform/hrmode «مزدوج» أو «فصل» (v56.305) ويُضبط HR_SIGN_KEY.
+ * ومراجعتا security-auditor وaccounting-validation-agent). **مطفأ**: كل نقطة ترد 409 ما لم يكن platform/hrmode «مزدوج» أو «فصل» (v56.308) ويُضبط HR_SIGN_KEY.
  *
  *   POST /api/hr/sign/code    { employeeId }                       — صاحب صلاحية الرواتب بالخطوتين: رمز مؤقت لمرة واحدة (72 ساعة) يُعرض مرة
  *   POST /api/hr/sign/enroll  { branchId, employeeId, code, pin }   — الكشك: الموظف يضع رقم توقيعه (6 أرقام) بالرمز
@@ -92,7 +92,7 @@ export function mountHrSign(app, { express, requireMember, rateLimit, storeFor, 
     const K = keysOf(secretFor(req)); if (!K) { res.status(409).json({ error: 'توقيع القسائم عبر الخادم غير مضبوط (HR_SIGN_KEY)' }); return null; }
     const S = storeFor(req); if (!S) { res.status(409).json({ error: 'لم يُضبط حساب الخدمة على الخادم (FIREBASE_SERVICE_ACCOUNT)' }); return null; }
     const [org, hm] = await Promise.all([S.org(), S.hrmode()]);
-    // v56.305 (H4 المرحلة الثانية): التفعيل من مستند الوضع platform/hrmode (تفرضه القواعد) لا من org.hrPii المخزّن نصًا
+    // v56.308 (H4 المرحلة الثانية): التفعيل من مستند الوضع platform/hrmode (تفرضه القواعد) لا من org.hrPii المخزّن نصًا
     if (!(org && hm && (hm.mode === 'dual' || hm.mode === 'split'))) { res.status(409).json({ error: 'توقيع القسائم عبر الخادم غير مفعّل للمنشأة' }); return null; }
     const email = String((req.user && req.user.email) || '').toLowerCase(); const M = await S.member(email);
     return { b, K, S, org, email, M, mfa: !!(req.user && req.user.mfa) };

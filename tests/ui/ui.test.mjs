@@ -12047,7 +12047,7 @@ test('v56.263 تشغيل الحجب (H4): مطفأ ⇒ نسخ مزدوج بخا�
   assert.deepEqual(errs, []); await ctx.close();
 });
 
-test('v56.305 وضع الحجب غير متسق: تنبيه صريح وزر المزامنة، ولا تنظيف ولا رجوع حتى المزامنة', async () => {
+test('v56.308 وضع الحجب غير متسق: تنبيه صريح وزر المزامنة، ولا تنظيف ولا رجوع حتى المزامنة', async () => {
   const dir = 'PROJECT_AUDIT/V56/design/hr-mode-doc'; fs.mkdirSync(dir, { recursive: true });
   const { p, errs, ctx } = await open({ viewport: { width: 1200, height: 800 }, deviceScaleFactor: 2 }, 'hrmode');
   await p.route('**/api/hr/sign/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, key: true, store: true, migrated: true }) }));
