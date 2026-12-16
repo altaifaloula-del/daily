@@ -22,7 +22,7 @@ const NS = {
 };
 /** تجزئة «الفاتورة السابقة» لأول فاتورة في سلسلة الجهاز: base64(hex(SHA256("0"))) */
 export const FIRST_PIH = Buffer.from(crypto.createHash('sha256').update('0').digest('hex')).toString('base64');
-export const TYPE_CODE = { invoice: '388', credit: '381', debit: '383' };
+export const TYPE_CODE = { invoice: '388', credit: '381', debit: '383', prepayment: '386' };   // v56.326: 386 فاتورة الدفعة المقدمة (مبسّطة أو قياسية — المعيار 11.2.1)
 export const PAY_CODE = { cash: '10', card: '48', transfer: '30', credit: '30', other: '1' };
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\r/g, '&#xD;');
@@ -66,21 +66,37 @@ export function computeTotals(lines) {
   return { lines: L, cats: Object.values(cats), net, vat, total: r2(net + vat) };
 }
 
+/** v56.326 — سطور خصم الدفعات المقدمة في الفاتورة النهائية (388): لا تمر عبر computeTotals.
+ *  كل دفعة: { id (KSA-26 رقم فاتورة 386), issueDate (KSA-28), issueTime (KSA-29), net (KSA-31), vat (KSA-32), rate (KSA-34), cat } — ويُفحص قبل التوقيع
+ *  KSA-32 = round(KSA-31 × KSA-34 / 100) (BR-KSA-79)؛ يُرمى خطأ إن خالف. */
+export function prepaidLines(prepaid) {
+  return (prepaid || []).map(p => {
+    const net = r2(p.net), vat = r2(p.vat), rate = p.rate == null ? 15 : Number(p.rate);
+    if (vat !== r2(net * rate / 100)) throw new Error('BR-KSA-79: prepayment VAT ' + a2(vat) + ' != round(' + a2(net) + ' x ' + rate + '%)');
+    return { id: String(p.id || ''), issueDate: p.issueDate || '', issueTime: p.issueTime || '', net, vat, rate, cat: p.cat || (rate > 0 ? 'S' : 'Z') };
+  });
+}
+
 /**
  * يبني أجزاء الفاتورة (بلا توقيع) ويحسب تجزئتها.
  * d: { kind: 'simplified'|'standard', doc: 'invoice'|'credit'|'debit', id, uuid, issueDate 'YYYY-MM-DD', issueTime 'HH:mm:ss',
- *      icv, pih, seller{name,vat,idValue,idScheme,address}, buyer{...}, lines[{name,qty,price,discount,vatRate}], payment, reason, refId, deliveryDate }
+ *      icv, pih, seller{name,vat,idValue,idScheme,address}, buyer{...}, lines[{name,qty,price,discount,vatRate}], payment, reason, refId, deliveryDate,
+ *      prepaid?[{ id, issueDate, issueTime, net, vat, rate }] (v56.326: الفاتورة النهائية بعد دفعة مقدمة — بلا prepaid الناتج مطابق بايتًا ببايت) }
+ *  doc 'prepayment' ⇒ 386.
  */
 export function buildInvoice(d) {
   const T = computeTotals(d.lines || []);
+  const PP = prepaidLines(d.prepaid);
+  const prepaidAmt = r2(PP.reduce((s, p) => s + p.net + p.vat, 0));   // BR-KSA-80: Σ(KSA-31 + KSA-32)
   const std = d.kind === 'standard';
+  const noteDoc = d.doc === 'credit' || d.doc === 'debit';
   const docType = TYPE_CODE[d.doc || 'invoice'];
   const pre =
     el('cbc:ProfileID', 'reporting:1.0') + el('cbc:ID', d.id) + el('cbc:UUID', d.uuid) + el('cbc:IssueDate', d.issueDate) + el('cbc:IssueTime', d.issueTime) +
     el('cbc:InvoiceTypeCode', docType, { name: std ? '0100000' : '0200000' }) +
     (d.note ? el('cbc:Note', d.note, { languageID: 'ar' }) : '') +
     el('cbc:DocumentCurrencyCode', 'SAR') + el('cbc:TaxCurrencyCode', 'SAR') +
-    (d.doc && d.doc !== 'invoice' ? wrap('cac:BillingReference', wrap('cac:InvoiceDocumentReference', el('cbc:ID', d.refId || ''))) : '') +
+    (noteDoc ? wrap('cac:BillingReference', wrap('cac:InvoiceDocumentReference', el('cbc:ID', d.refId || ''))) : '') +
     wrap('cac:AdditionalDocumentReference', el('cbc:ID', 'ICV') + el('cbc:UUID', String(d.icv))) +
     wrap('cac:AdditionalDocumentReference', el('cbc:ID', 'PIH') + wrap('cac:Attachment', el('cbc:EmbeddedDocumentBinaryObject', d.pih || FIRST_PIH, { mimeCode: 'text/plain' })));
   const sigRef = wrap('cac:Signature', el('cbc:ID', 'urn:oasis:names:specification:ubl:signature:Invoice') + el('cbc:SignatureMethod', 'urn:oasis:names:specification:ubl:dsig:enveloped:xades'));
@@ -91,23 +107,31 @@ export function buildInvoice(d) {
     wrap('cac:AccountingSupplierParty', party(d.seller)) +
     wrap('cac:AccountingCustomerParty', std || (d.buyer && d.buyer.name) ? party(d.buyer) : '') +
     (std ? wrap('cac:Delivery', el('cbc:ActualDeliveryDate', d.deliveryDate || d.issueDate)) : '') +
-    wrap('cac:PaymentMeans', el('cbc:PaymentMeansCode', PAY_CODE[d.payment] || PAY_CODE.cash) + (d.doc && d.doc !== 'invoice' ? el('cbc:InstructionNote', d.reason || '') : '')) +
+    wrap('cac:PaymentMeans', el('cbc:PaymentMeansCode', PAY_CODE[d.payment] || PAY_CODE.cash) + (noteDoc ? el('cbc:InstructionNote', d.reason || '') : '')) +
     wrap('cac:TaxTotal', amt('cbc:TaxAmount', T.vat)) +
     wrap('cac:TaxTotal', amt('cbc:TaxAmount', T.vat) + T.cats.map(c => wrap('cac:TaxSubtotal', amt('cbc:TaxableAmount', c.taxable) + amt('cbc:TaxAmount', c.vat) +
       wrap('cac:TaxCategory', catXml(c)))).join('')) +
     wrap('cac:LegalMonetaryTotal', amt('cbc:LineExtensionAmount', T.net) + amt('cbc:TaxExclusiveAmount', T.net) + amt('cbc:TaxInclusiveAmount', T.total) +
-      amt('cbc:AllowanceTotalAmount', 0) + amt('cbc:PrepaidAmount', 0) + amt('cbc:PayableAmount', T.total)) +
+      amt('cbc:AllowanceTotalAmount', 0) + amt('cbc:PrepaidAmount', prepaidAmt) + amt('cbc:PayableAmount', r2(T.total - prepaidAmt))) +   // BR-CO-16
     T.lines.map(l => wrap('cac:InvoiceLine',
       el('cbc:ID', String(l.i)) + el('cbc:InvoicedQuantity', String(l.qty), { unitCode: l.unit || 'PCE' }) + amt('cbc:LineExtensionAmount', l.net) +
       (l.disc ? wrap('cac:AllowanceCharge', el('cbc:ChargeIndicator', 'false') + el('cbc:AllowanceChargeReasonCode', '95') + el('cbc:AllowanceChargeReason', 'Discount') + amt('cbc:Amount', l.disc)) : '') +
       wrap('cac:TaxTotal', amt('cbc:TaxAmount', l.vat) + amt('cbc:RoundingAmount', l.gross)) +
       wrap('cac:Item', el('cbc:Name', l.name) + wrap('cac:ClassifiedTaxCategory', el('cbc:ID', l.cat) + el('cbc:Percent', a2(l.rate)) + wrap('cac:TaxScheme', el('cbc:ID', 'VAT')))) +
-      wrap('cac:Price', el('cbc:PriceAmount', (Number(l.price) || 0).toFixed(2), { currencyID: 'SAR' })))).join('');
+      wrap('cac:Price', el('cbc:PriceAmount', (Number(l.price) || 0).toFixed(2), { currencyID: 'SAR' })))).join('') +
+    // v56.326: سطر لكل دفعة مقدمة — مبالغه صفر (BR-KSA-82)، ومرجع 386 قبل TaxTotal، وRoundingAmount صفر، وTaxSubtotal يحمل KSA-31..34 بنسبة الدفعة نفسها
+    PP.map((p, k) => wrap('cac:InvoiceLine',
+      el('cbc:ID', String(T.lines.length + k + 1)) + el('cbc:InvoicedQuantity', '0.000000', { unitCode: 'PCE' }) + amt('cbc:LineExtensionAmount', 0) +
+      wrap('cac:DocumentReference', el('cbc:ID', p.id) + el('cbc:IssueDate', p.issueDate) + el('cbc:IssueTime', p.issueTime) + el('cbc:DocumentTypeCode', TYPE_CODE.prepayment)) +
+      wrap('cac:TaxTotal', amt('cbc:TaxAmount', 0) + amt('cbc:RoundingAmount', 0) +
+        wrap('cac:TaxSubtotal', amt('cbc:TaxableAmount', p.net) + amt('cbc:TaxAmount', p.vat) + wrap('cac:TaxCategory', catXml({ cat: p.cat, rate: p.rate })))) +
+      wrap('cac:Item', el('cbc:Name', 'Prepayment adjustment') + wrap('cac:ClassifiedTaxCategory', el('cbc:ID', p.cat) + el('cbc:Percent', a2(p.rate)) + wrap('cac:TaxScheme', el('cbc:ID', 'VAT')))) +
+      wrap('cac:Price', el('cbc:PriceAmount', '0.00', { currencyID: 'SAR' })))).join('');
   const rootOpen = `<Invoice xmlns="${NS.inv}" xmlns:cac="${NS.cac}" xmlns:cbc="${NS.cbc}" xmlns:ext="${NS.ext}">`;
   // الشكل القانوني (C14N 1.1) بعد التحويلات الثلاث = الجذر + ما عدا التوقيع والملحقات وQR — النص نفسه لأنه مكتوب بالشكل القانوني
   const pure = rootOpen + pre + rest + '</Invoice>';
   const hash = crypto.createHash('sha256').update(pure, 'utf8').digest('base64');
-  return { parts: { rootOpen, pre, sigRef, rest }, hash, totals: T, std };
+  return { parts: { rootOpen, pre, sigRef, rest }, hash, totals: PP.length ? { ...T, prepaid: prepaidAmt, payable: r2(T.total - prepaidAmt) } : T, std };
 }
 
 /** معلومات الشهادة: التجزئة والمُصدِر والرقم التسلسلي والمفتاح العام وتوقيع الشهادة */

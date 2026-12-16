@@ -109,3 +109,45 @@ test('v56.0 BUG-012: مخطط Render لا يولّد مفتاح الخزنة ت�
   const blk = y.slice(y.indexOf('- key: ZATCA_ENC_KEY'), y.indexOf('- key: ZATCA_KEY_ID'));
   assert.ok(blk.includes('sync: false'), 'يُضبط يدويًا'); assert.ok(!blk.includes('generateValue'), 'لا توليد تلقائي');
 });
+
+/* ===== v56.326 — الدفعات المقدمة (docs/design/SALES_ADVANCES_SPEC.md §8-أ): 386، وسطور المقدم وPrepaidAmount/PayableAmount في 388 ===== */
+const stdBuyer = { name: 'م', vat: '399999999800003', address: seller.address };
+const pre = [{ id: 'فاتورة-2026-00001', issueDate: '2026-01-10', issueTime: '09:00:00', net: 1200, vat: 180, rate: 15 }];
+const sofa = (qty) => [{ name: 'كنبة', qty, price: 1000 }];
+
+test('v56.326: بلا prepaid الناتج مطابق بايتًا ببايت لما قبل الإصدار (تجزئة مثبّتة من v56.323)', () => {
+  assert.equal(buildInvoice(base()).hash, 'GqyvlJSHGgTunCs4bBD7ZL9EZKUXXtLd9vxG40qUCWQ=');
+  assert.equal(buildInvoice(base({ kind: 'standard', doc: 'credit', refId: 'INV-9', reason: 'إرجاع', buyer: stdBuyer })).hash, 'FSib2NY43N0N+ui+IUQaxfinLkXdN5I5QVTvfkRv0yY=');
+  assert.equal(buildInvoice(base({ prepaid: [] })).hash, buildInvoice(base()).hash);
+});
+
+test('v56.326: فاتورة الدفعة 386 مبسّطة وقياسية — بلا BillingReference ولا InstructionNote', () => {
+  for (const kind of ['simplified', 'standard']) {
+    const x = buildInvoice(base({ kind, doc: 'prepayment', lines: [{ name: 'دفعة مقدمة عن أمر البيع SO-2026-0001', qty: 1, price: 3000 }], ...(kind === 'standard' ? { buyer: stdBuyer } : {}) }));
+    const pure = x.parts.pre + x.parts.rest;
+    assert.match(pure, new RegExp('<cbc:InvoiceTypeCode name="' + (kind === 'standard' ? '0100000' : '0200000') + '">386</cbc:InvoiceTypeCode>'));
+    assert.ok(!pure.includes('BillingReference') && !pure.includes('InstructionNote'));
+    assert.match(pure, /<cbc:TaxInclusiveAmount currencyID="SAR">3450.00<\/cbc:TaxInclusiveAmount>.*<cbc:PrepaidAmount currencyID="SAR">0.00<\/cbc:PrepaidAmount><cbc:PayableAmount currencyID="SAR">3450.00</);
+  }
+});
+
+test('v56.326: 388 بمقدم جزئي — التوريد كاملًا، PrepaidAmount = 1,380 (BR-KSA-80)، PayableAmount = 3,220 (BR-CO-16)، وسطر المقدم بمبالغ صفر ومرجع 386 وRoundingAmount صفر، وQR بالإجمالي الشامل', () => {
+  const k = generateEgsKeys();
+  const s = signInvoice(base({ kind: 'standard', buyer: stdBuyer, lines: sofa(4), prepaid: pre }), CERT, k.privateKeyPem);
+  const x = s.xml;
+  assert.match(x, /<cbc:LineExtensionAmount currencyID="SAR">4000.00<\/cbc:LineExtensionAmount><cbc:TaxExclusiveAmount currencyID="SAR">4000.00<\/cbc:TaxExclusiveAmount><cbc:TaxInclusiveAmount currencyID="SAR">4600.00<\/cbc:TaxInclusiveAmount><cbc:AllowanceTotalAmount currencyID="SAR">0.00<\/cbc:AllowanceTotalAmount><cbc:PrepaidAmount currencyID="SAR">1380.00<\/cbc:PrepaidAmount><cbc:PayableAmount currencyID="SAR">3220.00<\/cbc:PayableAmount>/);
+  assert.match(x, /<cac:TaxTotal><cbc:TaxAmount currencyID="SAR">600.00<\/cbc:TaxAmount><\/cac:TaxTotal>/, 'TaxTotal = ضريبة التوريد كاملة');
+  const lines = x.slice(x.indexOf('<cac:InvoiceLine>')).split('<cac:InvoiceLine>').filter(Boolean);
+  assert.equal(lines.length, 2);
+  const pl = lines[1];
+  assert.match(pl, /^<cbc:ID>2<\/cbc:ID><cbc:InvoicedQuantity unitCode="PCE">0.000000<\/cbc:InvoicedQuantity><cbc:LineExtensionAmount currencyID="SAR">0.00<\/cbc:LineExtensionAmount><cac:DocumentReference><cbc:ID>فاتورة-2026-00001<\/cbc:ID><cbc:IssueDate>2026-01-10<\/cbc:IssueDate><cbc:IssueTime>09:00:00<\/cbc:IssueTime><cbc:DocumentTypeCode>386<\/cbc:DocumentTypeCode><\/cac:DocumentReference><cac:TaxTotal><cbc:TaxAmount currencyID="SAR">0.00<\/cbc:TaxAmount><cbc:RoundingAmount currencyID="SAR">0.00<\/cbc:RoundingAmount><cac:TaxSubtotal><cbc:TaxableAmount currencyID="SAR">1200.00<\/cbc:TaxableAmount><cbc:TaxAmount currencyID="SAR">180.00<\/cbc:TaxAmount>/);
+  assert.match(pl, /<cbc:Percent>15.00<\/cbc:Percent>/); assert.match(pl, /<cbc:PriceAmount currencyID="SAR">0.00<\/cbc:PriceAmount>/);
+  const q = qrTags(s.qr); assert.equal(q[4].toString(), '4600.00', 'الوسم 4 = الإجمالي الشامل للتوريد'); assert.equal(q[5].toString(), '600.00', 'الوسم 5 = ضريبة التوريد كاملة');
+  assert.deepEqual([s.totals.prepaid, s.totals.payable], [1380, 3220]);
+});
+
+test('v56.326: 388 بمقدم 100% ⇒ PayableAmount صفر؛ وضريبة سطر مقدم ≠ round(الصافي × النسبة) تُرفض قبل التوقيع (BR-KSA-79)', () => {
+  const x = buildInvoice(base({ kind: 'standard', buyer: stdBuyer, lines: sofa(2), prepaid: [{ ...pre[0], net: 2000, vat: 300 }] }));
+  assert.match(x.parts.rest, /<cbc:PrepaidAmount currencyID="SAR">2300.00<\/cbc:PrepaidAmount><cbc:PayableAmount currencyID="SAR">0.00<\/cbc:PayableAmount>/);
+  assert.throws(() => buildInvoice(base({ lines: sofa(2), prepaid: [{ ...pre[0], net: 1200, vat: 181 }] })), /BR-KSA-79/);
+});
