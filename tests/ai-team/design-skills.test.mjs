@@ -75,6 +75,8 @@ test('styles.js: .is-kpis تلتف بدل الضغط، ورقم البطاقة �
   assert.match(b, /direction:ltr/); assert.match(b, /unicode-bidi:isolate/); assert.match(b, /tabular-nums/);
   assert.doesNotMatch(b, /overflow:hidden|text-overflow/, 'القص يخفي المبلغ');
   assert.match(css.match(/\.is-kpis>div\{[^}]*\}/)?.[0] || '', /container-type:inline-size/);
+  assert.match(grid, /container-type:inline-size/, 'الشبكة حاوية لقاعدة البطاقة الأخيرة');
+  assert.match(css, /@container \(max-width:387px\)\{\.is-kpis>div:last-child\{grid-column:1\/-1\}\}/, 'البطاقة الأخيرة تمتد دون عرض ثلاثة أعمدة');
 });
 
 // ── قياس فعلي بمتصفح حقيقي ──
