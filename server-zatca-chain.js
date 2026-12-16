@@ -87,6 +87,8 @@ export function makeChainStore({ fetchImpl = fetch, now = () => new Date().toISO
     },
     /** المسودة المحجوزة غير المختومة (للاستعادة بعد انقطاع: تُختم أو تُلغى) */
     async openDraft(t, ref) { const ck = chainKey(ref); const h = fieldsOf(await getDoc(t, headPath(ck))); return h.open || ''; },
+    /** المستند الذي صحّح مستندًا مرفوضًا (إن وُجد) */
+    async replacedBy(t, ref, uuid) { const ck = chainKey(ref); checkUuid(uuid); const d = await getDoc(t, 'zatca_chain_repl/' + ck + '__' + uuid); return d ? String(fieldsOf(d).by || '') : ''; },
     /** النص الموقّع المحفوظ لإعادة إرساله كما هو */
     async signed(t, ref, uuid) { const ck = chainKey(ref); checkUuid(uuid); const d = await getDoc(t, docPath(ck, uuid)); return d ? fieldsOf(d) : null; },
     /** يحجز العداد والتجزئة السابقة — إعادة الطلب للمستند نفسه تعيد رقمه بلا كتابة */
@@ -97,7 +99,8 @@ export function makeChainStore({ fetchImpl = fetch, now = () => new Date().toISO
     }),
     /** يثبّت تجزئة المستند ونصه الموقّع بعد توقيعه على الخادم — وقت الختم من ساعة الخادم.
      *  آمن للإعادة: إن خُتم سابقًا بالتجزئة والنوع نفسيهما يعيد النجاح بلا كتابة، وإن اختلفا فخطأ صريح. */
-    seal: (t, ref, uuid, { hash, kind, xml, digest }) => {
+    seal: (t, ref, uuid, { hash, kind, xml, digest, replaces }) => {
+      if (replaces != null && (!UUID_RE.test(String(replaces)) || replaces === uuid)) return Promise.reject(err('bad-replaces', 'مرجع المستند المرفوض غير صالح'));
       if (digest != null && !/^[0-9a-f]{64}$/.test(String(digest))) return Promise.reject(err('bad-digest', 'بصمة المدخلات غير صالحة'));
       if (!HASH_RE.test(String(hash || ''))) return Promise.reject(err('bad-hash', 'تجزئة غير صالحة'));
       if (typeof xml !== 'string' || !xml.startsWith('<?xml') || xml.length > XML_MAX) return Promise.reject(err('bad-xml', 'النص الموقّع مفقود أو أكبر من المسموح'));
@@ -105,7 +108,9 @@ export function makeChainStore({ fetchImpl = fetch, now = () => new Date().toISO
         const d = c.docs[uuid];
         if (d && d.state !== 'reserved') { if (d.hash === hash && d.kind === kind && (digest == null || d.digest === digest)) return { ret: { icv: d.icv, existing: true }, writes: [] }; throw err('sealed', 'المستند مختوم بتجزئة أخرى'); }
         const n = sealDoc(c, uuid, { hash, kind, at: now() });
-        return { ret: { icv: n.docs[uuid].icv }, writes: [head(n, ''), { ...docW(n, uuid, true, { xml, ...(digest ? { digest } : {}) }), pre: { exists: true } }] };
+        // التصحيح مرة واحدة لكل مرفوض: علامة لا تُنشأ إن وُجدت (تمنع تصحيحين متزامنين)
+        const mark = replaces ? [{ path: 'zatca_chain_repl/' + c.egsId + '__' + replaces, fields: { chain: c.egsId, rejected: replaces, by: uuid }, pre: { exists: false } }] : [];
+        return { ret: { icv: n.docs[uuid].icv }, writes: [head(n, ''), { ...docW(n, uuid, true, { xml, ...(digest ? { digest } : {}), ...(replaces ? { replaces } : {}) }), pre: { exists: true } }, ...mark] };
       });
     },
     /** نتيجة المنصة: REPORTED | CLEARED | REJECTED | NETWORK */

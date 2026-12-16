@@ -4,6 +4,8 @@
  *   1) بيانات البائع (org.einvCfg) وسجل الجهاز (org.zatcaEgs[الفرع][البيئة]) من قاعدة المنشأة بحساب الخدمة — لا من جسم الطلب.
  *   2) فحص المستند (docProblems) ← حجز العداد والتجزئة السابقة (server-zatca-chain) ← التوقيع على الخادم بمفتاح الجهاز المفكوك من الخزنة
  *   3) ختم السلسلة مع النص الموقّع وبصمة المدخلات ← ثم فقط الإرسال: المبسّطة «إبلاغ»، والضريبية «اعتماد».
+ *   5) المرفوضة: تُصحَّح بفاتورة جديدة (معرّف وعداد وتجزئة جديدة) تحمل replaces = معرّف المرفوضة وتاريخ ووقت إصدارها الأصلي
+ *      — توصية مُكتسَب ونفّذها المالك في 2026-12-16 («نفذ التوصيات»)، لا إشعار دائن لمستند لم يقبله النظام.
  *   4) نتيجة المنصة تُحفظ: مقبول/مرفوض نهائي، أو «في الطابور» عند انقطاع أو خطأ خادم (يُعاد إرسال النص نفسه لا مستند جديد).
  * لا يُعاد للطالب ما يُسلَّم للعميل قبل الختم، والضريبية لا تُعلَّم قابلة للتسليم قبل اعتمادها.
  * مطفأ: لا مسار إلا بـ ZATCA_ISSUE=1 مع ZATCA_CHAIN=1، وللمفوَّضين فقط في هذه المرحلة (تجربة المحاكاة، لا نقطة البيع).
@@ -29,7 +31,7 @@ export const MAX_LINES = 300, MAX_TEXT = 200;
 export function inputDigest(d) {
   const pick = (o, ks) => Object.fromEntries(ks.filter(k => o && o[k] !== undefined).map(k => [k, o[k]]));
   const norm = (v) => Array.isArray(v) ? v.map(norm) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, norm(v[k])])) : v;
-  return crypto.createHash('sha256').update(JSON.stringify(norm(pick(d, ['kind', 'doc', 'id', 'lines', 'buyer', 'payment', 'reason', 'refId', 'note', 'deliveryDate'])))).digest('hex');
+  return crypto.createHash('sha256').update(JSON.stringify(norm(pick(d, ['kind', 'doc', 'id', 'lines', 'buyer', 'payment', 'reason', 'refId', 'note', 'deliveryDate', 'replaces'])))).digest('hex');
 }
 /** وقت الإصدار بتوقيت الرياض (UTC+3 بلا توقيت صيفي) */
 export const ksaStamp = (iso) => { const t = new Date(Date.parse(iso) + 3 * 3600e3).toISOString(); return { issueDate: t.slice(0, 10), issueTime: t.slice(11, 19) }; };
@@ -53,6 +55,7 @@ export function sizeProblems(d) {
   return p;
 }
 const msgsOf = (r) => { const v = r && r.json && r.json.validationResults; return v ? [...(v.errorMessages || []), ...(v.warningMessages || [])].slice(0, 10).map(m => ({ type: m.type || '', code: m.code || '', message: String(m.message || '').slice(0, 300) })) : []; };
+const stampOf = (xml) => { const m = /<cbc:IssueDate>(\d{4}-\d{2}-\d{2})<\/cbc:IssueDate><cbc:IssueTime>(\d{2}:\d{2}:\d{2})<\/cbc:IssueTime>/.exec(String(xml || '')); return m ? { issueDate: m[1], issueTime: m[2] } : null; };
 const qrOf = (xml) => { const m = /<cbc:ID>QR<\/cbc:ID><cac:Attachment><cbc:EmbeddedDocumentBinaryObject[^>]*>([^<]+)</.exec(String(xml || '')); return m ? m[1] : ''; };
 
 export function makeIssuer({ store, loadOrg, vaultOf, api = { reportInvoice, clearInvoice }, now = () => new Date().toISOString() }) {
@@ -104,13 +107,24 @@ export function makeIssuer({ store, loadOrg, vaultOf, api = { reportInvoice, cle
         const o = await send(t, ref, uuid, env, sec, prev.kind, prev.xml, prev.hash);
         return { uuid, icv: prev.icv, hash: prev.hash, ...o, ...view(prev.kind, o.state, prev.xml, o.clearedXml), existing: true };
       }
+      // تصحيح مستند مرفوض: يجب أن يكون المرجع مرفوضًا فعلًا ومن النوع نفسه، ويأخذ تاريخ ووقت إصداره الأصلي (تاريخ المعاملة)
+      let stamp = null;
+      if (d.replaces != null) {
+        if (!UUID_RE.test(String(d.replaces)) || d.replaces === uuid) throw err('replaces', 'مرجع المستند المرفوض غير صالح');
+        const old = await store.signed(t, ref, d.replaces);
+        if (!old || old.state !== 'rejected') throw err('replaces', 'المرجع ليس مستندًا مرفوضًا من هذا الجهاز', 409);
+        if (old.kind !== d.kind) throw err('replaces', 'نوع التصحيح يجب أن يطابق نوع المرفوض', 409);
+        stamp = stampOf(old.xml); if (!stamp) throw err('replaces', 'تعذّر قراءة تاريخ المرفوض', 409);
+        const by = await store.replacedBy(t, ref, d.replaces); if (by && by !== uuid) throw err('replaces', 'المرفوض صُحّح سابقًا بالمستند ' + by, 409);
+      }
       const sec = secrets(t, env, egs);
       const { icv, pih } = await store.reserve(t, ref, uuid);
       let signed;
       try {
-        const at = now(); const { issueDate, issueTime } = ksaStamp(at);
-        signed = signInvoice({ ...d, uuid, icv, pih, issueDate, issueTime, seller, buyer: d.kind === 'standard' ? d.buyer : (d.buyer || null) }, certFromToken(sec.production.token), sec.privateKeyPem);
-        await store.seal(t, ref, uuid, { hash: signed.hash, kind: d.kind, xml: signed.xml, digest });
+        const { issueDate, issueTime } = stamp || ksaStamp(now());
+        const { replaces, ...dd } = d;
+        signed = signInvoice({ ...dd, uuid, icv, pih, issueDate, issueTime, seller, buyer: d.kind === 'standard' ? d.buyer : (d.buyer || null) }, certFromToken(sec.production.token), sec.privateKeyPem);
+        await store.seal(t, ref, uuid, { hash: signed.hash, kind: d.kind, xml: signed.xml, digest, ...(d.replaces ? { replaces: d.replaces } : {}) });
       } catch (e) {
         // لم يُختم ⇒ لم يُسلَّم ولم يُرسل شيء: تُلغى المسودة بأثر تدقيق فلا تقفل سلسلة الجهاز
         await store.release(t, ref, uuid, 'فشل التوقيع أو الختم: ' + String((e && e.code) || 'error')).catch(() => {});

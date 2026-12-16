@@ -221,3 +221,36 @@ test('مراجعة مستقلة: أخطاء Firestore لا يُعاد نصها �
   for (const h of routes['/api/zatca/issue']) { let go = false; await h(req, res, () => { go = true; }); if (!go) break; }
   assert.equal(out.status, 502); assert.equal(JSON.stringify(out.json).includes('projects/x'), false);
 });
+
+test('قرار المالك 2026-12-16 (1): المرفوضة تُصحَّح بفاتورة جديدة برقم جديد وبتاريخ المعاملة الأصلي، مرة واحدة', async () => {
+  let clock = '2026-12-16T10:00:00.000Z';
+  const f = fakeDb(); const z = fakeZatca('reject');
+  const store = makeChainStore({ fetchImpl: f.fetchImpl, now: () => clock });
+  const I = makeIssuer({ store, loadOrg: async () => ORG(), vaultOf: () => VAULT, api: z.api, now: () => clock });
+  await I.initChain(T0, { env: 'simulation', branchId: 'b1' });
+  const bad = await I.issue(T0, { env: 'simulation', branchId: 'b1', uuid: U(1), doc: SIMP });
+  assert.equal(bad.state, 'rejected');
+  z.set('ok'); clock = '2026-12-17T08:00:00.000Z';
+  await assert.rejects(I.issue(T0, { env: 'simulation', branchId: 'b1', uuid: U(2), doc: { ...STD, replaces: U(1) } }), (e) => e.code === 'replaces', 'النوع نفسه');
+  const fix = await I.issue(T0, { env: 'simulation', branchId: 'b1', uuid: U(3), doc: { ...SIMP, replaces: U(1) } });
+  assert.deepEqual([fix.state, fix.icv], ['reported', 2]);
+  const xml = z.sent[z.sent.length - 1].xml;
+  assert.ok(xml.includes('<cbc:IssueDate>2026-12-16</cbc:IssueDate><cbc:IssueTime>13:00:00</cbc:IssueTime>'), 'تاريخ المعاملة الأصلي لا تاريخ التصحيح');
+  assert.ok(xml.includes(bad.hash), 'PIH = تجزئة المرفوضة (السلسلة تشمل المرفوض)');
+  assert.equal(f.F('zatca_chain_docs/simulation_br1__' + U(3)).replaces, U(1));
+  await assert.rejects(I.issue(T0, { env: 'simulation', branchId: 'b1', uuid: U(4), doc: { ...SIMP, replaces: U(1) } }), (e) => e.code === 'replaces' && e.message.includes(U(3)), 'لا تصحيح ثانٍ');
+  await assert.rejects(I.issue(T0, { env: 'simulation', branchId: 'b1', uuid: U(5), doc: { ...SIMP, replaces: U(3) } }), (e) => e.code === 'replaces', 'المقبولة لا «تُصحَّح» بهذا المسار');
+  const again = await I.issue(T0, { env: 'simulation', branchId: 'b1', uuid: U(3), doc: { ...SIMP, replaces: U(1) } });
+  assert.equal(again.existing, true, 'إعادة طلب التصحيح نفسه آمنة');
+});
+
+test('قرار المالك 2026-12-16 (2): إعادة تسجيل جهاز الفرع (شهادة ومفتاح جديدان) تكمل عدّاده وسلسلته', async () => {
+  const { I, z, setOrg } = setup(); await I.initChain(T0, { env: 'simulation', branchId: 'b1' });
+  const a = await I.issue(T0, { env: 'simulation', branchId: 'b1', uuid: U(1), doc: SIMP });
+  const K2 = generateEgsKeys();
+  const o = ORG(); o.zatcaEgs.b1.simulation = { env: 'simulation', egsId: 'br1', icv: 0, vault: seal({ privateKeyPem: K2.privateKeyPem, production: { token: Buffer.from(CERT).toString('base64'), secret: 's2' } }, 'egs|simulation|br1', VAULT) };
+  setOrg(o);
+  await assert.rejects(I.initChain(T0, { env: 'simulation', branchId: 'b1' }), /exists/, 'لا تصفير عند إعادة التسجيل');
+  const b = await I.issue(T0, { env: 'simulation', branchId: 'b1', uuid: U(2), doc: { ...SIMP, id: 'INV-2' } });
+  assert.equal(b.icv, 2); assert.ok(z.sent[1].xml.includes(a.hash));
+});
