@@ -413,3 +413,15 @@ test('قرار المالك 2026-12-16: بعد إطفاء المفتاح تُك�
   assert.equal(E.soInvoiceCheck(off, r.next, I).err || '', '');
   assert.match(E.soCreate(off, { ...r.next, salesQuotes: [approved()] }, 'q1', { date: '2026-01-05', branchId: 'b1', whId: 'wh-main', id: 'so2', td: TD }, me).err || '', /مفعّل|مفعل/);
 });
+
+test('المراجعة المحاسبية 4: إلغاء الأمر أو «إغلاق الباقي» بعد نهاية الشهر لا يُخفي تنبيه ذلك الشهر ولا يُنقص مبلغه', () => {
+  const { next } = withOrder();
+  const d1 = deliver(next, 6, { id: 'dn1', date: '2026-01-10', at: '2026-01-10T10:00:00.000Z' }).next;
+  const ret = E.dnPlan(org(), d1, 'so1', { date: '2026-02-02', from: 'dn1', qtys: { 0: 6 }, id: 'dr1', td: '2026-02-28' }, keeper); assert.ok(!ret.err, ret.err);
+  const c = E.soEnd(org(), ret.next, 'so1', 'cancel', 'أعاد العميل البضاعة', me, '2026-02-02T09:00:00.000Z'); assert.ok(!c.err, c.err);
+  const jan = E.soAwaitingAt(org(), c.next, '2026-01-31');
+  assert.equal(jan.length, 1, 'الإلغاء في فبراير لا يُخفي يناير'); assert.equal(jan[0].net, 650);
+  assert.equal(E.soAwaitingAt(org(), c.next, '2026-02-28').length, 0, 'وفي فبراير أُرجع وأُلغي');
+  const cl = E.soEnd(org(), d1, 'so1', 'close', 'الباقي لن يُسلَّم', me, '2026-02-03T09:00:00.000Z'); assert.ok(!cl.err, cl.err);
+  assert.equal(E.soAwaitingAt(org(), cl.next, '2026-01-31')[0].net, 650, 'الإغلاق في فبراير لا يُسقط خدمة يناير');
+});

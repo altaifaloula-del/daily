@@ -5449,7 +5449,7 @@ function closeAutoChecks(A, ops, month, org) {
     // v56.323 (قرار المالك): تنبيه لا يمنع القفل — بضاعة سُلِّمت حتى نهاية الشهر ولم تُفوتر (تكلفتها في الشهر بلا إيرادها)
     ...(org && (soOn(org) || ((ops.salesOrders || []).length > 0)) ? (() => { const w = soAwaitingAt(org, ops, end); if (!w.length) return [];
       const amt = r2(w.reduce((t, x) => t + x.net, 0));
-      return [{ k: 'soawait', soft: true, noDiff: true, n: w.length, amt, ar: 'تنبيه: بضاعة سُلِّمت حتى نهاية ' + month + ' ولم تُفوتر — أوامر البيع ' + w.length + '، بقيمة بيع ' + amt + ' قبل الضريبة (تكلفتها في هذا الشهر بلا إيرادها؛ المبيعات ← أوامر البيع ← بانتظار الفوترة)' }]; })() : []),
+      return [{ k: 'soawait', soft: true, noDiff: true, n: w.length, amt, ar: 'تنبيه: بضاعة سُلِّمت حتى نهاية ' + month + ' ولم تُفوتر — أوامر البيع ' + w.length + '، بقيمة بيع غير مفوترة (مع خدماتها) ' + amt + ' قبل الضريبة (تكلفتها في هذا الشهر بلا إيرادها؛ المبيعات ← أوامر البيع ← بانتظار الفوترة)' }]; })() : []),
     ...(pmis.length ? [{ k: 'posmis', ar: 'كل إغلاق لا يطابق فواتير نقطة البيع مصحَّح أو مشروح بمستند (صيانة النظام ← قيد الإيراد من نقطة البيع)', n: pmis.length }] : []),
     ...(pcv.length || pds.length ? [{ k: 'pdocs', ar: 'لا سندات صرف ولا أوامر صرف بانتظار الاعتماد (المعلّق في شهر مقفل لا يُعتمد)', n: pcv.length + pds.length }] : []),
     ...(dsUnrec.length ? [{ k: 'dsunrec', ar: 'لا نقد سُلِّم على أمر صرف مرفوض أو مسحوب دون استرداده (الحساب 1402)', n: dsUnrec.length }] : []),
@@ -17238,7 +17238,10 @@ function soAwaiting(org, ops) {
    يُقرأ بالمستندات والحركات المؤرخة حتى end فقط، فلا تُخفي فاتورة لاحقة تسليمًا عبر نهاية الشهر. */
 function soAwaitingAt(org, ops, end) {
   const upTo = (a) => (a || []).filter(x => x && String(x.date || '') <= String(end));
-  const O = { ...ops, salesOrders: upTo(ops && ops.salesOrders), deliveryNotes: upTo(ops && ops.deliveryNotes), salesInvoices: upTo(ops && ops.salesInvoices), stockMoves: upTo(ops && ops.stockMoves) };
+  // (المراجعة المحاسبية 4) حالة الأمر كما في end: الإلغاء أو «إغلاق الباقي» بعد end لا يُخفي تنبيه الشهر — يُقرأ تاريخه المحلي من end.at
+  const locD = (iso) => { const t = new Date(iso); return isNaN(t) ? String(iso || '').slice(0, 10) : t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); };
+  const asAt = (so) => so && so.status !== 'open' && so.end && so.end.at && locD(so.end.at) > String(end) ? { ...so, status: 'open' } : so;
+  const O = { ...ops, salesOrders: upTo(ops && ops.salesOrders).map(asAt), deliveryNotes: upTo(ops && ops.deliveryNotes), salesInvoices: upTo(ops && ops.salesInvoices), stockMoves: upTo(ops && ops.stockMoves) };
   return soAwaiting(org, O).filter(x => x.lines.some(r => r.stock));
 }
 /** طباعة إذن التسليم/الإرجاع (بلا أسعار) */

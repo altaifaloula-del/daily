@@ -148,8 +148,8 @@ const EN_ = {
   "سجّل موافقة العميل على عرض السعر": "Recorded customer approval of the quotation",
   "تنبيه: بضاعة سُلِّمت حتى نهاية": "Warning: goods delivered by the end of",
   "ولم تُفوتر — أوامر البيع": "but not invoiced — sales orders",
-  "، بقيمة بيع": ", sales value",
-  "قبل الضريبة (تكلفتها في هذا الشهر بلا إيرادها؛ المبيعات ← أوامر البيع ← بانتظار الفوترة)": "before VAT (their cost is in this month without the revenue; Sales ← Sales orders ← Awaiting invoicing)",
+  "، بقيمة بيع غير مفوترة (مع خدماتها)": ", uninvoiced sales value (including their services)",
+  "قبل الضريبة (تكلفتها في هذا الشهر بلا إيرادها؛ المبيعات ← أوامر البيع ← بانتظار الفوترة)": "before VAT (their cost is recognised in this month without the related revenue; Sales ← Sales orders ← Awaiting invoicing)",
 };
 export default EN_;
 export const RX = [
@@ -179,5 +179,5 @@ export const RX = [
   [/^سعر البند «(.+)» أو نسبته غير سعر الأمر$/, 'Price or VAT rate of «$1» differs from the order'],
   [/^لم تُصدر: (.+) \(تغيّر الأمر من جهاز آخر\)$/, 'Not issued: $1 (the order changed on another device)'],
   [/^كمية (.+)$/, 'Quantity $1'],
-  [/^تنبيه: بضاعة سُلِّمت حتى نهاية (\S+) ولم تُفوتر — أوامر البيع (\d+)، بقيمة بيع (\S+) قبل الضريبة \(تكلفتها في هذا الشهر بلا إيرادها؛ المبيعات ← أوامر البيع ← بانتظار الفوترة\)$/, 'Warning: goods delivered by the end of $1 but not invoiced — sales orders $2, sales value $3 before VAT (their cost is in this month without the revenue; Sales ← Sales orders ← Awaiting invoicing)'],
+  [/^تنبيه: بضاعة سُلِّمت حتى نهاية (\S+) ولم تُفوتر — أوامر البيع (\d+)، بقيمة بيع غير مفوترة \(مع خدماتها\) (\S+) قبل الضريبة \(تكلفتها في هذا الشهر بلا إيرادها؛ المبيعات ← أوامر البيع ← بانتظار الفوترة\)$/, 'Warning: goods delivered by the end of $1 but not invoiced — sales orders $2, uninvoiced sales value (including their services) $3 before VAT (their cost is recognised in this month without the related revenue; Sales ← Sales orders ← Awaiting invoicing)'],
 ];
