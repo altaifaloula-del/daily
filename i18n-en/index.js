@@ -133,8 +133,14 @@ import * as P95 from './b91-pin-doc.js';   // v56.274 أرقام PIN في مست
 parts.push(P95);
 import * as P97 from './b93-wh-levels.js';   // v56.271 حدود كل فرع وتجديد المخزون
 parts.push(P97);
+import * as P100 from './b96-i18n-cov.js';   // v56.299 رفع تغطية الترجمة الإنجليزية (الواجهة الناقصة في App وصيانة النظام والمحاسبة وبقية الشاشات)
+parts.push(P100);
 import * as P102 from './b98-party-pick.js';   // v56.286 البحث بالاسم في قوائم الموردين والعملاء والشركاء
 parts.push(P102);
+import * as P104 from './b100-rfq-sup-search.js';   // منتقي موردي طلب عروض الأسعار بالبحث (b100/P104؛ b99/P103 لفرع inv-bin-picker)
+parts.push(P104);
+import * as P103 from './b91-pos-barcode.js';   // v56.293 المعارض م1: الباركود في شاشة البيع
+parts.push(P103);
 import * as P101 from './b97-closing-report.js';   // v56.277 الإغلاق اليومي: الفترة والإحصائية والتصدير
 parts.push(P101);
 const D = {};
