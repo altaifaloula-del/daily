@@ -12,6 +12,7 @@ import { arDocs, posCreditExceptionsApi } from '../../App.jsx';   // v56.46 ذم
 import { siConvOn, siConvOf, siConvCheck, siConvert, SI_CONV_REASON } from '../../App.jsx';   // v56.51 (3) تحويل المبسّطة إلى ضريبية
 
 import { siTabOk } from '../../App.jsx';
+import { siItemsOn, siDefWh, siStockPlan, siCnHasLinked, siNegCheck, siNegAudit, siItemFill, ItemPick, isStocked, whOf, whOn, whName } from '../../App.jsx';   // v56.269 ربط البنود بالأصناف (org.siItems، مُطفأ افتراضيًا)
 import { QuickAddPartner } from '../inv/QuickAddPartner.jsx';   // v56.217 «+ عميل جديد» من نموذج الفاتورة
 import { PartyBalNote } from '../inv/PartyBalNote.jsx';   // v56.217 رصيد الطرف في النموذج
 import { dpOn } from '../../App.jsx';   // v56.205 عروض الأسعار
@@ -47,6 +48,17 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, commitOrg, say }) {
   const [cv, setCv] = useState(null);   // v56.51 (3) { id, key, date }
   const [cvDone, setCvDone] = useState(null);   // (مراجعة المجلس 5) طباعة الإشعار والفاتورة بعد التحويل
   const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+  // v56.269: ربط البنود بالأصناف — مُطفأ افتراضيًا؛ مطفأ ⇒ النموذج والحفظ كما كانا حرفيًا
+  const itOn = siItemsOn(org);
+  const sItems = useMemo(() => (org.items || []).filter(it => it && it.isActive !== false && isStocked(it)), [org.items]);
+  const itName = (id) => ((org.items || []).find(it => it.id === id) || {}).name || '';
+  const fWh = (x) => (x && x.whId) || siDefWh(org, x && x.branchId);
+  const siRootWh = (o) => { let cur = o, n = 0; while (cur && cur.convFrom && n < 10) { const p = all.find(y => y.id === cur.convFrom); if (!p) break; cur = p; n++; } return (cur && cur.whId) || ''; };
+  // اختيار الصنف يعبّئ البيان والسعر قبل الضريبة والنسبة من بيانات الصنف متى وُجدت (siItemFill) — والمستخدم يعدّل؛ السعر المكتوب يدويًا لا يُستبدل
+  const pickItem = (i, id) => setF(x => ({ ...x, lines: x.lines.map((z, j) => { if (j !== i) return z; const F = id ? siItemFill(org, id) : null;
+    const autoP = !String(z.price || '').trim() || (z._ap != null && String(z.price) === String(z._ap));
+    return { ...z, itemId: id, desc: (!String(z.desc || '').trim() || z.desc === itName(z.itemId)) ? itName(id) : z.desc,
+      ...(F && F.price != null && autoP ? { price: String(F.price), _ap: String(F.price), vatRate: String(F.vatRate) } : {}) }; }) }));
   const byId = (id) => all.find(x => x.id === id);
   const custOf = (key) => customers.find(c => c.key === key);
   const custOwed = (key) => { const c = custOf(key); return c ? Math.max(0, -c.balance) : 0; };
@@ -58,11 +70,11 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, commitOrg, say }) {
   // v47.8 — نسخة مطابقة من فاتورة مبيعات (نفس العميل والبنود والأسعار) بتاريخ اليوم ورقم جديد في السلسلة
   const copySi = (x) => setF({ type: x.type, entityId: x.entityId, branchId: x.branchId || '', date: today(), time: new Date().toTimeString().slice(0, 5), customerKey: x.customerKey || '', buyerName: x.customerKey ? '' : ((x.buyer || {}).name || ''),
     terms: x.terms || 'cash', fund: x.fund || '1101', inClosing: false, copyOf: x.id, ...(x.projectId ? { projectId: x.projectId } : {}),
-    lines: (x.lines || []).map(l => ({ desc: l.desc, qty: String(l.qty), price: String(l.price), vatRate: String(l.vatRate ?? vatRate) })) });
+    lines: (x.lines || []).map(l => ({ desc: l.desc, qty: String(l.qty), price: String(l.price), vatRate: String(l.vatRate ?? vatRate), ...(l.itemId ? { itemId: l.itemId } : {}) })), ...(x.whId ? { whId: x.whId } : {}) });
   // v56.205: تحويل عرض سعر مقبول إلى نموذج فاتورة بالبنود نفسها؛ يُعلَّم العرض «حُوّل» عند حفظ الفاتورة في الحفظ نفسه
   const fromQuote = (q) => setF({ type: q.customerKey && (q.buyer || {}).vat ? 'standard' : 'simplified', entityId: (ents[0] || {}).id || 'primary', branchId: central ? '' : (brIds[0] || ''), date: today(), time: new Date().toTimeString().slice(0, 5),
     customerKey: q.customerKey || '', buyerName: q.customerKey ? '' : ((q.buyer || {}).name || ''), terms: 'cash', fund: '1101', inClosing: false, fromQuote: q.id,
-    lines: (q.lines || []).map(l => ({ desc: l.desc, qty: String(l.qty), price: String(l.price), vatRate: String(l.vatRate) })) });
+    lines: (q.lines || []).map(l => ({ desc: l.desc, qty: String(l.qty), price: String(l.price), vatRate: String(l.vatRate), ...(l.itemId ? { itemId: l.itemId } : {}) })) });   // v56.269: ربط الصنف ينتقل من العرض
   const save = async () => {
     const x = f; const lines = (x.lines || []).filter(l => (l.desc || '').trim() && (Number(l.qty) || 0) > 0 && (Number(l.price) || 0) > 0);
     if (!lines.length) return say('أضف بندًا واحدًا على الأقل (بيان وكمية وسعر)', 'no');
@@ -75,7 +87,8 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, commitOrg, say }) {
     }
     if (x.terms === 'credit' && !c) return say('البيع الآجل يتطلب عميلًا من جهات الاتصال', 'no');
     if (x.terms === 'credit' && x.inClosing) return say('البيع الآجل لا يكون ضمن إغلاق وردية نقدي', 'no');
-    const L = lines.map(l => { const k = lineCalc(l); return { desc: l.desc.trim(), qty: Number(l.qty), price: r2(l.price), vatRate: Number(l.vatRate) || 0, net: k.net, vat: k.vat }; });
+    const L = lines.map(l => { const k = lineCalc(l); return { desc: l.desc.trim(), qty: Number(l.qty), price: r2(l.price), vatRate: Number(l.vatRate) || 0, net: k.net, vat: k.vat, ...(itOn && l.itemId ? { itemId: l.itemId } : {}) }; });
+    const whId = itOn && L.some(l => l.itemId) ? fWh(x) : '';   // v56.269: المستودع على الفاتورة متى رُبط بند بصنف
     const T = totals(lines);
     if (x.distribution && distributeMonths(x.distribution.from, x.distribution.to, T.net).error)
       return say('أكمل نطاق تواريخ التوزيع وصافي الفاتورة.', 'no');
@@ -86,11 +99,19 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, commitOrg, say }) {
     const base = { id: uid('si'), kind: 'invoice', type: x.type, entityId: x.entityId || 'primary', branchId: x.branchId || '', date: x.date, time: x.time || '',
       customerKey: c ? c.key : '', buyer: c ? { name: c.name, vat: c.tax || '', address: c.address || '', crNo: c.crNo || '' } : { name: (x.buyerName || '').trim() },
       ...(x.distribution ? { serviceAllocation: { ...x.distribution } } : {}),
-      lines: L, net: T.net, vat: T.vat, total: T.total, terms: x.terms, ...(x.terms === 'cash' ? { fund: x.fund || '1101' } : { dueDate: due }), inClosing: !!x.inClosing, ...(x.projectId ? { projectId: x.projectId } : {}), receipts: [], by: me.name, at: nowISO() };
-    let made = null;
-    const ok = await commit(d => { const rec = siStamp(d.salesInvoices || [], base, org); made = rec; return { ...d, salesInvoices: [...(d.salesInvoices || []), rec], ...(x.fromQuote ? { salesQuotes: (d.salesQuotes || []).map(q => q.id === x.fromQuote ? { ...q, convertedTo: rec.id, convertedNo: rec.no, convertedAt: nowISO() } : q) } : {}) }; },
-      { actionType: 'create', targetType: 'sales_invoice', targetId: base.id, need: 'post', title: 'أصدر فاتورة مبيعات', details: (base.buyer.name || 'عميل نقدي') + ' · ' + money(T.total) + (x.terms === 'credit' ? ' · آجل' : '') });
-    if (ok && made) { setF(null); say('صدرت ' + made.no + ' ✓'); printSalesInvoice(org, made); }
+      lines: L, net: T.net, vat: T.vat, total: T.total, terms: x.terms, ...(x.terms === 'cash' ? { fund: x.fund || '1101' } : { dueDate: due }), inClosing: !!x.inClosing, ...(x.projectId ? { projectId: x.projectId } : {}), receipts: [], by: me.name, at: nowISO(), ...(whId ? { whId } : {}) };
+    // v56.269 (بعد المراجعة المحاسبية): سياسة الرصيد السالب org.siItems.negStock — تُفحص هنا ثم تُعاد على أحدث نسخة داخل الحفظ
+    const NC = whId && !x.inClosing ? siNegCheck(org, ops, whId, L, me, !!x.negOk) : { neg: [], block: false };
+    if (NC.block) return say(NC.canOverride ? 'الكمية أكبر من المتاح في ' + whName(org, whId) + ' — أكّد التجاوز في النموذج (مسؤول النظام) أو سجّل التوريد أولًا' : 'لم تُصدر: الكمية أكبر من المتاح في ' + whName(org, whId) + ' — سجّل التوريد أو الجرد أولًا، أو اطلب من مسؤول النظام', 'no');
+    let made = null, nMv = 0, negLive = NC.neg, blockLive = '';
+    const ok = await commit(d => { blockLive = ''; made = null;
+      if (whId && !x.inClosing) { const N2 = siNegCheck(org, d, whId, L, me, !!x.negOk); negLive = N2.neg; if (N2.block) { blockLive = 'لم تُصدر: الرصيد تغيّر من جهاز آخر وصارت الكمية أكبر من المتاح في ' + whName(org, whId); return d; } }
+      const rec = siStamp(d.salesInvoices || [], base, org); made = rec; const mv = siStockPlan(org, d.salesInvoices || [], rec).moves; nMv = mv.length;
+      return { ...d, salesInvoices: [...(d.salesInvoices || []), rec], ...(mv.length ? { stockMoves: [...(d.stockMoves || []), ...mv] } : {}), ...(x.fromQuote ? { salesQuotes: (d.salesQuotes || []).map(q => q.id === x.fromQuote ? { ...q, convertedTo: rec.id, convertedNo: rec.no, convertedAt: nowISO() } : q) } : {}) }; },
+      { skip: () => !!blockLive, actionType: 'create', targetType: 'sales_invoice', targetId: base.id, need: 'post', title: 'أصدر فاتورة مبيعات',
+        get details() { return (base.buyer.name || 'عميل نقدي') + ' · ' + money(T.total) + (x.terms === 'credit' ? ' · آجل' : '') + (x.negOk && negLive.length ? ' · ' + siNegAudit(org, negLive) : ''); } });
+    if (ok && blockLive) return say(blockLive, 'no');
+    if (ok && made) { setF(null); say(['صدرت ' + made.no + ' ✓', ...(nMv ? ['عدد البنود المخصومة من ' + whName(org, whId) + ': ' + nMv] : []), ...(negLive.length ? [(x.negOk ? 'تجاوز الرصيد السالب للأصناف: ' : 'تنبيه: صار الرصيد سالبًا للأصناف: ') + negLive.length] : [])].join(' · ')); printSalesInvoice(org, made); }
   };
   const saveRc = async () => {
     const x = byId(rc.id); const a = r2(rc.amount); const rem = siRem(ops, x); const dsc = r2(rc.disc);   // v47.4 خصم تعجيل السداد الممنوح (شامل الضريبة)
@@ -113,16 +134,22 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, commitOrg, say }) {
     if (eclWoOf(ops, o.id) > 0.004) return say('على الفاتورة شطب دين معدوم — لا إشعار دائن عليها (أثره الضريبي لم يُقرَّر)', 'no');   // v56.40 (التحقق المحاسبي)
     const already = all.filter(c => c.kind === 'credit' && c.refId === o.id);
     const L = o.lines.map((l, i) => { const back = sum(already, c => ((c.lines || []).find(z => z.src === i) || {}).qty || 0); const can = Math.max(0, l.qty - back); const q2 = Math.min(Number(cn.qtys[i]) || 0, can);
-      if (!(q2 > 0)) return null; const net = r2(q2 * l.price), vt = r2(net * l.vatRate / 100); return { src: i, desc: l.desc, qty: q2, price: l.price, vatRate: l.vatRate, net, vat: vt }; }).filter(Boolean);
+      if (!(q2 > 0)) return null; const net = r2(q2 * l.price), vt = r2(net * l.vatRate / 100); return { src: i, desc: l.desc, qty: q2, price: l.price, vatRate: l.vatRate, net, vat: vt, ...(l.itemId ? { itemId: l.itemId } : {}) }; }).filter(Boolean);
     if (!L.length) return say('أدخل كمية مرتجعة', 'no');
     const T = { net: r2(sum(L, l => l.net)), vat: r2(sum(L, l => l.vat)) }; T.total = r2(T.net + T.vat);
     const settle = o.terms === 'credit' ? (cn.settle || 'credit') : 'cash';
     const base = { id: uid('si'), kind: 'credit', refId: o.id, type: o.type, entityId: o.entityId, branchId: o.branchId, date: cn.date, time: new Date().toTimeString().slice(0, 5), customerKey: o.customerKey, buyer: o.buyer,
-      lines: L, net: T.net, vat: T.vat, total: T.total, terms: settle, ...(settle === 'cash' ? { fund: cn.fund || o.fund || '1101' } : {}), inClosing: !!o.inClosing, reason, receipts: [], by: me.name, at: nowISO() };
-    let made = null;
-    const ok = await commit(d => { const rec = siStamp(d.salesInvoices || [], base, org); made = rec; return { ...d, salesInvoices: [...(d.salesInvoices || []), rec] }; },
-      { actionType: 'create', targetType: 'sales_invoice', targetId: base.id, need: 'post', title: 'أصدر إشعارًا دائنًا للمبيعات', details: 'عن ' + o.no + ' · ' + money(T.total) + ' · ' + reason });
-    if (ok && made) { setCn(null); say('صدر ' + made.no + ' (إشعار دائن) ✓'); printSalesInvoice(org, made, o); }
+      lines: L, net: T.net, vat: T.vat, total: T.total, terms: settle, ...(settle === 'cash' ? { fund: cn.fund || o.fund || '1101' } : {}), inClosing: !!o.inClosing, reason, receipts: [], by: me.name, at: nowISO(),
+      ...(siCnHasLinked(org, all, o) ? { restock: cn.restock !== false } : {}) };   // v56.269: «إرجاع البضاعة للمستودع» يُخزَّن متى كان في الأصل بنود مربوطة فقط
+    // v56.269: الإشعار على فاتورة مربوطة بالأصناف يُعيد الكمية لمستودعها بتكلفة البيع الأصلية — ولا يسبق تاريخ الفاتورة (يفرضه المحرك siStockPlan)
+    { const P0 = siStockPlan(org, all, base); if (P0.err) return say(P0.err, 'no'); }
+    let made = null, nMv = 0, errLive = '';
+    const ok = await commit(d => { made = null; const P = siStockPlan(org, d.salesInvoices || [], base); errLive = P.err; if (P.err) return d;
+      const rec = siStamp(d.salesInvoices || [], base, org); made = rec; const mv = siStockPlan(org, d.salesInvoices || [], rec).moves; nMv = mv.length;
+      return { ...d, salesInvoices: [...(d.salesInvoices || []), rec], ...(mv.length ? { stockMoves: [...(d.stockMoves || []), ...mv] } : {}) }; },
+      { skip: () => !!errLive, actionType: 'create', targetType: 'sales_invoice', targetId: base.id, need: 'post', title: 'أصدر إشعارًا دائنًا للمبيعات', details: 'عن ' + o.no + ' · ' + money(T.total) + ' · ' + reason + (base.restock === false ? ' · بلا إرجاع بضاعة للمستودع' : '') });
+    if (ok && errLive) return say(errLive, 'no');
+    if (ok && made) { setCn(null); say(['صدر ' + made.no + ' (إشعار دائن) ✓', ...(nMv ? ['عدد البنود المعادة إلى المخزون: ' + nMv] : [])].join(' · ')); printSalesInvoice(org, made, o); }
   };
 
   // v56.51 (3) تحويل المبسّطة إلى ضريبية: إشعار دائن كامل + فاتورة ضريبية جديدة ذريًا على أحدث نسخة — الأصل لا يُعدَّل
@@ -344,12 +371,28 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, commitOrg, say }) {
             <input type="checkbox" checked={!!f.inClosing} onChange={e => setF(x => ({ ...x, inClosing: e.target.checked }))} />هذا البيع مسجّل في إغلاق الوردية (تُصدر الفاتورة وتُرقَّم فقط دون قيد ثانٍ)</label>}
           {f.terms === 'cash' && f.inClosing && <div className="note" data-inclosing-warn style={{ margin: '0 0 8px', borderColor: 'var(--amber)' }}>تنبيه: إن كان هذا البيع صدرت له فاتورة من نقطة البيع (الكاشير) فهذا الخيار يُصدر <b>رقم فاتورة ثانيًا</b> لنفس التوريد. فاتورة الكاشير هي الفاتورة — والبيع الآجل من الكاشير يُتابَع من «ذمم الكاشير» أدناه وسندات القبض، لا من هنا.</div>}
           <div className="lbl" style={{ margin: '4px 0 6px' }}>البنود — السعر قبل الضريبة</div>
+          {itOn && !f.inClosing && <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 6 }} data-si-wh>
+            {whOn(org) ? <Field label="المستودع (للبنود المربوطة بأصناف)"><select className="sel" aria-label="مستودع الفاتورة" value={fWh(f)} onChange={e => setF(x => ({ ...x, whId: e.target.value }))}>
+              {whOf(org).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></Field> : null}
+            <span className="hint">اختر الصنف لبند يُخصم من المخزون؛ البند بلا صنف (خدمة أو نص حر) لا يمس المخزون.</span></div>}
+          {itOn && f.inClosing && <div className="hint" data-si-noinv style={{ marginBottom: 6 }}>البيع المسجّل في إغلاق الوردية لا يُخصم من المخزون هنا.</div>}
+          {itOn && !f.inClosing && (() => { const NC = siNegCheck(org, ops, fWh(f), f.lines, me, !!f.negOk); const W = NC.neg; if (!W.length) return null; const warnOnly = NC.mode === 'warn';
+            return <div className="note" data-si-neg data-si-neg-mode={NC.mode} role={warnOnly ? undefined : 'alert'} style={{ marginBottom: 6, borderColor: warnOnly ? 'var(--amber)' : 'var(--rose)' }}>
+              <div><b>{warnOnly ? 'تنبيه (لا يمنع الإصدار): الكمية أكبر من المتاح في' : 'لا يُصدر: الكمية أكبر من المتاح في'}</b> <span>{whName(org, fWh(f))}</span></div>
+              <ul style={{ margin: '4px 0', paddingInlineStart: 18 }}>{W.map(w => <li key={w.itemId}><b>{itName(w.itemId)}</b><span>: المطلوب</span> <span className="num">{w.need}</span> <span>والمتاح</span> <span className="num">{w.avail}</span></li>)}</ul>
+              <div style={{ fontSize: 11.5 }}>{warnOnly ? 'سيصبح الرصيد سالبًا حتى تُسجَّل التوريدات أو الجرد.' : NC.canOverride ? 'سجّل التوريد أو الجرد أولًا، أو أكّد التجاوز أدناه.' : 'سجّل التوريد أو الجرد أولًا، أو اطلب من مسؤول النظام.'}</div>
+              {NC.canOverride && <label style={{ display: 'flex', flexWrap: 'nowrap', gap: 6, alignItems: 'flex-start', marginTop: 6, fontSize: 12, cursor: 'pointer' }} data-si-negok>
+                <input type="checkbox" style={{ flex: 'none', marginTop: 2 }} checked={!!f.negOk} onChange={e => setF(x => ({ ...x, negOk: e.target.checked }))} /><span style={{ flex: 1, minWidth: 0 }}>أؤكد الإصدار رغم نقص الرصيد (مسؤول النظام — يُسجَّل في سجل التدقيق)</span></label>}
+            </div>; })()}
           {f.copyOf && <div className="hint" data-copyhint style={{ marginBottom: 6 }}>نسخة من فاتورة سابقة — راجع البنود والتاريخ قبل الإصدار</div>}
           {(f.lines || []).map((l, i) => { const k = lineCalc(l); return (
             <div key={i} className="row" style={{ gap: 7, marginBottom: 7, flexWrap: 'wrap', alignItems: 'center' }} data-rowgrp="si" data-rowi={i}>
               <RowGrip grp="si" i={i} n={f.lines.length} onMove={(a, b) => setF(z => ({ ...z, lines: moveIdx(z.lines, a, b) }))} />
+              {itOn && <ItemPick items={sItems} value={l.itemId || ''} label={'صنف البند ' + (i + 1)} onChange={(id) => pickItem(i, id)} style={{ flex: '2 1 240px' }} />}
               <input className="inp" style={{ flex: 2, minWidth: 170 }} placeholder="البيان (وجبات، تموين حفل…)" value={l.desc} onChange={e => setF(x => ({ ...x, lines: x.lines.map((z, j) => j === i ? { ...z, desc: e.target.value } : z) }))} />
               <input className="inp n" style={{ width: 80 }} inputMode="decimal" placeholder="الكمية" value={l.qty} onChange={e => setF(x => ({ ...x, lines: x.lines.map((z, j) => j === i ? { ...z, qty: e.target.value.replace(/[^\d.]/g, '') } : z) }))} />
+              {itOn && l.itemId && (() => { const F = siItemFill(org, l.itemId) || {}; return (F.unit || F.img) ? <span className="row" data-si-unit style={{ gap: 4, alignItems: 'center', fontSize: 11.5, color: 'var(--faint)' }}>
+                {F.img ? <img src={F.img} alt="" width={28} height={28} data-si-thumb style={{ borderRadius: 6, objectFit: 'cover' }} /> : null}{F.unit ? <span>{F.unit}</span> : null}</span> : null; })()}
               <input className="inp n" style={{ width: 100 }} inputMode="decimal" placeholder="سعر الوحدة" value={l.price} onChange={e => setF(x => ({ ...x, lines: x.lines.map((z, j) => j === i ? { ...z, price: e.target.value.replace(/[^\d.]/g, '') } : z) }))} />
               <select className="sel" style={{ width: 90 }} value={l.vatRate} onChange={e => setF(x => ({ ...x, lines: x.lines.map((z, j) => j === i ? { ...z, vatRate: e.target.value } : z) }))}>
                 {[...new Set([String(vatRate), '15', '0'])].map(v => <option key={v} value={v}>{v}%</option>)}</select>
@@ -388,6 +431,9 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, commitOrg, say }) {
             {o.terms === 'credit' && <Field label="التسوية"><select className="sel" value={cn.settle} onChange={e => setCn(r => ({ ...r, settle: e.target.value }))}><option value="credit">تخفيض ذمة العميل</option><option value="cash">رد نقدي للعميل</option></select></Field>}
             {(o.terms !== 'credit' || cn.settle === 'cash') && !o.inClosing && <Field label="يُرد من"><select className="sel" value={cn.fund} onChange={e => setCn(r => ({ ...r, fund: e.target.value }))}>{fundOpts}</select></Field>}
           </div>
+          {siCnHasLinked(org, all, o) && <div data-cn-stock style={{ marginBottom: 8 }}>
+            <label style={{ display: 'flex', flexWrap: 'nowrap', gap: 6, alignItems: 'center', fontSize: 12.5, cursor: 'pointer' }}><input type="checkbox" style={{ flex: 'none' }} data-cn-restock checked={cn.restock !== false} onChange={e => setCn(r => ({ ...r, restock: e.target.checked }))} /><span>إرجاع البضاعة للمستودع</span></label>
+            <div className="hint">{cn.restock !== false ? 'الكمية المرتجعة من البنود المربوطة بأصناف تعود إلى' : 'بلا إرجاع: الإشعار يعكس البيع والضريبة فقط ولا يمس المخزون (خطأ في السعر، أو بضاعة تالفة لم تُستلم).'}{cn.restock !== false && <> <span>{whName(org, siRootWh(o))}</span> <span>بتكلفة البيع الأصلية.</span></>}</div></div>}
           {o.lines.map((l, i) => { const back = sum(already, c => ((c.lines || []).find(z => z.src === i) || {}).qty || 0); const can = Math.max(0, l.qty - back); return (
             <div key={i} className="row" style={{ gap: 8, marginBottom: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <div style={{ flex: 2, minWidth: 150, fontSize: 12.5 }}>{l.desc}<div style={{ fontSize: 9.5, color: 'var(--faint)' }}>الكمية {l.qty} · أُشعر سابقًا {back} · المتاح {can} · بسعر {money(l.price)}</div></div>
