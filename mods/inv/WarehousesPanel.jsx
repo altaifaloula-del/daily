@@ -6,6 +6,7 @@ import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام 
 import { whCfgOf, trfApplySend, trfLate, trfLateSummary, trfAgeDays, riyadhToday, WH_LATE_MAX, negTrfOn, negTrfShort } from '../../wh-transfer-core.js';   // v56.265 المتبقي والتأخر (مطفأ افتراضيًا)
 import { whLevelsOn, whLevelOf, whLvFromForm, whForecast, whReplenish, whReplenishRequest, whSourceAvail } from '../../wh-levels-core.js';   // v56.271 حدود كل فرع وتجديده (مطفأة افتراضيًا)
 
+import { docCodesOn, docNoNext, docNoPer } from '../../je-core.js';   // v56.338
 export function WarehousesPanel({ org, ops, me, commit, commitOrg, say }) {
   const items = useMemo(() => (org.items || []).filter(isStocked), [org.items]);
   const whs = whOf(org);
@@ -131,7 +132,7 @@ export function WarehousesPanel({ org, ops, me, commit, commitOrg, say }) {
     const ok = await commit(d => {
       const list = d.whTransfers || [];
       if (f.id) { const R = trfApplySend(list, f.id, allLines, stamp, { backorder: WC.backorder, keep: f.bo !== false, at: nowISO(), by: me.name }); boMade = R.bo; return { ...d, whTransfers: R.list }; }
-      const rec = { id: uid('wtr'), no: 'TRF-' + today().replace(/-/g, '') + '-' + Math.random().toString(36).slice(2, 5).toUpperCase(), fromWh: MAIN_WH, toWh: to.id, branchId: to.branchId,
+      const rec = { id: uid('wtr'), no: docCodesOn(org) ? docNoNext(list, 'no', 'TRF', today(), docNoPer(org)) : 'TRF-' + today().replace(/-/g, '') + '-' + Math.random().toString(36).slice(2, 5).toUpperCase(),   /* v56.338 الرموز الموحّدة: TRF-سنة-شهر-تسلسل على أحدث قائمة */ fromWh: MAIN_WH, toWh: to.id, branchId: to.branchId,
         lines, requestedBy: me.name, at: nowISO(), ...stamp };
       return { ...d, whTransfers: [rec, ...list] };
     }, { actionType: 'create', targetType: 'stock_move', targetId: f.id || 'new-transfer', title: (negOk ? 'صرف تحويل بالسالب قبل فاتورة المورد إلى ' : 'صرف تحويل مخزني إلى ') + to.name, details: (negOk ? 'السبب: ' + negOk.reason.slice(0, 60) + ' · ' : '') + (lines.map(l => itemOf(l.itemId).name + ' ' + l.qtySent).join('، ').slice(0, 160 - Math.min(80, boTxt.length)) + boTxt.slice(0, 80)) });

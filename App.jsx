@@ -2008,8 +2008,8 @@ function sha256Hex(str) {
 }
 const SI_SERIES = { invoice: 'فاتورة', credit: 'إشعار', debit: 'إشعار مدين' };   // v47.3 debit: الإشعار المدين (زيادة على فاتورة)
 /* v56.338 — الرموز الموحّدة (org.docNo.codes، معطّل افتراضيًا): فاتورة المبيعات الجديدة INV-سنة-تسلسل بالعدّاد نفسه (seq لكل نوع وسنة)، فلا يتكرر رقم ولا يُعاد ترقيم القديم.
-   الإشعاران الدائن والمدين بلا تغيير حتى يقرر المالك. */
-const SI_CODES = { invoice: 'INV' };
+   ولكل نوع عدّاده: الإشعار يكمل عدّاد «إشعار-سنة-…». */
+const SI_CODES = { invoice: 'INV', credit: 'RINV', debit: 'DINV' };   // قرار المالك: مرتجع المبيعات RINV والإشعار المدين DINV، سنويًا كالفواتير
 const siPre = (org, kind) => (docCodesOn(org) && SI_CODES[kind]) || SI_SERIES[kind] || 'فاتورة';
 /* v32.1 — الدفتر المُرحَّل المجمَّد: عند إقفال شهر يُحفظ ميزانه (مدين/دائن لكل حساب) وبصمة SHA-256 لقيوده،
    ثم يُقارن الحي بالمجمَّد في أي وقت — أي اختلاف (بعد فتح استثنائي أو خلل) يظهر فورًا */
@@ -10717,7 +10717,8 @@ const invOrd = (a, b) => String(a.date || '').localeCompare(String(b.date || '')
 /** يرقّم الفواتير المختارة (pick) التي لا تحمل رقمًا ثابتًا — يكمل التسلسل من أكبر رقم موجود. يُرجع القائمة نفسها إن لم يتغير شيء */
 function pjNumber(list, pick, org) {
   if (!Array.isArray(list)) return list;
-  if (docNoOn(org) || docCodesOn(org)) { const ids = list.filter(i => i && pick(i) && !i.jeNo && !i.importBatch).map(i => i.id); if (ids.length) list = docStamp(list, ids, 'BILL', 'jeNo', docNoPer(org), true); }   // v56.144: الجديد بلا استيراد ← BILL-سنة-تسلسل   // v56.338: وكذلك عند الرموز الموحّدة
+  if (docNoOn(org)) { const ids = list.filter(i => i && pick(i) && !i.jeNo && !i.importBatch).map(i => i.id), cd = docCodesOn(org), rb = new Set(cd ? list.filter(i => i && i.creditNote && ids.includes(i.id)).map(i => i.id) : []);   // v56.338: مرتجع المشتريات RBILL عند الرموز الموحّدة
+    if (ids.length) { list = docStamp(list, ids.filter(id => !rb.has(id)), 'BILL', 'jeNo', docNoPer(org), true); if (rb.size) list = docStamp(list, [...rb], 'RBILL', 'jeNo', docNoPer(org), true); } }   // v56.144: الجديد بلا استيراد ← BILL-سنة-تسلسل   // v56.338: وكذلك عند الرموز الموحّدة
   const need = list.filter(i => i && pick(i) && (!i.jeNo || (i.importBatch && !i.importNo)));
   if (!need.length) return list;
   let n = seqMax(list, 'jeNo', PJ_PRE), b = seqMax(list, 'importNo', IMP_PRE); const bNo = {}, set = {};

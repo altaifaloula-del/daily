@@ -57,8 +57,9 @@ export function jeRevErr(reason, date, orig) {
 /* v56.144 — تعميم سياسة الترقيم (قرار المالك 2026-12-09): org.docNo = { on, per } معطّل افتراضيًا.
    السندات RV/PV/OV/TV، وقيد فاتورة المورد BILL، وأمر الشراء PO، والقيد اليدوي JV: رمز-السنة(-الشهر)-تسلسل.
    نقطة البيع: رقم فاتورة متسلسل مستمر لكل جهاز من عدّاد الفواتير (ICV) INV-فرع-جهاز-00000001، ويبقى رقم الطلب اليومي. */
-export const docNoOn = (org) => !!(org && org.docNo && org.docNo.on === true);
-export const docNoPer = (org) => org && org.docNo && org.docNo.per === 'm' ? 'm' : 'y';
+export const docNoOn = (org) => !!(org && org.docNo && (org.docNo.on === true || org.docNo.codes === true));   // v56.338: الرموز الموحّدة تشمل سياسة الترقيم
+/* v56.338 (قرار المالك 2026-12-16): مع الرموز الموحّدة الدورة شهرية افتراضيًا لغير المبيعات «لمتابعة كل شهر بشهره» (يبقى اختيار «سنوية» صريحًا ممكنًا)؛ المبيعات سنوية دائمًا (siStamp). */
+export const docNoPer = (org) => org && org.docNo && (org.docNo.per === 'm' || (org.docNo.codes === true && org.docNo.per !== 'y')) ? 'm' : 'y';
 /** الرقم التالي لمستند واحد بتاريخ date */
 export function docNoNext(list, field, p, date, per) {
   const k = String(date || '').slice(0, per === 'm' ? 7 : 4), re = docNoRe(p); let top = 0;
@@ -68,14 +69,15 @@ export function docNoNext(list, field, p, date, per) {
 /* v56.338 — رموز موحّدة (طلب المالك 2026-12-16: «MISC للقيود، BILL للمشتريات، INV للمبيعات»)، org.docNo.codes معطّل افتراضيًا.
    للمستندات الجديدة فقط: القيد اليدوي MISC-سنة-تسلسل (يكمل عدّ JV في الدورة نفسها فلا يبدأ من 1 في منتصف السنة)،
    وقيد فاتورة المورد BILL-سنة-تسلسل ولو كانت سياسة الترقيم مطفأة، والرقم الآلي لفاتورة المورد بلا رقم BILL-يوم-تسلسل بدل INV-،
-   وفاتورة المبيعات INV-سنة-تسلسل بعدّاد الفواتير نفسه (فيكمل من آخر «فاتورة-سنة-…»). القديم لا يُعاد ترقيمه، وسلسلة فاتورة (ICV/PIH) لا تتغير. */
+   وفاتورة المبيعات INV-سنة-تسلسل بعدّاد الفواتير نفسه (فيكمل من آخر «فاتورة-سنة-…»). القديم لا يُعاد ترقيمه، وسلسلة فاتورة (ICV/PIH) لا تتغير.
+   قرار المالك اللاحق: مرتجع المبيعات RINV والإشعار المدين DINV (سنوي مع المبيعات)، ومرتجع المشتريات RBILL، والتحويل المخزني TRF، وغير المبيعات شهري. */
 export const docCodesOn = (org) => !!(org && org.docNo && org.docNo.codes === true);
 export const jePre = (org) => docCodesOn(org) ? 'MISC' : 'JV';
 export const jeAlias = (org) => docCodesOn(org) ? 'JV' : '';
 /** ترقيم القيد اليدوي مفعّل؟ (سياسة الترقيم أو رقابة القيود أو الرموز الموحّدة) */
-export const jeNumOn = (org) => docNoOn(org) || jeCtlOn(org) || docCodesOn(org);
+export const jeNumOn = (org) => docNoOn(org) || jeCtlOn(org);
 /** دورة ترقيم القيد اليدوي */
-export const jeNumPer = (org) => docNoOn(org) || docCodesOn(org) ? docNoPer(org) : jeNoPer(org);
+export const jeNumPer = (org) => docNoOn(org) ? docNoPer(org) : jeNoPer(org);
 export const posInvNo = (bi, dev, icv) => 'INV-' + bi + '-' + dev + '-' + String(icv).padStart(8, '0');
 export const posCrnNo = (bi, dev, icv) => 'CRN-' + bi + '-' + dev + '-' + String(icv).padStart(8, '0');
 /* v56.145 — دفعة الاستعمال (ضمن org.jeCtl.on): استيراد سطور من Excel (JE-12)، وفحص القيود عالية المخاطر (JE-13). */

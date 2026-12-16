@@ -3,7 +3,7 @@ import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { buildEngine } from './build-engine.mjs';
-import { docCodesOn, jePre, jeAlias, jeNumOn, jeNumPer, jeStamp, docStamp } from '../je-core.js';
+import { docCodesOn, jePre, jeAlias, jeNumOn, jeNumPer, jeStamp, docStamp, docNoOn, docNoPer, docNoNext } from '../je-core.js';
 let E; before(async () => { E = await buildEngine(); });
 const CD = { docNo: { codes: true } }, OFF = {}, DN = { docNo: { on: true } };
 
@@ -11,7 +11,8 @@ test('المفتاح معطّل افتراضيًا ولا يُفعَّل إلا 
   assert.deepEqual([docCodesOn(OFF), docCodesOn({ docNo: { codes: 1 } }), docCodesOn(CD)], [false, false, true]);
   assert.deepEqual([jePre(OFF), jePre(CD), jeAlias(OFF), jeAlias(CD)], ['JV', 'MISC', '', 'JV']);
   assert.deepEqual([jeNumOn(OFF), jeNumOn(CD), jeNumOn(DN), jeNumOn({ jeCtl: { on: true } })], [false, true, true, true]);
-  assert.deepEqual([jeNumPer({ docNo: { codes: true, per: 'm' } }), jeNumPer({ jeCtl: { on: true, per: 'm' } }), jeNumPer(CD)], ['m', 'm', 'y']);
+  assert.deepEqual([jeNumPer({ docNo: { codes: true, per: 'y' } }), jeNumPer({ jeCtl: { on: true, per: 'm' } }), jeNumPer(CD), jeNumPer(DN)], ['y', 'm', 'm', 'y'], 'شهري افتراضيًا مع الرموز (قرار المالك)، وسنوي صريح ممكن، وسياسة الترقيم وحدها كما كانت');
+  assert.deepEqual([docNoOn(CD), docNoPer(CD), docNoPer(DN), docNoOn(OFF)], [true, 'm', 'y', false]);
 });
 
 test('القيد اليدوي: MISC يكمل عدّ JV في السنة نفسها، والقديم لا يتغير، ولا تكرار', () => {
@@ -42,7 +43,11 @@ test('القيود الدورية: MISC عند المفتاح، وJV بلا تغ
 
 test('المشتريات: قيد فاتورة المورد BILL حتى لو كانت سياسة الترقيم مطفأة، والقديم PJ يبقى', () => {
   const prev = [{ id: 'o', date: '2026-01-01', jeNo: 'PJ-000009' }], next = [...prev, { id: 'a', date: '2026-03-02' }, { id: 'c', date: '2026-02-01', importBatch: 'x' }];
-  assert.deepEqual(E.pjStamp(prev, next, CD).map(i => i.jeNo), ['PJ-000009', 'BILL-2026-000001', 'PJ-000010']);
+  assert.deepEqual(E.pjStamp(prev, next, CD).map(i => i.jeNo), ['PJ-000009', 'BILL-2026-03-0001', 'PJ-000010'], 'شهري مع الرموز');
+  assert.deepEqual(E.pjStamp(prev, next, { docNo: { codes: true, per: 'y' } }).map(i => i.jeNo), ['PJ-000009', 'BILL-2026-000001', 'PJ-000010']);
+  const rn = [...prev, { id: 'b2', date: '2026-12-16' }, { id: 'r1', date: '2026-12-16', creditNote: true }, { id: 'r2', date: '2026-12-17', creditNote: true }];
+  assert.deepEqual(E.pjStamp(prev, rn, CD).map(i => i.jeNo), ['PJ-000009', 'BILL-2026-12-0001', 'RBILL-2026-12-0001', 'RBILL-2026-12-0002'], 'مرتجع المشتريات RBILL بعدّاد مستقل');
+  assert.deepEqual(E.pjStamp(prev, rn, DN).map(i => i.jeNo), ['PJ-000009', 'BILL-2026-000001', 'BILL-2026-000002', 'BILL-2026-000003'], 'سياسة الترقيم وحدها كما كانت');
   assert.deepEqual(E.pjStamp(prev, next, OFF).map(i => i.jeNo), ['PJ-000009', 'PJ-000011', 'PJ-000010'], 'بلا المفتاح كما كان');
   const src = fs.readFileSync('mods/inv/Suppliers.jsx', 'utf8');
   assert.match(src, /const pre = \(docCodesOn\(org\) \? 'BILL-' : 'INV-'\) \+ today\(\)/, 'الرقم الآلي لفاتورة المورد بلا رقم: BILL بدل INV');
@@ -57,11 +62,17 @@ test('المبيعات: INV يكمل عدّاد الفواتير نفسه، وا
   assert.equal(n3.no, 'INV-2026-00003', 'يكمل العدّاد ولا يبدأ من 1');
   assert.equal(n3.icv, 4); assert.equal(n3.pih, JSON.parse(snap)[2].hash, 'ICV/PIH مستمران');
   const c2 = E.siStamp(L, { ...si({ id: 'c2', kind: 'credit' }), refId: 's3' }, CD); L = [...L, c2];
-  assert.equal(c2.no, 'إشعار-2026-00002', 'الإشعار الدائن بلا تغيير');
+  assert.equal(c2.no, 'RINV-2026-00002', 'مرتجع المبيعات RINV يكمل عدّاد الإشعارات');
   assert.equal(JSON.stringify(L.slice(0, 3)), snap, 'المستندات القديمة لم تُمس');
   assert.equal(E.siVerify(L).ok, true, 'سلسلة البصمات سليمة بعد الخلط');
   const nos = L.map(x => x.no); assert.equal(new Set(nos).size, nos.length, 'لا تكرار');
   assert.equal(E.siStamp(L, si({ id: 's9', date: '2027-01-01' }), CD).no, 'INV-2027-00001');
+});
+
+test('التحويل المخزني والسندات وأوامر الشراء: شهري مع الرموز', () => {
+  assert.equal(docNoNext([{ no: 'TRF-20261201-ABC' }, { no: 'TRF-2026-12-0004' }], 'no', 'TRF', '2026-12-16', docNoPer(CD)), 'TRF-2026-12-0005');
+  assert.equal(E.cvNextNo({ cashVouchers: [{ no: 'RV-000012' }] }, 'rv', CD, '2026-12-16'), 'RV-2026-12-0001');
+  assert.match(fs.readFileSync('mods/inv/WarehousesPanel.jsx', 'utf8'), /no: docCodesOn\(org\) \? docNoNext\(list, 'no', 'TRF', today\(\), docNoPer\(org\)\)/);
 });
 
 test('البحث: يجد القديم والجديد وبلا حساسية لحالة الأحرف، ورقم القيد الثابت في بحث القيود', () => {

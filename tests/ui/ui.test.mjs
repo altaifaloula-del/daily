@@ -12750,7 +12750,8 @@ test('v56.338 الرموز الموحّدة: مطفأة افتراضيًا، و�
     assert.equal(await p.locator('[data-doccodes]').isChecked(), false, 'مطفأة افتراضيًا'); assert.equal(await p.locator('[data-doccodes-inv]').count(), 0);
     await p.locator('[data-doccodes]').click(); await p.waitForTimeout(300);
     assert.equal(await p.evaluate(() => window.curOrg.docNo.codes), true); assert.match(await say(p), /فُعّلت الرموز الموحّدة/);
-    assert.match(await p.locator('[data-docno-card]').innerText(), /MISC-\d{4}-000001[\s\S]*BILL-\d{4}-000001[\s\S]*INV-\d{4}-00001/);
+    assert.match(await p.locator('[data-docno-card]').innerText(), /MISC-\d{4}-\d{2}-0001[\s\S]*PO-\d{4}-\d{2}-0001[\s\S]*RBILL-\d{4}-\d{2}-0001[\s\S]*TRF-\d{4}-\d{2}-0001[\s\S]*INV-\d{4}-00001 \/ RINV-\d{4}-00001/, 'شهري لغير المبيعات وسنوي للمبيعات');
+    assert.equal(await p.locator('[data-docno]').isDisabled(), true, 'سياسة الترقيم مشمولة');
     if (process.env.SHOT338) await p.locator('[data-docno-card]').screenshot({ path: process.env.SHOT338 + '-card.png' });
     assert.deepEqual(errs, []); await ctx.close(); }
   { const { p, errs, ctx } = await open({ viewport: { width: 1400, height: 1400 } }, 'live/SalesHub/bm');
