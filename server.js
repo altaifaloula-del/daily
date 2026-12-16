@@ -290,7 +290,7 @@ mountLedger(app, { express, requireMember, rateLimit, T: TENANTS, cv: SERVER_CV 
 // v56.315 (فاتورة م2 G2): سلسلة جهاز الإصدار على الخادم وحده — مطفأة ما لم يُضبط ZATCA_CHAIN=1 (مسار قراءة الطابور فقط)
 mountZatcaChain(app, { requireMember, rateLimit, T: TENANTS });
 // v56.329 (فاتورة م2 G3): إصدار الفواتير على الخادم — بيئة المطورين والمحاكاة فقط، مطفأ ما لم يُضبط ZATCA_ISSUE=1 مع ZATCA_CHAIN=1
-mountZatcaIssueDefault(app, { express, requireMember, rateLimit, T: TENANTS, vaultOf: (t) => ({ secret: t.zatcaKey, tenant: t.id }) });
+mountZatcaIssueDefault(app, { express, requireMember, requireFeature, rateLimit, T: TENANTS, vaultOf: (t) => ({ secret: t.zatcaKey, tenant: t.id }) });
 mountPosCredit(app, { express, requireMember, rateLimit, T: TENANTS });
 // v56.252 (H3a): مفتاح التوقيع لكل منشأة مشتق من HR_SIGN_KEY ومعرّفها (لا يُفك توقيع منشأة بمفتاح أخرى)؛ بلا مفتاح أو حساب خدمة ⇒ 409
 { const hrStores = new Map();

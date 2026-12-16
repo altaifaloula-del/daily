@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { makeChainStore } from '../server-zatca-chain.js';
-import { makeIssuer, mountZatcaIssue, issueEnabled, outcomeOf, inputDigest, ksaStamp, ISSUE_ENVS } from '../server-zatca-issue.js';
+import { makeIssuer, mountZatcaIssue, issueEnabled, outcomeOf, alertOf, inputDigest, ksaStamp, ISSUE_ENVS, MAX_LINES } from '../server-zatca-issue.js';
 import { generateEgsKeys } from '../zatca/csr.js';
 import { seal } from '../zatca/vault.js';
 
@@ -16,6 +16,7 @@ const U = (n) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
 const K = generateEgsKeys();
 const egsRec = (env = 'simulation', x = {}) => ({ env, egsId: 'br1', icv: 0, vault: seal({ privateKeyPem: K.privateKeyPem, production: { token: Buffer.from(CERT).toString('base64'), secret: 's' } }, 'egs|' + env + '|br1', VAULT), ...x });
 const ORG = (x = {}) => ({ einvCfg: { name: 'منشأة اختبار', vat: '399999999900003', crn: '1010010000', address: { building: '1234', street: 'شارع', district: 'حي', city: 'الرياض', postal: '12345' } }, zatcaEgs: { b1: { simulation: egsRec(), sandbox: egsRec('sandbox') } }, ...x });
+const CLEARED_XML = '<?xml version="1.0" encoding="UTF-8"?><Invoice><cac:AdditionalDocumentReference><cbc:ID>QR</cbc:ID><cac:Attachment><cbc:EmbeddedDocumentBinaryObject mimeCode="text/plain">WkFUQ0EtU1RBTVBFRC1RUg==</cbc:EmbeddedDocumentBinaryObject></cac:Attachment></cac:AdditionalDocumentReference></Invoice>';
 const SIMP = { kind: 'simplified', doc: 'invoice', id: 'INV-1', lines: [{ name: 'صنف', qty: 2, price: 10 }], payment: 'cash' };
 const STD = { kind: 'standard', doc: 'invoice', id: 'INV-2', lines: [{ name: 'صنف', qty: 1, price: 100 }], payment: 'transfer', buyer: { name: 'مشترٍ', vat: '399999999800003', address: { building: '5678', street: 'ش', district: 'ح', city: 'جدة', postal: '22222' } } };
 
@@ -52,8 +53,9 @@ function fakeZatca(mode = 'ok') {
   const reply = (kind) => async (env, auth, inv) => { sent.push({ env, kind, uuid: inv.uuid, hash: inv.hash, xml: inv.xml });
     if (m === 'down') throw new Error('ECONNRESET');
     if (m === '500') return { status: 500, ok: false, json: null };
+    if (m === '401') return { status: 401, ok: false, json: null };
     if (m === 'reject') return { status: 400, ok: false, json: { [kind === 'r' ? 'reportingStatus' : 'clearanceStatus']: kind === 'r' ? 'NOT_REPORTED' : 'NOT_CLEARED', validationResults: { errorMessages: [{ type: 'ERROR', code: 'BR-KSA-XX', message: 'synthetic' }] } } };
-    return { status: 200, ok: true, json: kind === 'r' ? { reportingStatus: 'REPORTED' } : { clearanceStatus: 'CLEARED', clearedInvoice: 'Q0xFQVJFRA==' } }; };
+    return { status: 200, ok: true, json: kind === 'r' ? { reportingStatus: 'REPORTED' } : { clearanceStatus: 'CLEARED', clearedInvoice: Buffer.from(CLEARED_XML).toString('base64') } }; };
   return { api: { reportInvoice: reply('r'), clearInvoice: reply('c') }, sent, set: (x) => { m = x; } };
 }
 function setup({ org = ORG(), mode } = {}) {
@@ -93,10 +95,12 @@ test('ضريبية: اعتماد قبل التسليم؛ المرفوضة لا �
   const { I, z } = setup();
   await I.initChain(T0, { env: 'simulation', branchId: 'b1' });
   const a = await I.issue(T0, { env: 'simulation', branchId: 'b1', uuid: U(1), doc: STD });
-  assert.deepEqual([a.state, a.deliverable, a.clearedInvoice], ['cleared', true, 'Q0xFQVJFRA==']); assert.equal(z.sent[0].kind, 'c');
+  assert.deepEqual([a.state, a.deliverable, a.clearedXml, a.qr], ['cleared', true, CLEARED_XML, 'WkFUQ0EtU1RBTVBFRC1RUg==']); assert.equal(z.sent[0].kind, 'c');
+  const again = await I.issue(T0, { env: 'simulation', branchId: 'b1', uuid: U(1), doc: STD });
+  assert.equal(again.qr, 'WkFUQ0EtU1RBTVBFRC1RUg==', 'المحفوظ هو نص المنصة المختوم');
   z.set('reject');
   const r = await I.issue(T0, { env: 'simulation', branchId: 'b1', uuid: U(2), doc: { ...STD, id: 'INV-9' } });
-  assert.deepEqual([r.state, r.deliverable, r.icv], ['rejected', false, 2]); assert.equal(r.messages[0].code, 'BR-KSA-XX');
+  assert.deepEqual([r.state, r.deliverable, r.icv, r.qr], ['rejected', false, 2, '']); assert.equal(r.messages[0].code, 'BR-KSA-XX');
   z.set('ok');
   const n = await I.issue(T0, { env: 'simulation', branchId: 'b1', uuid: U(3), doc: { ...STD, id: 'INV-9b' } });
   assert.equal(n.icv, 3, 'الرفض لا يعيد الرقم');
@@ -137,9 +141,7 @@ test('بيانات البائع والجهاز من قاعدة المنشأة، 
   assert.equal(f.F('zatca_chain/simulation_br1').icv, 0, 'لا حجز');
 });
 
-test('التهيئة لجهاز بلا إصدارات سابقة فقط — نقل جهاز بعداد سابق يحتاج موافقة المالك', async () => {
-  const { I } = setup({ org: ORG({ zatcaEgs: { b1: { simulation: egsRec('simulation', { icv: 5 }) } } }) });
-  await assert.rejects(I.initChain(T0, { env: 'simulation', branchId: 'b1' }), (e) => e.code === 'migrate');
+test('التهيئة مرة واحدة: لا تُصفَّر سلسلة قائمة', async () => {
   const s2 = setup(); await s2.I.initChain(T0, { env: 'simulation', branchId: 'b1' });
   await assert.rejects(s2.I.initChain(T0, { env: 'simulation', branchId: 'b1' }), /exists/);
 });
@@ -151,6 +153,8 @@ test('ترجمة رد المنصة ووقت الرياض وبصمة المدخل
   for (const r of [null, { ok: false, status: 401 }, { ok: false, status: 429 }, { ok: false, status: 503 }]) assert.equal(outcomeOf(r, 'simplified'), 'NETWORK');
   assert.deepEqual(ksaStamp('2026-12-16T22:30:00.000Z'), { issueDate: '2026-12-17', issueTime: '01:30:00' });
   assert.equal(inputDigest({ id: 'a', kind: 'simplified', extra: 1 }), inputDigest({ kind: 'simplified', id: 'a' }));
+  assert.notEqual(inputDigest({ id: 'a', deliveryDate: '2026-12-01' }), inputDigest({ id: 'a', deliveryDate: '2026-12-02' }));
+  assert.deepEqual([alertOf({ status: 401 }), alertOf({ status: 303 }), alertOf({ status: 500 }), alertOf(null)], ['csid', 'clearance-off', '', '']);
 });
 
 test('المسار: للمفوَّضين فقط، ويرد بالخطأ المفهوم', async () => {
@@ -168,4 +172,52 @@ test('المسار: للمفوَّضين فقط، ويرد بالخطأ المف
   assert.equal(ok.status, 200); assert.equal(ok.json.state, 'reported');
   const bad = await call('/api/zatca/issue', 'owner', { env: 'production', branchId: 'b1', uuid: U(2), doc: SIMP });
   assert.equal(bad.status, 400); assert.equal(bad.json.code, 'env');
+});
+
+test('مراجعة مستقلة: طلب ضخم يُرفض قبل الحجز ولا يقفل الجهاز', async () => {
+  const { I, f } = setup(); await I.initChain(T0, { env: 'simulation', branchId: 'b1' });
+  const big = { ...SIMP, lines: Array.from({ length: 1000 }, (_, i) => ({ name: 'صنف ' + i, qty: 1, price: 1 })) };
+  await assert.rejects(I.issue(T0, { env: 'simulation', branchId: 'b1', uuid: U(1), doc: big }), (e) => e.code === 'doc' && new RegExp(String(MAX_LINES)).test(e.message));
+  await assert.rejects(I.issue(T0, { env: 'simulation', branchId: 'b1', uuid: U(1), doc: { ...SIMP, lines: [{ name: 'x'.repeat(201), qty: 1, price: 1 }] } }), (e) => e.code === 'doc');
+  assert.equal(f.F('zatca_chain/simulation_br1').icv, 0);
+  const ok = await I.issue(T0, { env: 'simulation', branchId: 'b1', uuid: U(2), doc: SIMP }); assert.equal(ok.icv, 1);
+});
+
+test('مراجعة مستقلة: فشل التوقيع بعد الحجز يلغي المسودة بأثر تدقيق ولا يقفل الجهاز', async () => {
+  const bad = ORG(); bad.zatcaEgs.b1.simulation = egsRec('simulation'); 
+  const { I, f, setOrg } = setup(); await I.initChain(T0, { env: 'simulation', branchId: 'b1' });
+  // أسرار بشهادة تالفة: يفك المفتاح لكن certFromToken/التوقيع يفشل
+  const broken = ORG(); broken.zatcaEgs.b1.simulation = { env: 'simulation', egsId: 'br1', icv: 0, vault: seal({ privateKeyPem: K.privateKeyPem, production: { token: Buffer.from('not a cert').toString('base64'), secret: 's' } }, 'egs|simulation|br1', VAULT) };
+  setOrg(broken);
+  await assert.rejects(I.issue(T0, { env: 'simulation', branchId: 'b1', uuid: U(1), doc: SIMP }));
+  assert.deepEqual([f.F('zatca_chain/simulation_br1').icv, f.F('zatca_chain/simulation_br1').open], [0, '']);
+  assert.ok(f.F('zatca_chain_void/simulation_br1__' + U(1) + '__1'));
+  setOrg(bad);
+  const ok = await I.issue(T0, { env: 'simulation', branchId: 'b1', uuid: U(2), doc: SIMP }); assert.equal(ok.icv, 1);
+});
+
+test('مراجعة مستقلة: إعادة إرسال تنتهي بالرفض لا تُسلَّم، و401 تنبيه شهادة', async () => {
+  const { I, z } = setup({ mode: '401' }); await I.initChain(T0, { env: 'simulation', branchId: 'b1' });
+  const a = await I.issue(T0, { env: 'simulation', branchId: 'b1', uuid: U(1), doc: SIMP });
+  assert.deepEqual([a.state, a.alert, a.deliverable], ['queued', 'csid', true]);
+  z.set('reject');
+  const b = await I.issue(T0, { env: 'simulation', branchId: 'b1', uuid: U(1), doc: SIMP });
+  assert.deepEqual([b.state, b.deliverable, b.qr], ['rejected', false, '']);
+});
+
+test('مراجعة مستقلة: الضريبية في الطابور بلا QR ولا تسليم', async () => {
+  const { I } = setup({ mode: 'down' }); await I.initChain(T0, { env: 'simulation', branchId: 'b1' });
+  const a = await I.issue(T0, { env: 'simulation', branchId: 'b1', uuid: U(1), doc: STD });
+  assert.deepEqual([a.state, a.deliverable, a.qr], ['queued', false, '']);
+});
+
+test('مراجعة مستقلة: أخطاء Firestore لا يُعاد نصها للطالب', async () => {
+  const routes = {}; const app = { post: (p, ...h) => (routes[p] = h) };
+  const boom = Object.assign(new Error('internal firestore detail projects/x'), { status: 403, code: 'PERMISSION_DENIED' });
+  const issuer = { issue: async () => { throw boom; }, initChain: async () => { throw boom; } };
+  mountZatcaIssue(app, { env: { ZATCA_ISSUE: '1', ZATCA_CHAIN: '1' }, requireMember: (q, r, n) => { q.user = { role: 'system_admin', tenant: 'default' }; n(); }, T: { byId: () => T0, def: T0 }, issuer, log: { log() {}, error() {} } });
+  const out = { status: 200 }; const res = { status(c) { out.status = c; return this; }, json(j) { out.json = j; return this; } };
+  const req = { body: {} };
+  for (const h of routes['/api/zatca/issue']) { let go = false; await h(req, res, () => { go = true; }); if (!go) break; }
+  assert.equal(out.status, 502); assert.equal(JSON.stringify(out.json).includes('projects/x'), false);
 });

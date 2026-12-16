@@ -109,7 +109,11 @@ export function makeChainStore({ fetchImpl = fetch, now = () => new Date().toISO
       });
     },
     /** نتيجة المنصة: REPORTED | CLEARED | REJECTED | NETWORK */
-    result: (t, ref, uuid, status) => txn(t, ref, uuid, (c) => { const n = applyResult(c, uuid, { status, at: now() }); return { ret: { state: n.docs[uuid].state }, writes: [{ ...docW(n, uuid, true), pre: { exists: true } }] }; }),
+    /** extra.clearedXml: نص الفاتورة الضريبية المختوم من المنصة بعد اعتمادها — هو ما يُسلَّم للمشتري */
+    result: (t, ref, uuid, status, extra = {}) => {
+      const cx = extra && extra.clearedXml; if (cx != null && (status !== 'CLEARED' || typeof cx !== 'string' || cx.length > XML_MAX)) return Promise.reject(err('bad-cleared', 'نص الاعتماد غير صالح'));
+      return txn(t, ref, uuid, (c) => { const n = applyResult(c, uuid, { status, at: now() }); return { ret: { state: n.docs[uuid].state }, writes: [{ ...docW(n, uuid, true, cx ? { clearedXml: cx } : {}), pre: { exists: true } }] }; });
+    },
     /** إلغاء مسودة محجوزة لم تُختم، مع أثر تدقيق. شرط على مسار الإصدار (G3): لا يُسلَّم ولا يُطبع ولا يُرسل شيء قبل الختم. */
     release: (t, ref, uuid, why = '') => txn(t, ref, uuid, (c) => { const d = c.docs[uuid]; const n = releaseDraft(c, uuid);
       return { ret: { icv: n.icv }, writes: [head(n, ''), { path: docPath(c.egsId, uuid), del: true },

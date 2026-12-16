@@ -21,13 +21,15 @@ export const ISSUE_ENVS = ['sandbox', 'simulation'];   // الإنتاج غير 
 export const issueEnabled = (env = process.env) => env.ZATCA_ISSUE === '1' && chainEnabled(env);
 const ISSUE_ROLES = new Set(['system_admin', 'general_management', 'head_office']);
 const BR_RE = /^[A-Za-z0-9_-]{1,100}$/;
-const err = (code, msg, status = 400) => Object.assign(new Error(msg), { code, status });
+const err = (code, msg, status = 400) => Object.assign(new Error(msg), { code, status, own: true });
+// حدود المستند قبل أي حجز (طلب ضخم لا يحجز رقمًا ثم يفشل ختمه فيقفل سلسلة الجهاز). قيمة افتراضية تقنية قابلة للتعديل بقرار المالك.
+export const MAX_LINES = 300, MAX_TEXT = 200;
 
 /** بصمة مدخلات المستند (بترتيب مفاتيح ثابت) — لمنع إعادة استعمال المعرّف نفسه لمحتوى مختلف */
 export function inputDigest(d) {
   const pick = (o, ks) => Object.fromEntries(ks.filter(k => o && o[k] !== undefined).map(k => [k, o[k]]));
   const norm = (v) => Array.isArray(v) ? v.map(norm) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, norm(v[k])])) : v;
-  return crypto.createHash('sha256').update(JSON.stringify(norm(pick(d, ['kind', 'doc', 'id', 'lines', 'buyer', 'payment', 'reason', 'refId', 'note'])))).digest('hex');
+  return crypto.createHash('sha256').update(JSON.stringify(norm(pick(d, ['kind', 'doc', 'id', 'lines', 'buyer', 'payment', 'reason', 'refId', 'note', 'deliveryDate'])))).digest('hex');
 }
 /** وقت الإصدار بتوقيت الرياض (UTC+3 بلا توقيت صيفي) */
 export const ksaStamp = (iso) => { const t = new Date(Date.parse(iso) + 3 * 3600e3).toISOString(); return { issueDate: t.slice(0, 10), issueTime: t.slice(11, 19) }; };
@@ -36,7 +38,19 @@ export function outcomeOf(r, kind) {
   const j = (r && r.json) || {}; const st = j.reportingStatus || j.clearanceStatus || '';
   if (r && r.ok && (st === 'REPORTED' || st === 'CLEARED')) return kind === 'simplified' ? 'REPORTED' : 'CLEARED';
   if (r && (r.status === 400 || st === 'NOT_REPORTED' || st === 'NOT_CLEARED')) return 'REJECTED';
-  return 'NETWORK';   // انقطاع، مهلة، 401/429/5xx… يبقى في الطابور ويُعاد بالنص نفسه
+  return 'NETWORK';   // انقطاع، مهلة، 401/303/429/5xx… يبقى في الطابور ويُعاد بالنص نفسه (مع تنبيه للحالتين الأوليين)
+}
+/** تنبيه إعداد لا يحلّه التكرار: 401 شهادة الجهاز منتهية أو ملغاة، 303 الاعتماد موقوف لدى المنصة (يُبلَّغ بدله) */
+export const alertOf = (r) => !r ? '' : r.status === 401 ? 'csid' : r.status === 303 ? 'clearance-off' : '';
+/** حدود المستند قبل الحجز */
+export function sizeProblems(d) {
+  const p = []; const L = Array.isArray(d.lines) ? d.lines : [];
+  if (L.length > MAX_LINES) p.push('عدد البنود أكثر من ' + MAX_LINES);
+  const long = (v) => typeof v === 'string' && v.length > MAX_TEXT;
+  if (L.some(l => l && typeof l === 'object' && (long(l.name) || long(l.unit) || long(l.exemptReason)))) p.push('نص بند أطول من ' + MAX_TEXT + ' حرفًا');
+  if (['id', 'reason', 'refId', 'note', 'payment', 'deliveryDate'].some(k => long(d[k]))) p.push('حقل أطول من ' + MAX_TEXT + ' حرفًا');
+  if (JSON.stringify(d.buyer || {}).length > 2000) p.push('بيانات المشتري أطول من المسموح');
+  return p;
 }
 const msgsOf = (r) => { const v = r && r.json && r.json.validationResults; return v ? [...(v.errorMessages || []), ...(v.warningMessages || [])].slice(0, 10).map(m => ({ type: m.type || '', code: m.code || '', message: String(m.message || '').slice(0, 300) })) : []; };
 const qrOf = (xml) => { const m = /<cbc:ID>QR<\/cbc:ID><cac:Attachment><cbc:EmbeddedDocumentBinaryObject[^>]*>([^<]+)</.exec(String(xml || '')); return m ? m[1] : ''; };
@@ -58,61 +72,78 @@ export function makeIssuer({ store, loadOrg, vaultOf, api = { reportInvoice, cle
     const auth = { token: sec.production.token, secret: sec.production.secret };
     let r; try { r = await (kind === 'simplified' ? api.reportInvoice : api.clearInvoice)(env, auth, { xml, hash, uuid }); } catch { r = null; }
     const status = outcomeOf(r, kind);
-    const { state } = await store.result(t, ref, uuid, status);
-    return { state, messages: msgsOf(r), ...(r && r.json && r.json.clearedInvoice ? { clearedInvoice: r.json.clearedInvoice } : {}) };
+    const cleared = status === 'CLEARED' && r.json && typeof r.json.clearedInvoice === 'string' ? Buffer.from(r.json.clearedInvoice, 'base64').toString('utf8') : null;
+    const { state } = await store.result(t, ref, uuid, status, cleared ? { clearedXml: cleared } : {});
+    const alert = alertOf(r);
+    return { state, messages: msgsOf(r), ...(alert ? { alert } : {}), ...(cleared ? { clearedXml: cleared } : {}) };
   }
+  /** ما يُعاد للطالب: الضريبية لا QR ولا تسليم قبل الاعتماد، وبعده من نص المنصة المختوم؛ المرفوض لا يُسلَّم */
+  const view = (kind, state, ownXml, clearedXml) => {
+    const ok = kind === 'simplified' ? state !== 'rejected' : state === 'cleared';
+    const xml = kind === 'standard' ? (state === 'cleared' ? clearedXml || ownXml : '') : ownXml;
+    return { deliverable: ok, qr: ok ? qrOf(xml) : '' };
+  };
   return {
-    /** تهيئة سلسلة جهاز في المحاكاة أو بيئة المطورين — فقط لجهاز لم يُصدر منه شيء (عداده في سجل المنشأة صفر) */
+    /** تهيئة سلسلة جهاز في المحاكاة أو بيئة المطورين من البداية الرسمية (العداد 1). الحماية الفعلية: init يرفض رأسًا موجودًا،
+     *  فلا تُصفَّر سلسلة قائمة. (العداد في سجل المنشأة يكتبه المتصفح، فلا يُعتمد عليه.) */
     async initChain(t, { env, branchId }) {
-      const { egs, ref } = await device(t, env, branchId);
-      if (Number(egs.icv || 0) !== 0) throw err('migrate', 'للجهاز عداد سابق — نقله يحتاج موافقة المالك', 409);
+      const { ref } = await device(t, env, branchId);
       return store.init(t, ref);
     },
     async issue(t, { env, branchId, uuid, doc }) {
       if (!UUID_RE.test(String(uuid || ''))) throw err('uuid', 'معرّف المستند ليس UUID');
       const d = doc && typeof doc === 'object' ? doc : {};
       const { egs, seller, ref } = await device(t, env, branchId);
-      const probs = docProblems({ ...d, seller }); if (probs.length) throw err('doc', 'المستند ناقص: ' + probs.join('، '));
+      const probs = [...sizeProblems(d), ...docProblems({ ...d, seller })]; if (probs.length) throw err('doc', 'المستند ناقص: ' + probs.join('، '));
       const digest = inputDigest(d);
       const prev = await store.signed(t, ref, uuid);
       if (prev && prev.state !== 'reserved') {
         if (prev.digest !== digest) throw err('uuid-reused', 'المعرّف مستعمل لمستند بمحتوى مختلف', 409);
-        if (prev.state !== 'queued') return { uuid, icv: prev.icv, state: prev.state, hash: prev.hash, qr: qrOf(prev.xml), deliverable: prev.state === 'reported' || prev.state === 'cleared', existing: true };
+        if (prev.state !== 'queued') return { uuid, icv: prev.icv, state: prev.state, hash: prev.hash, ...view(prev.kind, prev.state, prev.xml, prev.clearedXml), existing: true };
         const sec = secrets(t, env, egs);
         const o = await send(t, ref, uuid, env, sec, prev.kind, prev.xml, prev.hash);
-        return { uuid, icv: prev.icv, hash: prev.hash, qr: qrOf(prev.xml), ...o, deliverable: prev.kind === 'simplified' || o.state === 'cleared', existing: true };
+        return { uuid, icv: prev.icv, hash: prev.hash, ...o, ...view(prev.kind, o.state, prev.xml, o.clearedXml), existing: true };
       }
       const sec = secrets(t, env, egs);
       const { icv, pih } = await store.reserve(t, ref, uuid);
-      const at = now(); const { issueDate, issueTime } = ksaStamp(at);
-      const signed = signInvoice({ ...d, uuid, icv, pih, issueDate, issueTime, seller, buyer: d.kind === 'standard' ? d.buyer : (d.buyer || null) }, certFromToken(sec.production.token), sec.privateKeyPem);
-      await store.seal(t, ref, uuid, { hash: signed.hash, kind: d.kind, xml: signed.xml, digest });
+      let signed;
+      try {
+        const at = now(); const { issueDate, issueTime } = ksaStamp(at);
+        signed = signInvoice({ ...d, uuid, icv, pih, issueDate, issueTime, seller, buyer: d.kind === 'standard' ? d.buyer : (d.buyer || null) }, certFromToken(sec.production.token), sec.privateKeyPem);
+        await store.seal(t, ref, uuid, { hash: signed.hash, kind: d.kind, xml: signed.xml, digest });
+      } catch (e) {
+        // لم يُختم ⇒ لم يُسلَّم ولم يُرسل شيء: تُلغى المسودة بأثر تدقيق فلا تقفل سلسلة الجهاز
+        await store.release(t, ref, uuid, 'فشل التوقيع أو الختم: ' + String((e && e.code) || 'error')).catch(() => {});
+        throw e;
+      }
       // بعد الختم فقط: الإرسال. المبسّطة قابلة للتسليم الآن (تُبلَّغ خلال 24 ساعة)، والضريبية بعد الاعتماد.
       const o = await send(t, ref, uuid, env, sec, d.kind, signed.xml, signed.hash);
-      return { uuid, icv, hash: signed.hash, qr: signed.qr, ...o, deliverable: d.kind === 'simplified' ? o.state !== 'rejected' : o.state === 'cleared' };
+      return { uuid, icv, hash: signed.hash, ...o, ...view(d.kind, o.state, signed.xml, o.clearedXml) };
     }
   };
 }
 
 /** يركّب مسارَي التهيئة والإصدار فقط بـ ZATCA_ISSUE=1 وZATCA_CHAIN=1. يعيد true إن رُكّبا. */
-export function mountZatcaIssue(app, { env = process.env, express, requireMember, rateLimit, T, issuer, log = console } = {}) {
+export function mountZatcaIssue(app, { env = process.env, express, requireMember, requireFeature, rateLimit, T, issuer, log = console } = {}) {
   if (!issueEnabled(env)) return false;
   const json = express ? express.json({ limit: '256kb' }) : (q, r, n) => n();
   const lim = rateLimit ? rateLimit({ windowMs: 60 * 1000, max: 30, keyFn: (r) => 'zissue:' + ((r.user && r.user.email) || r.ip) }) : (q, r, n) => n();
+  const feat = requireFeature ? requireFeature('zatca') : (q, r, n) => n();
   const tenantOf = (req) => T.byId((req.user && req.user.tenant) || 'default') || T.def;
   const guard = (req, res) => {
     if (!ISSUE_ROLES.has(req.user && req.user.role)) { res.status(403).json({ error: 'إصدار الفواتير التجريبية للمفوَّضين فقط' }); return null; }
     const t = tenantOf(req); if (!t || !t.sa) { res.status(409).json({ error: 'لم يُضبط حساب الخدمة على الخادم (FIREBASE_SERVICE_ACCOUNT)' }); return null; }
     return t;
   };
-  const fail = (res, t, where, e) => { if (e && e.status && e.code) return res.status(e.status).json({ error: e.message, code: e.code });
+  // أخطاؤنا فقط تُعاد بنصها؛ أخطاء Firestore وغيرها رسالة عامة (لا تسريب لنص داخلي)
+  const fail = (res, t, where, e) => { if (e && e.own) return res.status(e.status).json({ error: e.message, code: e.code });
     if (e && /^(bad-|pending-seal|no-chain|exists|final|kind-mismatch)/.test(String(e.code || ''))) return res.status(409).json({ error: String(e.message || ''), code: e.code });
     log.error('zatca/' + where, t && t.id, e && e.message); return res.status(502).json({ error: 'تعذّر إكمال الطلب — أعد المحاولة بالمعرّف نفسه' }); };
-  app.post('/api/zatca/chain/init', requireMember, lim, json, async (req, res) => {
+  app.post('/api/zatca/chain/init', requireMember, feat, lim, json, async (req, res) => {
     const t = guard(req, res); if (!t) return; const b = req.body || {};
     try { res.json(await issuer.initChain(t, { env: b.env, branchId: b.branchId })); } catch (e) { fail(res, t, 'chain/init', e); }
   });
-  app.post('/api/zatca/issue', requireMember, lim, json, async (req, res) => {
+  app.post('/api/zatca/issue', requireMember, feat, lim, json, async (req, res) => {
     const t = guard(req, res); if (!t) return; const b = req.body || {};
     try { const r = await issuer.issue(t, { env: b.env, branchId: b.branchId, uuid: b.uuid, doc: b.doc });
       log.log('zatca/issue', t.id, b.env, b.branchId, r.icv, r.state); res.json(r); }
@@ -133,8 +164,8 @@ export function makeOrgLoader({ fetchImpl = fetch } = {}) {
     return text ? JSON.parse(text) : {}; };
 }
 /** تركيب كامل من server.js: المخزن والقارئ والخزنة */
-export function mountZatcaIssueDefault(app, { express, requireMember, rateLimit, T, vaultOf }) {
+export function mountZatcaIssueDefault(app, { express, requireMember, requireFeature, rateLimit, T, vaultOf }) {
   if (!issueEnabled()) return false;
   const issuer = makeIssuer({ store: makeChainStore(), loadOrg: makeOrgLoader(), vaultOf });
-  return mountZatcaIssue(app, { express, requireMember, rateLimit, T, issuer });
+  return mountZatcaIssue(app, { express, requireMember, requireFeature, rateLimit, T, issuer });
 }
