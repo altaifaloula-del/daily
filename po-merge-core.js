@@ -149,3 +149,36 @@ export function pmNoPoMsg(st, supplierName) {
   if (st.kind === 'held') return 'استلامات المورد «' + (supplierName || '') + '» في أوامر الشراء: ' + st.pos.join('، ') + ' عليها فاتورة بانتظار اعتماد فرق السعر — اعتمدها أو ارفضها بدل فاتورة جديدة حتى لا يُسجَّل الشراء مرتين.';
   return 'لا يوجد أمر شراء مستلم لهذا المورد — تأكد أن البضاعة استُلمت فعلًا قبل تسجيل الفاتورة.';
 }
+
+/* v56.333 (طلب المالك 2026-12-16): التحديد المتعدد في قائمة أوامر الشراء.
+   الأرشفة = إخفاء من القائمة فقط (قرار المالك على البطاقة «إخفاؤها من القائمة فقط»): لا أثر محاسبي ولا مخزني، وتُلغى بـ«إلغاء الأرشفة».
+   لا يُؤرشف إلا أمر انتهى: مستلم كاملًا أو مُقفل أو مرفوض، بلا استلام غير مفوتر ولا فاتورة فرق سعر معلّقة ولا كمية تحت الفحص. */
+export const pmArchived = (p) => !!(p && p.archived && p.archived.at);
+export function pmArchWhy(p) {
+  if (!p) return 'أمر الشراء لم يعد موجودًا — حدّث الشاشة';
+  if (!['received', 'closed', 'rejected'].includes(p.status)) return 'تُؤرشف الأوامر المنتهية فقط (مستلمة كاملًا أو مقفلة أو مرفوضة): ' + (p.poNo || '');
+  if (p.pinv) return 'عليه فاتورة فرق سعر بانتظار الاعتماد: ' + (p.poNo || '');
+  if (pmGrnsToBill(p).length) return 'فيه استلام لم يُفوتر بعد: ' + (p.poNo || '');
+  if (arr(p.lines).some(l => (Number(l && l.inQc) || 0) > 0)) return 'فيه كمية تحت الفحص: ' + (p.poNo || '');
+  return '';
+}
+/** أرشفة أو إلغاء أرشفة: on=true يضع archived {at, by} على المؤهَّل فقط، وon=false يحذفه. يعيد { next, done:[poNo] } */
+export function pmArchApply(d, ids, on, by, at) {
+  const S = new Set(arr(ids)); const done = [];
+  const purchaseOrders = arr(d && d.purchaseOrders).map(x => {
+    if (!x || !S.has(x.id)) return x;
+    if (on) { if (pmArchived(x) || pmArchWhy(x)) return x; done.push(x.poNo); return { ...x, archived: { at, by } }; }
+    if (!pmArchived(x)) return x; done.push(x.poNo); const { archived, ...rest } = x; return rest;
+  });
+  return { next: { ...d, purchaseOrders }, done };
+}
+/** فاتورة واحدة من المحدد: '' إن صلح، وإلا سبب الرفض. أمر واحد يكفي أن فيه استلامًا غير مفوتر بلا فرق سعر معلّق */
+export function pmBulkInvWhy(pos, ids) {
+  const P = arr(ids).map(id => arr(pos).find(p => p && p.id === id));
+  if (!P.length) return 'حدد أمرًا واحدًا على الأقل';
+  if (P.some(p => !p)) return 'أحد أوامر الشراء لم يعد موجودًا — حدّث الشاشة';
+  const none = P.filter(p => !pmGrnsToBill(p).length);
+  if (none.length) return 'لا استلام غير مفوتر في: ' + none.map(p => p.poNo).join('، ');
+  if (P.length === 1) return P[0].pinv ? 'عليه فاتورة فرق سعر بانتظار الاعتماد' : '';
+  return pmCheck(pos, ids);
+}

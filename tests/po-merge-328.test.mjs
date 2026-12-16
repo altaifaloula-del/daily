@@ -10,8 +10,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildEngine } from './build-engine.mjs';
-import { poRecvNotBilled } from '../ui-shell.js';
-import { pmOn, pmWarnOn, pmGrnsToBill, pmCandidates, pmCheck, pmInvLink, pmPoIds, pmApply, pmBilledElsewhere, pmHold, pmReject, pmNoPoState, pmNoPoMsg, pmPoVar, pmRefs, pmMatch } from '../po-merge-core.js';
+import { poRecvNotBilled, applySearch, facetGroups } from '../ui-shell.js';
+import { pmOn, pmWarnOn, pmGrnsToBill, pmCandidates, pmCheck, pmInvLink, pmPoIds, pmApply, pmBilledElsewhere, pmHold, pmReject, pmNoPoState, pmNoPoMsg, pmPoVar, pmRefs, pmMatch, pmArchived, pmArchWhy, pmArchApply, pmBulkInvWhy } from '../po-merge-core.js';
 
 let E;
 before(async () => { E = await buildEngine(); });
@@ -188,4 +188,47 @@ test('طلب المالك: البحث في أوامر الضم برقم الأم
   assert.equal(pmMatch(null, 'x'), false); assert.deepEqual(pmRefs(null), []);
   const s = rd('mods/inv/Suppliers.jsx');
   assert.match(s, /C\.ok\.filter\(p3 => \(cv\.more \|\| \[\]\)\.includes\(p3\.id\) \|\| pmMatch\(p3, cv\.pmq\)\)/, 'المختار يبقى ظاهرًا مع البحث');
+});
+
+test('طلب المالك: شارتا بحث على الحقل نفسه تعملان بـ«أو» (0003 و0004 يُظهران الاثنين)، والحقول المختلفة بـ«و»', () => {
+  const rows = [{ id: 1, no: 'PO-0003', sup: 'مورد أ' }, { id: 2, no: 'PO-0004', sup: 'مورد ب' }, { id: 3, no: 'PO-0005', sup: 'مورد أ' }];
+  const defs = { fields: { no: r => r.no, sup: r => r.sup } };
+  const ids = (facets) => applySearch(rows, { facets, flt: [] }, defs).map(r => r.id);
+  assert.deepEqual(ids([{ f: 'no', v: '0003' }, { f: 'no', v: '0004' }]), [1, 2], 'الحقل نفسه = أو');
+  assert.deepEqual(ids([{ f: 'no', v: '0003' }, { f: 'no', v: '0004' }, { f: 'sup', v: 'مورد أ' }]), [1], 'حقول مختلفة = و');
+  assert.deepEqual(ids([{ f: 'no', v: '0003' }]), [1]);
+  assert.deepEqual(facetGroups([{ f: 'any', v: 'a' }, { f: 'any', v: 'b' }]).length, 2, 'نص حر = كل شارة شرط مستقل');
+});
+
+test('قرار المالك: الأرشفة إخفاء من القائمة فقط — للأوامر المنتهية، بلا أثر على القيود أو مؤشر «مستلم غير مفوتر»', () => {
+  const d = base(); const before0 = gl(d), k0 = kpi(d);
+  const fin = { id: 'poF', poNo: 'PO-F', supplierId: 's1', status: 'closed', lines: [{ qty: 4, received: 2 }], grns: [] };
+  const rej = { id: 'poR', poNo: 'PO-R', supplierId: 's1', status: 'rejected', lines: [{ qty: 1 }], grns: [] };
+  const opn = { id: 'poO', poNo: 'PO-O', supplierId: 's1', status: 'open', lines: [{ qty: 1 }], grns: [] };
+  d.purchaseOrders.push(fin, rej, opn);
+  assert.match(pmArchWhy(d.purchaseOrders[0]), /استلام لم يُفوتر/, 'مستلم غير مفوتر لا يُؤرشف');
+  assert.match(pmArchWhy(opn), /المنتهية فقط/); assert.equal(pmArchWhy(fin), ''); assert.equal(pmArchWhy(rej), '');
+  assert.match(pmArchWhy({ ...fin, pinv: { invoiceNo: 'X' } }), /فرق سعر/); assert.match(pmArchWhy({ ...fin, lines: [{ inQc: 1 }] }), /تحت الفحص/);
+  const R = pmArchApply(d, ['poA', 'poF', 'poR', 'poO'], true, 'مدير', '2026-12-16T19:00:00Z');
+  assert.deepEqual(R.done, ['PO-F', 'PO-R'], 'غير المنتهي يُترك');
+  assert.ok(pmArchived(R.next.purchaseOrders.find(p => p.id === 'poF')) && !pmArchived(R.next.purchaseOrders.find(p => p.id === 'poA')));
+  assert.deepEqual(gl(R.next), before0, 'القيود لا تتغير'); assert.equal(kpi(R.next), k0);
+  const U = pmArchApply(R.next, ['poF'], false, 'مدير', 'x');
+  assert.deepEqual(U.done, ['PO-F']); assert.equal('archived' in U.next.purchaseOrders.find(p => p.id === 'poF'), false, 'إلغاء الأرشفة يحذف الحقل');
+  assert.deepEqual(pmArchApply(R.next, ['poF'], true, 'م', 'y').done, [], 'لا أرشفة مكررة');
+});
+
+test('طلب المالك: «فاتورة واحدة من المحدد» تتحقق بقواعد الدمج نفسها', () => {
+  const d = base(); const P = d.purchaseOrders;
+  assert.equal(pmBulkInvWhy(P, ['poA', 'poB']), ''); assert.equal(pmBulkInvWhy(P, ['poA']), '');
+  assert.match(pmBulkInvWhy(P, []), /واحدًا على الأقل/);
+  const fin = { id: 'poF', poNo: 'PO-F', supplierId: 's1', status: 'closed', lines: [], grns: [] };
+  assert.match(pmBulkInvWhy([...P, fin], ['poA', 'poF']), /لا استلام غير مفوتر في: PO-F/);
+  const other = po('poC', 'PO-C', grn('R3', 'GRN-3', 'i1', 2, 40), { supplierId: 's2' });
+  assert.equal(pmBulkInvWhy([...P, other], ['poA', 'poC']), 'الدمج لأوامر المورد نفسه فقط');
+  const s = rd('mods/inv/Suppliers.jsx'), a = rd('mods/shell/PoApp.jsx'), v = rd('mods/shell/ShellV2.jsx');
+  assert.match(s, /const poBulk = pmOn\(org\) \?/, 'التحديد مع مفتاح الدمج فقط (معطّل افتراضيًا)');
+  assert.match(s, /bulk=\{poBulk\} archOn=\{pmOn\(org\)\}/);
+  assert.match(a, /archOn && !\(st\.flt \|\| \[\]\)\.includes\('arch'\) \? f\.filter\(r => !\(r\.archived && r\.archived\.at\)\)/, 'المؤرشفة مخفية إلا بمرشحها');
+  assert.match(v, /const sel = bulk \?/, 'بلا bulk لا تحديد');
 });

@@ -28,7 +28,7 @@ import { BudAlertBox } from './BudAlertBox.jsx';   // v56.211 BU-05
 import { apNeedsAppr, apDraftDup, apApprOn } from '../../App.jsx';   // v56.173 (SP-02)
 import { apDraftOn, sdList, sdNoTaken, sdMake, sdPosted } from '../../App.jsx';   // v56.232 مسودة فاتورة المورد ثم الترحيل
 import { ApDrafts } from './ApDrafts.jsx';   // v56.173
-import { pmPoVar, pmMatch } from '../../po-merge-core.js';
+import { pmPoVar, pmMatch, pmArchived, pmArchWhy, pmArchApply, pmBulkInvWhy } from '../../po-merge-core.js';
 import { pmOn, pmWarnOn, pmCandidates, pmCheck, pmInvLink, pmPoIds, pmApply, pmHold, pmReject, pmNoPoState, pmNoPoMsg } from '../../po-merge-core.js';   // v56.328 دمج أوامر الشراء في فاتورة واحدة (معطّل افتراضيًا)
 import { poGrnsNotBilled, poRecvNotBilled } from '../../ui-shell.js';   // v56.93 قائمة «مستلم لم يُفوتر» بتعريف مؤشر «مستلَم غير مفوتر» نفسه (عرض فقط)
 import { PoApp } from '../shell/PoApp.jsx';   // v56.90 الدفعة 1 — لا يُرسم إلا مع shell
@@ -1333,6 +1333,21 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
       canPay && (p2.lines || []).some(l => (Number(l.received) || 0) > (Number(l.returned) || 0)) && { k: 'ret', ar: 'مرتجع', en: 'Return', on: () => retOpen(p2) },
       { k: 'print', ar: 'طباعة', en: 'Print', icon: Printer, on: () => printPO(p2) },
     ]; };
+  // v56.333 (طلب المالك 2026-12-16): التحديد المتعدد في قائمة أوامر الشراء — مع مفتاح الدمج فقط (purchaseCfg.mergeInv)
+  const bulkInv = (sel) => { const P = [...sel].sort((a, b) => String(a.poNo || '').localeCompare(String(b.poNo || ''), 'en', { numeric: true })); const pos0 = ops.purchaseOrders || [];
+    const why = pmBulkInvWhy(pos0, P.map(p => p.id)); if (why) { say(why, 'no'); return false; }
+    const base = pos0.find(x => x.id === P[0].id), others = P.slice(1).map(p => pos0.find(x => x.id === p.id));
+    openCv(base); if (others.length) setCv(c => (c ? { ...c, more: others.map(o => o.id), rows: [...c.rows, ...others.flatMap(cvRowsOf)] } : c)); };
+  const bulkArch = async (sel, on) => { const ids = sel.map(p => p.id); const pos0 = ops.purchaseOrders || [];
+    if (on) { const bad = ids.map(id => pmArchWhy(pos0.find(x => x.id === id))).filter(Boolean); if (bad.length === ids.length) { say(bad[0], 'no'); return false; } }
+    let done = []; const r = await commit(d => { const R = pmArchApply(d, ids, on, me.name, nowISO()); done = R.done; return R.next; },
+      { actionType: 'update', targetType: 'purchase_order', targetId: ids.join(','), title: on ? 'أرشف أوامر شراء (إخفاء من القائمة فقط)' : 'ألغى أرشفة أوامر شراء', details: ids.map(id => (pos0.find(x => x.id === id) || {}).poNo).filter(Boolean).join('، ') });
+    if (r === false) return false;
+    const skip = ids.length - done.length; say((on ? 'أُرشف: ' : 'أُعيد للقائمة: ') + (done.join('، ') || '—') + (skip ? ' — تُرك ' + skip + (on ? ' غير منتهٍ' : '') : '') + ' ✓'); };
+  const poBulk = pmOn(org) ? (sel) => { const arch = sel.every(pmArchived), canArch = canPay || canBill;
+    return [canBill && !arch && { k: 'inv', pri: true, ar: sel.length > 1 ? 'فاتورة واحدة من المحدد' : 'تحويل لفاتورة', en: sel.length > 1 ? 'One bill from selection' : 'Convert to bill', icon: FileText, on: bulkInv },
+      canArch && !arch && { k: 'arch', ar: 'أرشفة (إخفاء من القائمة)', en: 'Archive (hide from list)', on: (r) => { bulkArch(r, true); } },
+      canArch && sel.some(pmArchived) && { k: 'unarch', ar: 'إلغاء الأرشفة', en: 'Unarchive', on: (r) => { bulkArch(r.filter(pmArchived), false); } }]; } : null;
   const poInfo = (p2) => { const invs = (ops.invoices || []).filter(i => !i.creditNote && (i.id === p2.invoiceId || (p2.invoiceIds || []).includes(i.id) || i.poId === p2.id));
     return { invs: invs.map(x => x.invoiceNo).filter(Boolean), invN: invs.length, toBill: grnsToBill(p2).length, retAmt: (p2.returnIds || []).length ? -sum((ops.invoices || []).filter(x => (p2.returnIds || []).includes(x.id)), x => x.amount) : 0, wh: whOn(org) ? whName(org, poWhOf(org, p2)) : '' }; };
 
@@ -1523,7 +1538,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
         onNew={() => setPoF({ supplierId: suppliers[0]?.id || '', branchId: '', whId: MAIN_WH, note: '', lines: [{ desc: '', itemId: '', qty: '', price: '' }] })}
         onPrices={() => setShowPrices(v => !v)} pricesOn={showPrices} onCfg={canCfg ? () => setCfgF(true) : null} notices={poNotices ? <div className="card">{poNotices}</div> : null}
         noticeSum={{ sug: canPay && autoCfgOf(org).poSuggest ? (() => { try { return poSuggestions(org, ops).length; } catch { return 0; } })() : 0, reqs: canPay ? reqsPending.length : 0, rcv: canPay ? (ops.poReceipts || []).filter(r => r.status === 'pending').length : 0 }}
-        canAudit={!!((ROLES[me.role] || {}).admin || roleHasTab(me, 'audit'))} />}
+        canAudit={!!((ROLES[me.role] || {}).admin || roleHasTab(me, 'audit'))} bulk={poBulk} archOn={pmOn(org)} />}
       {tab === 'po' && !shell && (
         <div className="card">
           <div className="card-h">

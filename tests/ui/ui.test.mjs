@@ -12784,3 +12784,38 @@ test('v56.328 دمج أوامر الشراء: أمران للمورد نفسه �
     if (await p.locator('[data-nopo]').count()) { assert.equal(await p.getAttribute('[data-nopo]', 'data-nopo'), 'none'); await p.locator('.modal').screenshot({ path: '/tmp/po-merge-328-warn.png' }); } }
   assert.deepEqual(errs, []); await ctx.close();
 });
+
+test('v56.333 قائمة أوامر الشراء: تحديد متعدد وشريط إجراءات (فاتورة من المحدد، أرشفة تُخفي فقط) مع مفتاح الدمج، ومطفأ بلا تحديد', async () => {
+  const { p, errs, ctx } = await b1Open({ viewport: { width: 1440, height: 1000 } }, B1.po); await b1Po(p);
+  const clr = () => p.evaluate(() => { [...document.querySelectorAll('[data-shv-chip] button')].forEach(x => x.click()); });
+  await clr(); await p.waitForTimeout(150);
+  assert.equal(await p.locator('[data-shv-sel]').count(), 0, 'المفتاح مطفأ ⇒ لا تحديد');
+  await p.evaluate(() => window.setOrg(o => ({ ...o, purchaseCfg: { ...(o.purchaseCfg || {}), mergeInv: true } }))); await p.waitForTimeout(300); await clr(); await p.waitForTimeout(150);
+  const n0 = await p.locator('[data-shv-row]').count();
+  assert.ok(await p.locator('[data-shv-sel]').count() >= 6, 'خانة لكل أمر');
+  assert.equal(await p.locator('[data-shv-bulk]').count(), 0);
+  await p.locator('[data-shv-sel="bpo4"]').check(); await p.locator('[data-shv-sel="bpo6"]').check(); await p.waitForTimeout(100);
+  assert.equal(await p.getAttribute('[data-shv-bulk]', 'data-shv-bulk'), '2');
+  await p.locator('[data-shv-bulk]').screenshot({ path: '/tmp/po-bulk-333.png' });
+  assert.equal(await p.locator('[data-shv-bulk-act="inv"]').innerText(), 'فاتورة واحدة من المحدد');
+  await p.locator('[data-shv-bulk-act="arch"]').click(); await p.waitForTimeout(350);
+  const A = await p.evaluate(() => window.cur.purchaseOrders.filter(x => x.archived).map(x => x.id).sort());
+  assert.deepEqual(A, ['bpo4', 'bpo6'], 'المنتهيان أُرشفا');
+  assert.equal(await p.locator('[data-shv-row]').count(), n0 - 2, 'اختفيا من القائمة');
+  await p.locator('[data-shv-ftog]').click(); await p.locator('[data-shv-flt="arch"]').check(); await p.waitForTimeout(150); await p.keyboard.press('Escape');
+  assert.equal(await p.locator('[data-shv-row]').count(), 2, 'مرشح «المؤرشفة» يُظهرهما');
+  await p.locator('[data-shv-sel-all]').check(); await p.waitForTimeout(100);
+  assert.equal(await p.locator('[data-shv-bulk-act="inv"]').count(), 0); await p.locator('[data-shv-bulk-act="unarch"]').click(); await p.waitForTimeout(350);
+  assert.equal(await p.evaluate(() => window.cur.purchaseOrders.filter(x => x.archived).length), 0, 'إلغاء الأرشفة');
+  await clr(); await p.waitForTimeout(150);
+  // أمر غير منتهٍ لا يُؤرشف، وأمران لموردين مختلفين لا يُجمعان في فاتورة
+  await p.locator('[data-shv-sel="bpo3"]').check(); await p.locator('[data-shv-sel="bpo5"]').check(); await p.waitForTimeout(100);
+  await p.locator('[data-shv-bulk-act="inv"]').click(); await p.waitForTimeout(250);
+  assert.equal(await p.locator('[data-cvsave]').count(), 0, 'لا فاتورة لموردين مختلفين'); assert.equal(await p.getAttribute('[data-shv-bulk]', 'data-shv-bulk'), '2', 'التحديد باقٍ بعد الرفض');
+  await p.locator('[data-shv-bulk-act="arch"]').click(); await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => window.cur.purchaseOrders.filter(x => x.archived).length), 0, 'غير المنتهي (جزئي/مقفل بلا فوترة) لا يُؤرشف');
+  await p.locator('[data-shv-bulk-clear]').click().catch(() => {}); await p.waitForTimeout(100);
+  await p.locator('[data-shv-sel="bpo3"]').check(); await p.waitForTimeout(100); await p.locator('[data-shv-bulk-act="inv"]').click(); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-cvsave]').count(), 1, 'أمر واحد ⇒ نافذة التحويل لفاتورة');
+  assert.deepEqual(errs, []); await ctx.close();
+});
