@@ -1,0 +1,145 @@
+name: معاينة طلب الدمج (مشروع تجريبي منفصل)
+
+# v56.335 — قرار المالك 2026-12-16: «اريد معاينة لكل دمج في بيئة تجريبية قبل الرفع للرئيسي» ← بطاقة «نسخة كاملة لكل طلب».
+# لكل طلب دمج من فرع داخل المستودع: تُبنى الواجهة على مشروع Firebase تجريبي منفصل (لا الحي daily-5a260)،
+# وتُنشر قواعده وفهارسه في المشروع التجريبي فقط، ثم تُنشر الواجهة في «قناة معاينة» مؤقتة (تنتهي بعد 14 يومًا)،
+# ويُكتب رابطها تعليقًا على الطلب. لا شيء هنا يلمس المشروع الحي ولا GitHub Pages ولا خادم Render.
+# بلا أسرار STAGING_* تُتخطّى الخطوة بتنبيه ولا تُفشل الطلب. الدليل: docs/PR_PREVIEW_SETUP.md
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write   # تعليق رابط المعاينة على الطلب فقط
+
+concurrency:
+  group: preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    name: نشر معاينة على المشروع التجريبي
+    # طلبات الفروع المنسوخة (fork) لا تحصل على الأسرار ولا تُنشر
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    env:
+      STG_PROJECT: ${{ secrets.STAGING_FIREBASE_PROJECT_ID }}
+      LIVE_PROJECT: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - name: هل المشروع التجريبي مضبوط؟
+        id: cfg
+        env:
+          SA: ${{ secrets.STAGING_FIREBASE_SERVICE_ACCOUNT }}
+          KEY: ${{ secrets.STAGING_FIREBASE_API_KEY }}
+        run: |
+          if [ -z "$STG_PROJECT" ] || [ -z "$SA" ] || [ -z "$KEY" ]; then
+            echo "::notice::المشروع التجريبي غير مضبوط بعد (أسرار STAGING_*) — لا معاينة. الخطوات: docs/PR_PREVIEW_SETUP.md"
+            echo "on=0" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "on=1" >> "$GITHUB_OUTPUT"
+
+      # ===== حواجز: لا نشر أبدًا على المشروع الحي =====
+      - name: حاجز المشروع الحي
+        if: steps.cfg.outputs.on == '1'
+        env:
+          SA: ${{ secrets.STAGING_FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          case "$STG_PROJECT" in
+            daily-5a260) echo "::error::STAGING_FIREBASE_PROJECT_ID يشير إلى المشروع الحي — مرفوض"; exit 1;;
+          esac
+          if [ -n "$LIVE_PROJECT" ] && [ "$STG_PROJECT" = "$LIVE_PROJECT" ]; then
+            echo "::error::المشروع التجريبي هو نفسه المشروع الحي — مرفوض"; exit 1
+          fi
+          SA_PROJECT=$(printf '%s' "$SA" | jq -r '.project_id // empty' 2>/dev/null || true)
+          if [ "$SA_PROJECT" != "$STG_PROJECT" ]; then
+            echo "::error::حساب الخدمة STAGING_FIREBASE_SERVICE_ACCOUNT ليس للمشروع التجريبي ($SA_PROJECT ≠ $STG_PROJECT) — مرفوض"; exit 1
+          fi
+          echo "✅ الهدف مشروع تجريبي منفصل: $STG_PROJECT"
+
+      - uses: actions/checkout@v4
+        if: steps.cfg.outputs.on == '1'
+      - uses: actions/setup-node@v4
+        if: steps.cfg.outputs.on == '1'
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - name: تثبيت الحزم
+        if: steps.cfg.outputs.on == '1'
+        run: npm ci
+
+      - name: بناء الواجهة على المشروع التجريبي
+        if: steps.cfg.outputs.on == '1'
+        env:
+          VITE_BASE: /
+          VITE_FIREBASE_API_KEY: ${{ secrets.STAGING_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.STAGING_FIREBASE_PROJECT_ID }}.firebaseapp.com
+          VITE_FIREBASE_PROJECT_ID: ${{ secrets.STAGING_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.STAGING_FIREBASE_PROJECT_ID }}.firebasestorage.app
+          VITE_FIREBASE_SENDER_ID: ${{ secrets.STAGING_FIREBASE_SENDER_ID }}
+          VITE_FIREBASE_APP_ID: ${{ secrets.STAGING_FIREBASE_APP_ID }}
+          # عمدًا بلا VITE_AI_ENDPOINT ولا VITE_ZATCA_ENDPOINT ولا VITE_FCM_VAPID_KEY: المعاينة لا تتصل بخادم Render الحي
+        run: npm run build
+
+      - name: فحص المخرجات (لا أثر للمشروع الحي ولا للخادم الحي)
+        if: steps.cfg.outputs.on == '1'
+        run: |
+          test -f dist/index.html || { echo "::error::لم تُبنَ الواجهة"; exit 1; }
+          grep -q "$STG_PROJECT" dist/assets/*.js || { echo "::error::إعداد المشروع التجريبي لم يُدمج في البناء"; exit 1; }
+          if grep -rqF "daily-5a260" dist; then echo "::error::البناء يحوي معرّف المشروع الحي — مرفوض"; exit 1; fi
+          if [ -n "$LIVE_PROJECT" ] && grep -rqF "$LIVE_PROJECT" dist; then echo "::error::البناء يحوي معرّف المشروع الحي — مرفوض"; exit 1; fi
+          if grep -rqE "onrender\.com" dist/assets; then echo "::error::البناء يحوي رابط خادم Render — مرفوض"; exit 1; fi
+          # سجل المستأجرين لا يُنشر في المعاينة: ?t=<id> لا يوجّه المعاينة إلى مشروع آخر
+          rm -rf dist/tenants
+          echo "✅ البناء نظيف" && du -sh dist
+
+      - name: تجهيز اعتماد حساب الخدمة التجريبي
+        if: steps.cfg.outputs.on == '1'
+        env:
+          SA: ${{ secrets.STAGING_FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          umask 077
+          printf '%s' "$SA" > "$RUNNER_TEMP/stg-sa.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/stg-sa.json" >> "$GITHUB_ENV"
+          # .firebaserc يشير إلى المشروع الحي: نحذفه هنا كي لا يُستعمل افتراضيًا أبدًا، وكل أمر يمرّر --project صراحةً
+          rm -f .firebaserc
+
+      - name: نشر قواعد الطلب وفهارسه على المشروع التجريبي
+        if: steps.cfg.outputs.on == '1'
+        # المشروع التجريبي مشترك بين الطلبات: القواعد المنشورة هي قواعد آخر طلب نُشرت معاينته
+        run: npx --yes firebase-tools@13 deploy --only firestore:rules,firestore:indexes --project "$STG_PROJECT" --non-interactive
+
+      - name: نشر الواجهة في قناة معاينة مؤقتة
+        if: steps.cfg.outputs.on == '1'
+        id: ch
+        run: |
+          npx --yes firebase-tools@13 hosting:channel:deploy "pr-$PR" --expires 14d --project "$STG_PROJECT" --json --non-interactive > "$RUNNER_TEMP/ch.json"
+          URL=$(jq -r '.result | to_entries[0].value.url // empty' "$RUNNER_TEMP/ch.json")
+          EXP=$(jq -r '.result | to_entries[0].value.expireTime // empty' "$RUNNER_TEMP/ch.json")
+          [ -n "$URL" ] || { echo "::error::لم يُرجع النشر رابطًا"; cat "$RUNNER_TEMP/ch.json"; exit 1; }
+          echo "url=$URL" >> "$GITHUB_OUTPUT"; echo "exp=$EXP" >> "$GITHUB_OUTPUT"
+          echo "### رابط المعاينة: $URL" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: حذف ملف الاعتماد
+        if: always()
+        run: rm -f "$RUNNER_TEMP/stg-sa.json" "$RUNNER_TEMP/ch.json"
+
+      - name: تعليق الرابط على الطلب
+        if: steps.cfg.outputs.on == '1' && steps.ch.outputs.url != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          URL: ${{ steps.ch.outputs.url }}
+          EXP: ${{ steps.ch.outputs.exp }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          MARK='<!-- pr-preview -->'
+          BODY=$(printf '%s\n### معاينة هذا الطلب\n\n**الرابط:** %s\n\n- مبنية من آخر تعديل: `%s`\n- تعمل على **مشروع Firebase تجريبي منفصل** (%s) ببيانات وهمية، لا على بياناتك الحية.\n- ميزات الخادم (المساعد الذكي وتسجيل أجهزة الفوترة) لا تعمل في المعاينة.\n- ينتهي الرابط: %s\n' "$MARK" "$URL" "${SHA:0:7}" "$STG_PROJECT" "$EXP")
+          ID=$(gh api "repos/${{ github.repository }}/issues/$PR/comments?per_page=100" --jq "[.[] | select(.body | startswith(\"$MARK\"))][0].id // empty")
+          if [ -n "$ID" ]; then
+            gh api -X PATCH "repos/${{ github.repository }}/issues/comments/$ID" -f body="$BODY" > /dev/null
+          else
+            gh api -X POST "repos/${{ github.repository }}/issues/$PR/comments" -f body="$BODY" > /dev/null
+          fi
