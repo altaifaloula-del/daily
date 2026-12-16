@@ -1,4 +1,4 @@
-// v56.294 — فاتورة م2 (G2): عدّاد جهاز الإصدار وسلسلته محفوظان على الخادم في معاملة Firestore (server-zatca-chain.js)
+// v56.315 — فاتورة م2 (G2): عدّاد جهاز الإصدار وسلسلته محفوظان على الخادم في معاملة Firestore (server-zatca-chain.js)
 // خادم Firestore REST وهمي في الذاكرة — بيانات اصطناعية فقط، بلا شبكة. الوحدة مطفأة: لا مسار إلا بـ ZATCA_CHAIN=1.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

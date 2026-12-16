@@ -286,7 +286,7 @@ const SERVER_CV = (() => { try { const v = JSON.parse(fs.readFileSync(path.join(
 mountUserAdmin(app, { express, requireMember, rateLimit, T: TENANTS, cv: SERVER_CV });
 // v56.15 (D5): الترحيل إلى دفتر القيود المخزّن من الخادم وحده — يجمع السطور بالهللات ويتحقق من الدور والفترة قبل الكتابة
 mountLedger(app, { express, requireMember, rateLimit, T: TENANTS, cv: SERVER_CV });
-// v56.294 (فاتورة م2 G2): سلسلة جهاز الإصدار على الخادم وحده — مطفأة ما لم يُضبط ZATCA_CHAIN=1 (مسار قراءة الطابور فقط)
+// v56.315 (فاتورة م2 G2): سلسلة جهاز الإصدار على الخادم وحده — مطفأة ما لم يُضبط ZATCA_CHAIN=1 (مسار قراءة الطابور فقط)
 mountZatcaChain(app, { requireMember, rateLimit, T: TENANTS });
 mountPosCredit(app, { express, requireMember, rateLimit, T: TENANTS });
 // v56.252 (H3a): مفتاح التوقيع لكل منشأة مشتق من HR_SIGN_KEY ومعرّفها (لا يُفك توقيع منشأة بمفتاح أخرى)؛ بلا مفتاح أو حساب خدمة ⇒ 409
