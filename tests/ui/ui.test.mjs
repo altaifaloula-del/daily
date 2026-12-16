@@ -12600,3 +12600,43 @@ test('v56.316 سجل النشاط (التصميم): 44px، الداكن، مفت
     assert.equal(await ld.evaluate(el => getComputedStyle(el).direction), 'ltr');
     await p.screenshot({ path: dir + '/06-reader-en-1440.png' }); await ctx.close(); }
 });
+
+test('v56.328 دمج أوامر الشراء: أمران للمورد نفسه في فاتورة واحدة (بالمستلم فقط)، والمفتاح مطفأ لا يُظهر الاختيار، وتنبيه الفاتورة اليدوية', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Hub/admin/purchasing:suppliers');
+  const G = (id, no, qty, price) => ({ id, grn: no, date: '2026-11-12', whId: '', branchId: '', supplierId: 's1', status: 'done', direct: true, by: 'ماهر', at: '2026-11-12T08:00:00Z', supInvNo: '', supInvAmt: 0, whyNot: 'استلام جزئي', taxable: true,
+    lines: [{ li: 0, itemId: 'i1', desc: 'لحم غنم', qty, factor: 1, uomName: '', price }], qc: { by: 'ماهر', at: '2026-11-12T08:00:00Z', date: '2026-11-12', direct: true, lines: [{ acc: qty, rej: 0, why: '' }] } });
+  const PO = (id, no, qty, rec, price, g) => ({ id, poNo: no, supplierId: 's1', supplierName: 'مؤسسة اللحوم الطازجة للتجارة', status: 'partial', date: '2026-11-10', at: '2026-11-10T08:00:00Z', by: 'ماهر', lines: [{ itemId: 'i1', desc: 'لحم غنم', qty, price, factor: 1, received: rec }], grns: [g] });
+  const seed = (on) => p.evaluate((on) => {
+    window.setOrg(g => ({ ...g, taxCfg: { enabled: true, rate: 15 }, purchaseCfg: { ...(g.purchaseCfg || {}), mergeInv: on, noPoWarn: on }, suppliers: (g.suppliers || []).map(x => ({ ...x, vatNo: '300000000000003' })) }));
+    window.setOps(o => ({ ...o, invoices: [], stockMoves: [{ id: 'm1', date: '2026-11-12', itemId: 'i1', kind: 'purchase', qty: 6, unitCost: 40, grnRef: 'R1', at: '2026-11-12T08:00:00Z' }, { id: 'm2', date: '2026-11-12', itemId: 'i1', kind: 'purchase', qty: 4, unitCost: 50, grnRef: 'R2', at: '2026-11-12T08:00:00Z' }],
+      purchaseOrders: window.__pmPOs }));
+  }, on);
+  await p.evaluate((x) => { window.__pmPOs = x; }, [PO('poA', 'PO-0101', 10, 6, 40, G('R1', 'GRN-A', 6, 40)), PO('poB', 'PO-0102', 4, 4, 50, G('R2', 'GRN-B', 4, 50))]);
+  const toPo = async () => { await p.locator('button', { hasText: 'أوامر الشراء' }).first().click(); await p.waitForTimeout(250); };
+  // 1) المفتاح مطفأ: «تحويل لفاتورة» كما كان بلا اختيار أوامر
+  await seed(false); await p.waitForTimeout(300); await toPo();
+  await p.locator('[data-cv]').first().click(); await p.waitForTimeout(200);
+  assert.equal(await p.locator('[data-pmerge]').count(), 0, 'لا اختيار والمفتاح مطفأ');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(150); if (await p.locator('.modal').count()) await p.locator('.modal button', { hasText: 'إلغاء' }).click();
+  // 2) مفعّل: يظهر الأمر الآخر، فيُضم وتُسجَّل فاتورة واحدة بالمستلم فقط (6 × 40 + 4 × 50 = 440 + ض 66 = 506)
+  await seed(true); await p.waitForTimeout(300); await toPo();
+  await p.locator('[data-cv]').first().click(); await p.waitForTimeout(200);
+  assert.equal(await p.locator('[data-pmerge]').count(), 1);
+  const other = await p.locator('[data-pmerge-po]').getAttribute('data-pmerge-po');
+  await p.locator('[data-pmerge-po] input').check(); await p.waitForTimeout(150);
+  assert.equal(await p.locator('.modal tbody tr').count(), 2, 'صف لكل استلام');
+  await p.fill('.modal input.inp >> nth=0', 'F-MRG-1'); await p.locator('.modal [data-pm="credit"]').click();
+  await p.locator('.modal').screenshot({ path: '/tmp/po-merge-328-modal.png' });
+  await p.locator('[data-cvsave]').click(); await p.waitForTimeout(400);
+  const r = await p.evaluate(() => ({ inv: window.cur.invoices.map(i => [i.invoiceNo, i.amount, i.vatAmt, [...(i.grnRefs || [])].sort(), [...(i.poIds || [])].sort(), i.lines.length]),
+    po: window.cur.purchaseOrders.map(x => [x.id, x.grns[0].invoiceId === window.cur.invoices[0].id, (x.invoiceIds || []).length, x.lines[0].qty - x.lines[0].received]) }));
+  assert.deepEqual(r.inv, [['F-MRG-1', 506, 66, ['R1', 'R2'], ['poA', 'poB'], 2]]);
+  assert.deepEqual(r.po.sort(), [['poA', true, 1, 4], ['poB', true, 1, 0]], 'الأمران مربوطان، والمتبقي غير المستلم (4) يبقى مطلوبًا');
+  assert.ok(['PO-0101', 'PO-0102'].includes(other));
+  // 3) تنبيه الفاتورة اليدوية: لا أمر مستلم غير مفوتر بعد الآن ⇒ «تأكد أن البضاعة استُلمت»
+  await p.evaluate(() => window.as('ho')); await p.waitForTimeout(300);
+  const nb = p.locator('button', { hasText: 'فاتورة توريد' }).first();
+  if (await nb.count()) { await nb.click(); await p.waitForTimeout(250);
+    if (await p.locator('[data-nopo]').count()) { assert.equal(await p.getAttribute('[data-nopo]', 'data-nopo'), 'none'); await p.locator('.modal').screenshot({ path: '/tmp/po-merge-328-warn.png' }); } }
+  assert.deepEqual(errs, []); await ctx.close();
+});
