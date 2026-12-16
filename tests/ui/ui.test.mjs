@@ -12728,3 +12728,72 @@ test('v56.300 أمر البيع: موافقة العميل ← أمر ← تسل
   await p.click('[data-so-open]'); await p.waitForSelector('[data-so-lines]'); await p.locator('.modal').last().screenshot({ path: dir + '/06-order-detail-390-ar.png' });
   assert.deepEqual(errs, []); await ctx.close();
 });
+
+/* v56.326 — الدفعات المقدمة على أوامر البيع (org.soAdv، مُطفأ افتراضيًا). أسماء وأرقام اصطناعية. اللقطات: PROJECT_AUDIT/V56/design/so-adv-326/ */
+const advInject = async (p, on, en) => {
+  await p.evaluate(() => window.as('admin')); await p.waitForTimeout(300);
+  await p.evaluate((on) => { window.setOrg(o => ({ ...o, docPlus: { on: true }, siItems: { on: true }, soFlow: { on: true }, ...(on ? { soAdv: { on: true } } : {}), taxCfg: { ...(o.taxCfg || {}), enabled: true, rate: 15 },
+      partners: [...(o.partners || []).filter(x => x.id !== 'cadv'), { id: 'cadv', name: 'مؤسسة الدفعة المقدمة', tax: '399999999800003', address: 'الرياض' }] }));
+    const L = [{ i: 0, desc: 'سجادة اختبار', qty: 5, price: 100, vatRate: 15, net: 500, vat: 75, itemId: 'i1' }, { i: 1, desc: 'تركيب', qty: 1, price: 50, vatRate: 15, net: 50, vat: 7.5 }];
+    window.setOps(o => ({ ...o, deliveryNotes: [], salesOrders: [{ id: 'sa1', no: 'SO-2026-0001', date: '2026-01-05', quoteId: 'qsa1', quoteNo: 'QT-2026-0001', customerKey: 'cust:cadv', buyer: { name: 'مؤسسة الدفعة المقدمة', vat: '399999999800003' }, branchId: '', entityId: 'primary', whId: 'wh-main',
+      lines: L, net: 550, vat: 82.5, total: 632.5, status: 'open', approval: { date: '2026-01-04', method: 'email', ref: 'PO-9', by: 'م', at: '2026-01-04T09:00:00Z' }, by: 'م', at: '2026-01-05T09:00:00Z' }] })); }, on);
+  await p.waitForTimeout(250);
+  await p.locator('button').filter({ hasText: en ? /Sales invoices|فواتير المبيعات/ : 'فواتير المبيعات' }).first().click(); await p.waitForSelector('[data-so]');
+};
+test('v56.326 الدفعة المقدمة: مطفأ ⇒ لا زر ولا قسم؛ مفعّل ⇒ استلام 115 شامل (100 + 15) ثم تسليم كامل ثم فاتورة من الأمر تخصم الباقي بالضبط والمستحق 517.50، ولقطات', async () => {
+  const dir = 'PROJECT_AUDIT/V56/design/so-adv-326'; fs.mkdirSync(dir, { recursive: true });
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1400 } }, 'live/SalesHub/bm');
+  await advInject(p, false, false);
+  await p.locator('[data-so-row="SO-2026-0001"] [data-so-open]').click(); await p.waitForSelector('[data-so-foot]');
+  assert.equal(await p.locator('[data-so-adv]').count(), 0, 'لا «استلام دفعة مقدمة» والمفتاح مطفأ'); assert.equal(await p.locator('[data-so-advs]').count(), 0, 'لا قسم دفعات');
+  await p.locator('[data-so-foot] button').last().click(); await p.waitForTimeout(150);
+  await p.evaluate(() => window.setOrg(o => ({ ...o, soAdv: { on: true } }))); await p.waitForTimeout(250);
+  await p.locator('[data-so-row="SO-2026-0001"] [data-so-open]').click(); await p.waitForSelector('[data-so-advs]');
+  assert.equal(await p.locator('[data-so-advempty]').count(), 1);
+  await p.click('[data-so-adv]'); await p.waitForSelector('[data-so-advamt]');
+  await p.fill('[data-so-advamt]', '115'); await p.waitForTimeout(150);
+  const calc = await p.locator('[data-so-advcalc] .num').allInnerTexts(); assert.deepEqual(calc.map(t => t.replace(/[^\d.]/g, '')), ['100.00', '15.00', '115.00'], 'الصافي والضريبة والإجمالي قبل الحفظ');
+  await p.locator('.modal').last().screenshot({ path: dir + '/01-receive-1440-ar.png' });
+  const n0 = await p.evaluate(() => (window.cur.salesInvoices || []).length);
+  await p.click('[data-so-advsave]'); await p.waitForFunction((n) => (window.cur.salesInvoices || []).length === n + 1, n0); await soClose(p);
+  const adv = await p.evaluate(() => window.cur.salesInvoices.slice(-1)[0]);
+  assert.equal(adv.adv, true); assert.equal(adv.advSo, 'sa1'); assert.equal(adv.soId, undefined, 'الربط بـ advSo لا soId'); assert.equal(adv.customerKey, 'cust:cadv');
+  assert.deepEqual([adv.net, adv.vat, adv.total, adv.type, adv.terms], [100, 15, 115, 'standard', 'cash']);
+  await p.waitForSelector('[data-so-advrow]'); assert.match(await p.locator('[data-so-advrow] [data-so-advrem]').innerText(), /115\.00/);
+  await p.locator('.modal').last().screenshot({ path: dir + '/02-order-advances-1440-ar.png' });
+  // تسليم كامل ثم فاتورة من الأمر (الأخيرة ⇒ تخصم بقية المقدم بالضبط)
+  await p.click('[data-so-dn]'); await p.waitForSelector('[data-so-dnlines]'); await p.click('[data-so-dnsave]'); await p.waitForFunction(() => (window.cur.deliveryNotes || []).length === 1); await soClose(p);
+  await p.click('[data-so-inv2]'); await p.waitForSelector('[data-si-adv-box]'); await p.waitForTimeout(200);
+  assert.equal(await p.locator('[data-si-adv-net]').inputValue(), '100', 'آخر فاتورة: المتبقي كله');
+  assert.match(await p.locator('[data-si-adv-due]').innerText(), /517\.50/);
+  await p.locator('.modal').last().screenshot({ path: dir + '/03-invoice-deduction-1440-ar.png' });
+  await p.locator('button:has-text("إصدار وطباعة")').last().click(); await p.waitForFunction((n) => (window.cur.salesInvoices || []).length === n + 2, n0, { timeout: 5000 }).catch(() => {});
+  assert.equal(await p.evaluate(() => (window.cur.salesInvoices || []).length), n0 + 2, 'صدرت الفاتورة النهائية: ' + await say(p)); await soClose(p);
+  const fin = await p.evaluate(() => window.cur.salesInvoices.slice(-1)[0]);
+  assert.equal(fin.soId, 'sa1'); assert.deepEqual([fin.net, fin.vat, fin.gross, fin.prepaid, fin.total], [550, 82.5, 632.5, 115, 517.5]);
+  assert.deepEqual(fin.advUse.map(u => [u.advId, u.net, u.vat, u.rate]), [[adv.id, 100, 15, 15]]);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.326 الدفعة المقدمة: الجوال 390 بالإنجليزية — النموذج مترجم بلا عربي، والأزرار 44px بلا تداخل، وبلا تجاوز أفقي', async () => {
+  const dir = 'PROJECT_AUDIT/V56/design/so-adv-326'; fs.mkdirSync(dir, { recursive: true });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }); await ctx.addInitScript(() => { try { localStorage.setItem('rms8:lang', 'en'); } catch { } });
+  const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept().catch(() => {}));
+  await p.goto(base + 'live/SalesHub/bm'); await p.waitForTimeout(400); await settle(p); await advInject(p, true, true);
+  await p.locator('[data-so-row="SO-2026-0001"] [data-so-open]').click(); await p.waitForSelector('[data-so-advs]'); await p.waitForTimeout(250);
+  assert.match(await p.locator('[data-so-adv]').innerText(), /Receive advance payment/);
+  const B = await p.locator('[data-so-foot] button').evaluateAll(xs => xs.map(x => { const r = x.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, h: r.height }; }));
+  B.forEach((a, i) => { assert.ok(a.h >= 43.5, 'ارتفاع الزر ' + i + ': ' + a.h); assert.ok(a.l >= -1 && a.r <= 391, 'داخل الشاشة ' + i);
+    B.forEach((b, j) => { if (j > i) assert.ok(a.r <= b.l + 1 || b.r <= a.l + 1 || a.b <= b.t + 1 || b.b <= a.t + 1, 'تداخل ' + i + '/' + j); }); });
+  await p.click('[data-so-adv]'); await p.waitForSelector('[data-so-advamt]'); await p.fill('[data-so-advamt]', '230'); await p.waitForTimeout(200);
+  const txt = await p.locator('.modal').last().innerText(); assert.doesNotMatch(txt, /[؀-ۿ]{2}/, 'نموذج الاستلام مترجم كله: ' + txt);
+  assert.match(txt, /Net before VAT/); assert.match(txt, /Advance invoice total/);
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'بلا تجاوز أفقي');
+  await p.locator('.modal').last().screenshot({ path: dir + '/04-receive-390-en.png' });
+  await p.click('[data-so-advsave]'); await p.waitForFunction(() => (window.cur.salesInvoices || []).some(x => x.adv)); await p.waitForTimeout(250); { const cl = p.locator('.mz-docv button').filter({ hasText: /إغلاق|Close/ }); if (await cl.count()) { await cl.first().click(); await p.waitForTimeout(200); } }
+  assert.equal(await p.locator('.mz-docv').count(), 0, 'أُغلق عارض الطباعة');
+  await p.waitForSelector('[data-so-advrow]');
+  const pb = await p.locator('[data-so-advprint]').evaluate(x => { const r = x.getBoundingClientRect(); return [r.width, r.height]; }); assert.ok(pb[0] >= 43.5 && pb[1] >= 43.5, 'زر الطباعة 44px: ' + pb);
+  assert.doesNotMatch((await p.locator('[data-so-advs]').innerText()).replace(/فاتورة-\d{4}-\d+/g, ''), /[؀-ۿ]{2}/, 'قسم الدفعات مترجم (رقم الفاتورة بيان)');
+  await p.locator('.modal').last().screenshot({ path: dir + '/05-order-advances-390-en.png' });
+  assert.deepEqual(errs, []); await ctx.close();
+});
