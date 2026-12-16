@@ -4632,6 +4632,10 @@ const EN_ = {
 // v56.299 — بعد دمج v56.286 (PartyPick): خيار «استخدام … كعميل غير مسجّل» يُبنى بلصق جزأين
 "استخدام «": "Use «",
 "» كعميل غير مسجّل": "» as an unregistered customer",
+// v56.299 — بعد دمج v56.293: أجزاء رسائل الباركود للقياس الثابت (النص الكامل تترجمه أنماط b91)
+"» بالباركود": "» by barcode",
+"مسجّل لأكثر من منتج — اختر من النتائج": "is registered to more than one product — pick from the results",
+"لا منتج بالباركود": "No product with barcode",
 };
 export default EN_;
 export const RX = [

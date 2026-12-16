@@ -139,6 +139,8 @@ import * as P102 from './b98-party-pick.js';   // v56.286 البحث بالاس�
 parts.push(P102);
 import * as P104 from './b100-rfq-sup-search.js';   // منتقي موردي طلب عروض الأسعار بالبحث (b100/P104؛ b99/P103 لفرع inv-bin-picker)
 parts.push(P104);
+import * as P103 from './b91-pos-barcode.js';   // v56.293 المعارض م1: الباركود في شاشة البيع
+parts.push(P103);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;
