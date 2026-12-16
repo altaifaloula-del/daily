@@ -143,8 +143,8 @@ import * as P103 from './b91-pos-barcode.js';   // v56.293 المعارض م1: �
 parts.push(P103);
 import * as P105 from './b101-hr-pii-h4.js';   // v56.303 حجب بيانات الموظفين H4: بطاقة التشغيل
 parts.push(P105);
-import * as P109 from './b103-bank-links.js';   // v56.316 (كان v56.290 ثم v56.302) روابط الحسابات البنكية في إعدادات المنشأة (بدل قائمة ثابتة في الكود)
-parts.push(P109);
+import * as P110 from './b103-bank-links.js';   // v56.317 (كان v56.290 ثم v56.302 ثم v56.316) روابط الحسابات البنكية في إعدادات المنشأة (بدل قائمة ثابتة في الكود)
+parts.push(P110);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;

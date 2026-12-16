@@ -5,7 +5,7 @@ import { Field, MZ_FIXED, MZ_KIND_AR, MZ_SUGGEST, ROLES, lockedThru, mizanPlan, 
 import { finImmutOn, fiCanVoid, fiVoidApply, FI_ROLE_MSG, fiAddNew, fiRecMsg, invPaidSum, fiVoided } from '../../App.jsx';   // v56.79 قرار المالك O1: السداد المركزي يُلغى ولا يُحذف
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
-// v56.316 روابط الحسابات البنكية: آخر 4 خانات فقط (قرار المالك 2026-12-16)؛ الصيغة القديمة { acctNo } تُقرأ وتُحوَّل ولا يبقى الرقم الكامل
+// v56.317 روابط الحسابات البنكية: آخر 4 خانات فقط (قرار المالك 2026-12-16)؛ الصيغة القديمة { acctNo } تُقرأ وتُحوَّل ولا يبقى الرقم الكامل
 const blTail = (n) => String(n || '').replace(/[\s-]/g, '').toUpperCase().slice(-4);
 const blList = (m) => { const seen = new Set(); return (Array.isArray((m || {}).bankLinks) ? m.bankLinks : []).map(l => (l && l.code && (l.last4 || l.acctNo)) ? { last4: blTail(l.last4 || l.acctNo), code: String(l.code) } : null)
   .filter(l => l && l.last4 && !seen.has(l.last4) && seen.add(l.last4)); };
@@ -20,7 +20,7 @@ export function MizanMerge({ org, ops, me, commit, commitOrg, say, A }) {
   const [busy, setBusy] = useState(false);
   const [confirmUndo, setConfirmUndo] = useState('');
   const [unlockWhy, setUnlockWhy] = useState('');
-  const [blNo, setBlNo] = useState('');           // v56.316: إضافة رابط حساب بنكي (مسؤول النظام)
+  const [blNo, setBlNo] = useState('');           // v56.317: إضافة رابط حساب بنكي (مسؤول النظام)
   const [blCode, setBlCode] = useState('');
   const [confirmBl, setConfirmBl] = useState('');
   const [withSales, setWithSales] = useState(true);   // v28.5: استيراد المبيعات الربعية (للأرباع بلا إغلاقات يومية فقط)   // v28.3: سبب الفتح المؤقت للأشهر المقفلة أثناء الدمج
@@ -131,7 +131,7 @@ export function MizanMerge({ org, ops, me, commit, commitOrg, say, A }) {
   // أرصدة البنوك المربوطة الآن مقابل كشوف الحزمة المستوردة
   const live = batches.filter(b => !b.undoneAt);
   const bankNow = (code) => { const a = A.accounts.find(x => x.code === code); return a ? mzR2((a.debit || 0) - (a.credit || 0)) : null; };
-  // v56.316 (قرارا المالك 2026-12-15 و2026-12-16): روابط الحسابات البنكية في إعدادات المنشأة org.mizanCfg.bankLinks = [{ last4, code }].
+  // v56.317 (قرارا المالك 2026-12-15 و2026-12-16): روابط الحسابات البنكية في إعدادات المنشأة org.mizanCfg.bankLinks = [{ last4, code }].
   //   يُحفظ آخر 4 خانات فقط ولا يُحفظ الرقم الكامل أبدًا. code = رمز الحساب كما في حزمة ميزان (يُترجم بربط آخر دفعة، وإلا mzNewCode كما كان).
   //   الصيغة القديمة { acctNo } تُقرأ (آخر 4 منها) وتُحوَّل عند أي حفظ لإعدادات ميزان من هذه الشاشة. فارغة افتراضيًا؛ يعدّلها مسؤول النظام فقط.
   const bankLinks = blList(cfg);

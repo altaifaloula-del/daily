@@ -11587,7 +11587,7 @@ test('v56.271 حدود كل فرع: مطفأة ⇒ الحد العام كما ك
   assert.deepEqual(br.errs, []); await br.ctx.close();
 });
 
-test('v56.316 روابط الحسابات البنكية في إعدادات المنشأة (آخر 4 خانات فقط): فارغة افتراضيًا، يضيفها ويحذفها مسؤول النظام فقط، والرقم مقنّع بآخر 4 خانات (أرقام وهمية)', async () => {
+test('v56.317 روابط الحسابات البنكية في إعدادات المنشأة (آخر 4 خانات فقط): فارغة افتراضيًا، يضيفها ويحذفها مسؤول النظام فقط، والرقم مقنّع بآخر 4 خانات (أرقام وهمية)', async () => {
   const batch = { batch: 'MZ-T1', at: '2026-11-01T10:00:00Z', by: 'مستخدم تجريبي', counts: { invoices: 1, payments: 0, journals: 0 }, map: { '1111': '1101' } };
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Accounting/admin/mizan');
   await p.evaluate((b) => window.setOrg(g => ({ ...g, mizanCfg: { enabled: true, batches: [b] } })), batch); await p.waitForTimeout(300);
