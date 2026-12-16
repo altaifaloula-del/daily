@@ -1,4 +1,4 @@
-/* دفعة الترجمة b101 (P105) — v56.290 روابط الحسابات البنكية في إعدادات المنشأة (org.mizanCfg.bankLinks، فارغة افتراضيًا، يعدّلها مسؤول النظام). */
+/* دفعة الترجمة b103 (P108) — v56.302 (حُجز أولًا v56.290) روابط الحسابات البنكية في إعدادات المنشأة (org.mizanCfg.bankLinks، فارغة افتراضيًا، يعدّلها مسؤول النظام). */
 const EN_ = {
 "الحساب البنكي": "Bank account",
 "لا حسابات بنكية مربوطة بعد — يضيفها مسؤول النظام هنا لمتابعة أرصدتها.": "No bank accounts linked yet — the system administrator adds them here to track their balances.",
