@@ -42,7 +42,7 @@ function invoice(O, d, qty, date, id, o = {}) {
   const lines = E.soInvLines(O, d, so, [{ soLine: 0, desc: 'كنبة', qty, price, vatRate: rate, net, vat, itemId: 'sofa' }], date);
   const terms = o.terms || 'credit';
   const base = { id, kind: 'invoice', type: 'standard', soId, soNo: so.no, entityId: 'primary', branchId: 'b1', date, time: '10:00', customerKey: C.key, buyer: { name: C.name, vat: C.vat }, lines, net, vat, total: r2(net + vat), terms,
-    ...(terms === 'credit' ? { dueDate: date } : { fund: '1201' }), inClosing: false, receipts: [], by: 'م', at: date + 'T10:00:00.000Z' };
+    ...(terms === 'credit' ? { dueDate: date } : { fund: '1201' }), inClosing: false, receipts: [], by: 'م', at: date + 'T10:00:00.000Z', ...(o.why ? { advShortWhy: o.why } : {}) };
   const bal = E.soAdvBal(d, soId);
   const ded = o.ded != null ? o.ded : E.soAdvSuggest(so, bal, net, E.soIsLastInv(O, d, so, { 0: qty }));
   const inv = E.soAdvApply(base, E.soAdvAlloc(bal, ded));
@@ -205,9 +205,18 @@ test('QR والطباعة: الوسم 4 = الإجمالي شامل الضريب
   assert.match(txt, /الإجمالي شامل الضريبة 4,600\.00/);
   assert.ok(txt.includes('يُخصم: دفعة مقدمة رقم ' + adv.no), 'رقم فاتورة 386');
   assert.match(txt, /1,380\.00/); assert.match(txt, /المبلغ المستحق 3,220\.00/);
-  const pro = E.salesInvoiceHtml({ ...O, brand: { invoiceTpl: 'pro' }, tenantBrand: { invoiceTpl: 'pro' } }, f1);
+  const pro = E.salesInvoiceHtml({ ...O, branding: { invoiceTpl: 'pro' } }, f1);
   assert.ok(pro.includes('4,600.00'));
   assert.ok(E.salesInvoiceHtml(O, adv).includes('فاتورة دفعة مقدمة عن أمر البيع'));
+  // D2/D5 (مراجعة التصميم): المبلغ المخصوم بين قوسين في القالبين، والقالب ثنائي اللغة يحمل رقم 386 وتاريخها والصافي/الضريبة وسطر أمر البيع على فاتورة الدفعة
+  assert.match(txt, /\(1,380\.00\)/, 'الكلاسيكي: الخصم بين قوسين');
+  assert.ok(pro.includes('data-pro-bar'), 'القالب ثنائي اللغة فعلًا');
+  const ptxt = pro.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  assert.ok(ptxt.includes('يُخصم: دفعة مقدمة رقم ' + adv.no + ' '), 'رقم 386');
+  assert.ok(ptxt.includes('بتاريخ ' + adv.date) && /صافي 1,200\.00 \+ ضريبة 180\.00/.test(ptxt), 'التاريخ والصافي والضريبة كالكلاسيكي');
+  assert.match(ptxt, /\(1,380\.00\)/); assert.match(pro, /<i class="pro-en" style="white-space:nowrap">Less: prepayment<\/i>/);
+  const proAdv = E.salesInvoiceHtml({ ...O, branding: { invoiceTpl: 'pro' } }, adv).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  assert.ok(proAdv.includes('فاتورة دفعة مقدمة عن أمر البيع: ' + adv.soNo), 'ثنائي اللغة: سطر أمر البيع على فاتورة الدفعة');
 });
 
 test('7-ب الإلغاء برد نقدي كلي: الإلغاء بلا اختيار مرفوض، والإشعار الدائن مدين 2108 / مدين 2301 / دائن البنك (لا 4102)', () => {
@@ -336,4 +345,54 @@ test('فحوص الإقفال (تنبيه لا يمنع): 2108 في الأستا
 
 test('الفاتورة المخصوم منها مقدم لا تكون ضمن إغلاق وردية (لا قيد لها حينئذ فيضيع الإيراد)', () => {
   assert.match(E.soAdvUseCheck({}, {}, { kind: 'invoice', soId: 'so1', inClosing: true, advUse: [{ advId: 'a', net: 1, vat: 0.15, rate: 15 }] }), /إغلاق وردية/);
+});
+
+test('A1 (توصية المجلس بانتظار تأكيد المالك): آخر فاتورة تخصم أقل من المتبقي ⇒ سبب مكتوب إلزامي، والأمر المفوتر بالكامل بمقدم متبقٍ ينبَّه عليه في الإقفال', () => {
+  const O = org(); let d = withOrder(O); d = advance(O, d, 3450).next;
+  d = deliver(O, d, 4, '2026-02-05', 'dn1'); d = invoice(O, d, 4, '2026-02-06', 'si-f1').d;   // خُصم 1,200 والمتبقي 1,800 صافيًا
+  d = deliver(O, d, 6, '2026-03-05', 'dn2');
+  const so = d.salesOrders[0], L = E.soInvLines(O, d, so, [{ soLine: 0, desc: 'كنبة', qty: 6, price: 1000, vatRate: 15, net: 6000, vat: 900, itemId: 'sofa' }], '2026-03-06');
+  const base = { id: 'x', kind: 'invoice', type: 'standard', soId: 'so1', soNo: so.no, entityId: 'primary', branchId: 'b1', date: '2026-03-06', customerKey: C.key, lines: L, net: 6000, vat: 900, total: 6900, terms: 'credit' };
+  const B = E.soAdvBal(d, 'so1'); assert.equal(B.remaining.net, 1800);
+  assert.equal(E.soIsLastInv(O, d, so, { 0: 6 }), true);
+  const low = E.soAdvApply(base, E.soAdvAlloc(B, 1000));
+  assert.match(E.soInvoiceCheck(O, d, low), /آخر فاتورة على الأمر ويبقى من المقدم 800 قبل الضريبة غير مخصوم/, 'أقل من المتبقي بلا سبب ⇒ مرفوض');
+  assert.match(E.soInvoiceCheck(O, d, base), /ويبقى من المقدم 1800/, 'بلا خصم إطلاقًا على الأخيرة ⇒ مرفوض أيضًا');
+  assert.match(E.soInvoiceCheck(O, d, { ...low, advShortWhy: '   ' }), /اكتب سبب/, 'سبب فارغ لا يكفي');
+  assert.equal(E.soInvoiceCheck(O, d, { ...low, advShortWhy: 'يُرد الباقي نقدًا للعميل' }), '');
+  assert.equal(E.soInvoiceCheck(O, d, E.soAdvApply(base, E.soAdvAlloc(B, 1800))), '', 'الخصم الكامل بلا سبب');
+  // غير الأخيرة: لا يُطلب سبب
+  const part = E.soInvLines(O, d, so, [{ soLine: 0, desc: 'كنبة', qty: 2, price: 1000, vatRate: 15, net: 2000, vat: 300, itemId: 'sofa' }], '2026-03-06');
+  assert.equal(E.soInvoiceCheck(O, d, { ...base, lines: part, net: 2000, vat: 300, total: 2300 }), '');
+  // الإقفال: أمر مفتوح مفوتر بالكامل وعليه 800 متبقٍ ⇒ soadvend (تنبيه لا يمنع)
+  const r = invoice(O, d, 6, '2026-03-06', 'si-f2', { ded: 1000, why: 'يُرد الباقي نقدًا للعميل' }); d = r.d;
+  assert.equal(r.inv.advShortWhy, 'يُرد الباقي نقدًا للعميل', 'السبب محفوظ على الفاتورة');
+  assert.equal(d.salesOrders[0].status, 'open'); assert.equal(E.soProgress(O, d, d.salesOrders[0]).status, 'done');
+  const K = E.closeAutoChecks(E.buildAccounting(O, d), d, '2026-03', O);
+  const k = K.find(x => x.k === 'soadvend'); assert.ok(k && k.soft && k.n === 1, JSON.stringify(K.map(x => x.k)));
+  assert.equal(k.amt, 920); assert.match(k.ar, /مفوترة بالكامل/);
+  // بلا مقدم متبقٍ على أمر مفوتر بالكامل ⇒ لا تنبيه
+  const ok = scenario(O).d; assert.ok(!E.closeAutoChecks(E.buildAccounting(O, ok), ok, '2026-03', O).some(x => x.k === 'soadvend'));
+});
+
+test('A4: حارس الخصم يفحص قفل الفترة بتاريخ الفاتورة النهائية (دفاع إضافي)', () => {
+  const O = org(); let d = withOrder(O); const { next, inv: a } = advance(O, d, 3450); d = deliver(O, next, 4, '2026-02-05', 'dn1');
+  const so = d.salesOrders[0], L = E.soInvLines(O, d, so, [{ soLine: 0, desc: 'كنبة', qty: 4, price: 1000, vatRate: 15, net: 4000, vat: 600, itemId: 'sofa' }], '2026-02-06');
+  const inv = E.soAdvApply({ id: 'x', kind: 'invoice', type: 'standard', soId: 'so1', branchId: 'b1', date: '2026-02-06', customerKey: C.key, lines: L, net: 4000, vat: 600, total: 4600, terms: 'credit' }, [{ advId: a.id, advNo: a.no, rate: 15, net: 1200, vat: 180 }]);
+  assert.equal(E.soAdvUseCheck(O, d, inv), '');
+  const OL = org({ periodLocks: { lockedThrough: '2026-02' } });
+  assert.match(E.soAdvUseCheck(OL, d, inv), /مقفل/);
+  assert.match(E.soInvoiceCheck(OL, d, inv), /مقفل/);
+});
+
+test('A3: مؤشر «مبيعات الفواتير هذا الشهر» بلا فاتورة الدفعة ولا ردها، والمخصوم منها مقدم بالإجمالي الشامل (متسق مع siRev)', () => {
+  const O = org(); const { d, f1 } = scenario(O);
+  const S = d.salesInvoices;
+  assert.equal(E.siMonthSales(S, '2026-01'), 0, 'الدفعة المقدمة ليست مبيعات (كانت 3,450)');
+  assert.equal(f1.total, 3220); assert.equal(E.siMonthSales(S, '2026-02'), 4600, 'التوريد كاملًا لا المستحق (كانت 3,220)');
+  const rf = { id: 'cn-adv', kind: 'credit', refId: 'adv1', advSo: 'so1', date: '2026-02-20', total: 115 }, cn = { id: 'cn1', kind: 'credit', refId: f1.id, date: '2026-02-21', total: 1150 };
+  assert.equal(E.siMonthSales([...S, rf, cn], '2026-02'), 3450, 'إشعار رد المقدم لا يُطرح، والإشعار العادي يُطرح');
+  // بلا مستندات مقدم ⇒ الحساب السابق حرفيًا (الفواتير − الإشعارات الدائنة)
+  const plain = [{ kind: 'invoice', date: '2026-05-01', total: 115 }, { kind: 'debit', date: '2026-05-02', total: 23 }, { kind: 'credit', date: '2026-05-03', total: 11.5 }, { kind: 'invoice', date: '2026-06-01', total: 999 }];
+  assert.equal(E.siMonthSales(plain, '2026-05'), 126.5);
 });

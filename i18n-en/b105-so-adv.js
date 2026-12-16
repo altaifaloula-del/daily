@@ -116,6 +116,15 @@ const EN_ = {
   "سبب الرد": "Refund reason",
   "يُرد من": "Refunded from",
   "الكل": "All",
+  // v56.326 — إصلاحات المراجعة المستقلة (A1/D2/D3/D7)
+  "يُخصم: دفعة مقدمة رقم": "Less: advance payment no.",
+  "آخر فاتورة على الأمر ويبقى من المقدم": "This is the last invoice on the order and an advance remains undeducted:",
+  "قبل الضريبة غير مخصوم — اكتب سبب عدم خصمه (يُسوّى لاحقًا برد أو نقل)": "before VAT — enter why it is not deducted (to be settled later by a refund or transfer)",
+  "تنبيه: مقدم متبقٍ على أوامر بيع ملغاة أو مغلقة أو مفوترة بالكامل حتى نهاية": "Warning: advances remaining on cancelled, closed or fully invoiced sales orders as of the end of",
+  "اكتب سبب عدم خصم باقي المقدم": "Enter why the rest of the advance is not deducted",
+  "سبب عدم خصم الباقي (إلزامي)": "Reason for not deducting the rest (required)",
+  "سبب عدم خصم باقي المقدم": "Reason for not deducting the rest of the advance",
+  "). إن كان هذا المبلغ مقدمًا عن الأمر فسجّله من الأمر نفسه بـ«استلام دفعة مقدمة» لتصدر فاتورته الضريبية، لا سند قبض على الحساب.": "). If this amount is an advance for the order, record it from the order itself with «Receive advance payment» so its tax invoice is issued — not as an on-account receipt voucher.",
 };
 export default EN_;
 export const RX = [
@@ -151,6 +160,9 @@ export const RX = [
   [/^فاتورة دفعة مقدمة (.+)$/, "Advance payment invoice $1"],
   [/^إشعار دائن — رد دفعة مقدمة (.+)$/, "Credit note — advance payment refund $1"],
   [/^دفعات مقدمة من العملاء 2108 في الأستاذ \((\S+)\) = المتبقي غير المخصوم على أوامر البيع \((\S+)\)$/, "Customer advance payments 2108 in the ledger ($1) = undeducted remainder on sales orders ($2)"],
+  [/^آخر فاتورة على الأمر ويبقى من المقدم (\S+) قبل الضريبة غير مخصوم — اكتب سبب عدم خصمه \(يُسوّى لاحقًا برد أو نقل\)$/, "This is the last invoice on the order and $1 of the advance (before VAT) remains undeducted — enter why it is not deducted (to be settled later by a refund or transfer)"],
+  [/^آخر فاتورة على الأمر ويبقى من المقدم (\S+) قبل الضريبة غير مخصوم — يبقى في 2108 حتى يُرد أو يُنقل\.$/, "This is the last invoice on the order and $1 of the advance (before VAT) remains undeducted — it stays in 2108 until refunded or transferred."],
+  [/^تنبيه: مقدم متبقٍ على أوامر بيع ملغاة أو مغلقة أو مفوترة بالكامل حتى نهاية (\S+) — (.+) \(رد نقدي أو نقل إلى أمر جديد\)$/, "Warning: advances remaining on cancelled, closed or fully invoiced sales orders as of the end of $1 — $2 (cash refund or transfer to a new order)"],
   [/^تنبيه: مقدم متبقٍ على أوامر بيع ملغاة أو مغلقة حتى نهاية (\S+) — (.+) \(رد نقدي أو نقل إلى أمر جديد\)$/, "Warning: advances remaining on cancelled or closed sales orders as of the end of $1 — $2 (cash refund or transfer to a new order)"],
   [/^تنبيه: عملاء لهم دفعة مقدمة في 2108 ورصيد دائن في 1380 معًا \((\d+)\) — تحقّق ألّا يكون المبلغ سُجّل مرتين \(فاتورة دفعة وسند قبض على الحساب\)$/, "Warning: customers with an advance in 2108 and a credit balance in 1380 at the same time ($1) — check that the amount was not recorded twice (advance invoice and on-account receipt voucher)"],
   [/^تنبيه \(لا يمنع الحفظ\): للعميل أمر بيع مفتوح بلا دفعة مقدمة \((.+)\)\. إن كان هذا المبلغ مقدمًا عن الأمر فسجّله من الأمر نفسه بـ«استلام دفعة مقدمة» لتصدر فاتورته الضريبية، لا سند قبض على الحساب\.$/, "Warning (does not block saving): the customer has an open sales order with no advance payment ($1). If this amount is an advance for the order, record it from the order itself with «Receive advance payment» so its tax invoice is issued — not as an on-account receipt voucher."],

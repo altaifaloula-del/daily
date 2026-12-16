@@ -12767,6 +12767,18 @@ test('v56.326 الدفعة المقدمة: مطفأ ⇒ لا زر ولا قسم�
   assert.equal(await p.locator('[data-si-adv-net]').inputValue(), '100', 'آخر فاتورة: المتبقي كله');
   assert.match(await p.locator('[data-si-adv-due]').innerText(), /517\.50/);
   await p.locator('.modal').last().screenshot({ path: dir + '/03-invoice-deduction-1440-ar.png' });
+  assert.match(await p.locator('[data-si-adv-ded]').innerText(), /^\(115\.00\)$/, 'D5: المخصوم بين قوسين');
+  // A1/D3 (المراجعة المستقلة): خفض خصم آخر فاتورة ⇒ تحذير بالباقي غير المخصوم وسبب إلزامي (لا تصدر بدونه)
+  assert.equal(await p.locator('[data-si-adv-short]').count(), 0);
+  await p.fill('[data-si-adv-net]', '60'); await p.waitForTimeout(150);
+  assert.match(await p.locator('[data-si-adv-short]').innerText(), /ويبقى من المقدم 40\.00 قبل الضريبة غير مخصوم/);
+  const n1 = await p.evaluate(() => (window.cur.salesInvoices || []).length);
+  await p.locator('button:has-text("إصدار وطباعة")').last().click(); await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => (window.cur.salesInvoices || []).length), n1, 'لا تصدر بلا سبب');
+  assert.equal(await p.locator('[data-si-adv-why]').getAttribute('aria-invalid'), 'true');
+  await p.locator('.modal').last().screenshot({ path: dir + '/06-invoice-short-1440-ar.png' });
+  await p.click('[data-si-adv-sug]'); await p.waitForTimeout(150);
+  assert.equal(await p.locator('[data-si-adv-short]').count(), 0, 'العودة للمقترح تُخفي التحذير');
   await p.locator('button:has-text("إصدار وطباعة")').last().click(); await p.waitForFunction((n) => (window.cur.salesInvoices || []).length === n + 2, n0, { timeout: 5000 }).catch(() => {});
   assert.equal(await p.evaluate(() => (window.cur.salesInvoices || []).length), n0 + 2, 'صدرت الفاتورة النهائية: ' + await say(p)); await soClose(p);
   const fin = await p.evaluate(() => window.cur.salesInvoices.slice(-1)[0]);
@@ -12795,5 +12807,11 @@ test('v56.326 الدفعة المقدمة: الجوال 390 بالإنجليزي
   const pb = await p.locator('[data-so-advprint]').evaluate(x => { const r = x.getBoundingClientRect(); return [r.width, r.height]; }); assert.ok(pb[0] >= 43.5 && pb[1] >= 43.5, 'زر الطباعة 44px: ' + pb);
   assert.doesNotMatch((await p.locator('[data-so-advs]').innerText()).replace(/فاتورة-\d{4}-\d+/g, ''), /[؀-ۿ]{2}/, 'قسم الدفعات مترجم (رقم الفاتورة بيان)');
   await p.locator('.modal').last().screenshot({ path: dir + '/05-order-advances-390-en.png' });
+  // D1: نافذة الإلغاء بمقدم — زر الاختيار ملاصق لنصه على 390 (لا يلتف الصف)
+  await p.click('[data-so-end]'); await p.waitForSelector('[data-so-endadv]'); await p.waitForTimeout(200);
+  const R = await p.locator('[data-so-endadv] label:has(input[type=radio])').evaluateAll(xs => xs.map(l => { const i = l.querySelector('input').getBoundingClientRect(), t = l.querySelector(':scope > span').getBoundingClientRect(); return { it: i.top, tt: t.top, gap: Math.min(Math.abs(i.left - t.right), Math.abs(t.left - i.right)) }; }));
+  assert.equal(R.length, 2); R.forEach((r, k) => { assert.ok(Math.abs(r.it - r.tt) < 12, 'الزر على سطر النص الأول ' + k + ': ' + JSON.stringify(r)); assert.ok(r.gap <= 12, 'ملاصق للنص ' + k + ': ' + r.gap); });
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'بلا تجاوز أفقي');
+  await p.locator('.modal').last().screenshot({ path: dir + '/07-end-with-advance-390-en.png' });
   assert.deepEqual(errs, []); await ctx.close();
 });
