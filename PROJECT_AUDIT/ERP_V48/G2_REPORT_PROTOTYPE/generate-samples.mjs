@@ -3,7 +3,7 @@ import { chromium } from '/opt/npm-tools/node_modules/playwright/index.mjs';
 import { buildEngine } from '/home/claude/daily/tests/build-engine.mjs';
 const E = await buildEngine();
 const logo = 'data:image/png;base64,' + fs.readFileSync('/home/claude/daily/public/mithqal-192.png').toString('base64');
-const org = { company: { name: 'مطاعم الطائف الأولى', taxNumber: '300123456700003', address: 'الطائف — حي النسيم', logoUrl: logo } };
+const org = { company: { name: 'مطاعم الواحة', taxNumber: '300123456700003', address: 'الرياض — حي تجريبي', logoUrl: logo } };
 const meta = { user: 'مجاهد', source: 'مِثقال v50.0', at: '2026-11-19T10:30:00Z' };
 const S = [
   { id: 'list', template: 'list', title: 'سجل فواتير الموردين', sub: 'من 2026-11-01 إلى 2026-11-30', meta, filters: [['الفرع', 'كل الفروع'], ['الحالة', 'الكل']],

@@ -2,7 +2,7 @@
  * v56.130 — تقوية قواعد Firestore بعد التدقيق الأمني (H1، M1، M3، L1، L2):
  * (M2 — ربط محتوى ops_rec عند الاعتماد — مؤجَّل: نسخة التطبيق opsrMirror تكتب حقول القرار داخل data نفسها، اختبار التكامل في ops-rec-76)
  * لكل إصلاح حالة رفض (الهجوم يفشل الآن) وحالة قبول (المسار المشروع ما زال يعمل)،
- * على قواعد الطيف وقواعد المنشآت المولَّدة (RULES_FILE=firestore.tenant.rules). كل البيانات وهمية.
+ * على قواعد النموذج وقواعد المنشآت المولَّدة (RULES_FILE=firestore.tenant.rules). كل البيانات وهمية.
  */
 import { test, before, after } from 'node:test';
 import fs from 'node:fs';

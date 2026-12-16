@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { buildEngine } from './build-engine.mjs';
 
 const E = await buildEngine();
-const org = { branches: [{ id: 'b1', name: 'فرع النسيم' }, { id: 'b2', name: 'فرع طيبة' }], company: {}, budgetV: { on: true }, budXl: { on: true } };
+const org = { branches: [{ id: 'b1', name: 'فرع الجنوب' }, { id: 'b2', name: 'فرع الشمال' }], company: {}, budgetV: { on: true }, budXl: { on: true } };
 const A = E.buildAccounting(org, {});
 const B = { id: 'v1', year: '2027', ver: 1, status: 'draft', lines: [
   { code: '4101', month: 1, branchId: 'b1', amount: 10000 }, { code: '4101', month: 2, branchId: 'b1', amount: 11000 },
@@ -17,7 +17,7 @@ test('معطّل افتراضيًا ويتطلب الموازنات بالإصد
 test('التصدير: سطر لكل حساب وفرع ونوع، باسم الفرع، والمركز الرئيسي فارغ', () => {
   const R = E.budXlRows(org, A, B);
   assert.deepEqual(R[0], E.BUD_XL_HEAD); assert.equal(R.length, 4);
-  const sales = R.find(r => r[0] === '4101'); assert.equal(sales[2], 'فرع النسيم'); assert.equal(sales[3], 'مبلغ'); assert.equal(sales[4], 10000); assert.equal(sales[5], 11000); assert.equal(sales[6], '');
+  const sales = R.find(r => r[0] === '4101'); assert.equal(sales[2], 'فرع الجنوب'); assert.equal(sales[3], 'مبلغ'); assert.equal(sales[4], 10000); assert.equal(sales[5], 11000); assert.equal(sales[6], '');
   assert.equal(R.find(r => r[0] === '5201')[2], ''); assert.equal(R.find(r => r[0] === '5198')[3], 'نسبة');
 });
 
@@ -33,7 +33,7 @@ test('الاستيراد يعيد الملف نفسه سطورًا مطابقة 
 
 test('أي خطأ يوقف الملف كله، والأرقام العربية والفواصل مقبولة', () => {
   const H = E.BUD_XL_HEAD;
-  const ok = E.budXlParse(org, A, [H, ['٤١٠١', '', 'فرع طيبة', 'مبلغ', '١٢٬٥٠٠', '1,000']], false);
+  const ok = E.budXlParse(org, A, [H, ['٤١٠١', '', 'فرع الشمال', 'مبلغ', '١٢٬٥٠٠', '1,000']], false);
   assert.deepEqual(ok.errs, []); assert.deepEqual(ok.lines, [{ code: '4101', month: 1, branchId: 'b2', amount: 12500 }, { code: '4101', month: 2, branchId: 'b2', amount: 1000 }]);
   const bad = E.budXlParse(org, A, [H, ['4101', '', '', 'مبلغ', '500'], ['9999', '', '', '', '1'], ['4101', '', 'فرع مجهول', '', '1'], ['5201', '', '', 'كمية', '1'], ['5201', '', '', 'مبلغ', '-5'], ['4101', '', '', 'مبلغ', '7']], true);
   assert.equal(bad.lines.length, 0, 'لا شيء يُستورد مع وجود خطأ');

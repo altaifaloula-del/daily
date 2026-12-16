@@ -24,7 +24,7 @@ test('v55.0 شارات المهام على التطبيقات: كل تبويب �
   assert.equal(E.isLateWork({ id: 'act:1:late', title: 'x' }), true); assert.equal(E.isLateWork({ id: 'q', title: 'جديد' }), false);
 });
 test('v55.0 أرقام اليوم: حسب صلاحية الدور، وكل رقم يفتح شاشته', () => {
-  const td = '2026-11-25'; const org = { branches: [{ id: 'b1', name: 'طيبة' }] };
+  const td = '2026-11-25'; const org = { branches: [{ id: 'b1', name: 'الشمال' }] };
   const ops = { closings: [{ id: 'c1', branchId: 'b1', date: td, status: 'approved', totalRevenue: 1200 }, { id: 'c2', branchId: 'b1', date: td, status: 'submitted', totalRevenue: 0 }],
     invoices: [{ id: 'i1', amount: 100, paidAmount: 0, dueDate: '2026-11-20' }, { id: 'i2', amount: 50, paidAmount: 50, dueDate: '2026-11-20' }] };
   const K = E.homeKpis(org, ops, ops, org.branches, { role: 'system_admin' }, td); const by = Object.fromEntries(K.map(k => [k.id, k]));

@@ -5,7 +5,7 @@ import { recipients, plan } from '../scripts/push-lib.mjs';
 import { buildEngine } from './build-engine.mjs';
 
 const E = await buildEngine();
-const B = [{ id: 'b1', name: 'طيبة', isActive: true }, { id: 'b2', name: 'النسيم', isActive: true }];
+const B = [{ id: 'b1', name: 'الشمال', isActive: true }, { id: 'b2', name: 'الجنوب', isActive: true }];
 const users = [{ id: 'u1', name: 'المالك', email: 'Owner@x.sa', role: 'system_admin' }, { id: 'u2', name: 'منى', email: 'acc@x.sa', role: 'accountant' },
   { id: 'u3', name: 'خالد', email: 'bm@x.sa', role: 'branch_manager', branchId: 'b1' }, { id: 'u4', name: 'سارة', email: 'off@x.sa', role: 'accountant' }];
 const org = (on) => ({ branches: B, users, closeAlerts: { on, varMax: 10 } });

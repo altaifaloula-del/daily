@@ -1,7 +1,7 @@
 /**
  * v56.83 — المرحلة 3 الأولوية 5 (docs/architecture/PHASE3_HR_MIRROR_ANALYSIS.md — قرارات المالك 2026-11-30):
  * قواعد ops_rec لأنواع الموارد البشرية (opsPolH) — قبول ورفض لكل ثابت (ث90–ث97 في tests/security/CONSTITUTION.md؛ ث98 في ops-rec-limit وops-rec-headroom)
- * على قواعد الطيف وقواعد المنشآت المولَّدة (RULES_FILE=firestore.tenant.rules).
+ * على قواعد النموذج وقواعد المنشآت المولَّدة (RULES_FILE=firestore.tenant.rules).
  * الشكل هو ما يكتبه opshMirror/opsrSeed في App.jsx حرفيًا. كل البيانات وهمية.
  */
 import { test, before, after } from 'node:test';
