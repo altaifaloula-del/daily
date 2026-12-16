@@ -11,7 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildEngine } from './build-engine.mjs';
 import { poRecvNotBilled } from '../ui-shell.js';
-import { pmOn, pmWarnOn, pmGrnsToBill, pmCandidates, pmCheck, pmInvLink, pmPoIds, pmApply, pmBilledElsewhere, pmHold, pmReject, pmNoPoState, pmNoPoMsg, pmPoVar } from '../po-merge-core.js';
+import { pmOn, pmWarnOn, pmGrnsToBill, pmCandidates, pmCheck, pmInvLink, pmPoIds, pmApply, pmBilledElsewhere, pmHold, pmReject, pmNoPoState, pmNoPoMsg, pmPoVar, pmRefs, pmMatch } from '../po-merge-core.js';
 
 let E;
 before(async () => { E = await buildEngine(); });
@@ -178,4 +178,14 @@ test('مراجعة مستقلة 4: استلامات عليها فاتورة فر
   const d0 = base(); const h = pmHold(d0, { ...mergedInv(d0, 60), varHold: true }).next;
   const st = pmNoPoState(h.purchaseOrders, 's1'); assert.deepEqual(st, { kind: 'held', pos: ['PO-A', 'PO-B'] });
   assert.match(pmNoPoMsg(st, 'مورد'), /بانتظار اعتماد فرق السعر/);
+});
+
+test('طلب المالك: البحث في أوامر الضم برقم الأمر أو رقم فاتورة المورد أو أي رقم مرجعي (والأرقام العربية)', () => {
+  const p = po('poA', 'PO-0101', grn('R1', 'GRN-20261210-AB1', 'i1', 6, 40, { supInvNo: 'INV-7788', docRef: 'D-55' }), { reqNo: 'REQ-12', note: 'توريد شهر ديسمبر' });
+  assert.deepEqual(pmRefs(p).sort(), ['D-55', 'GRN-20261210-AB1', 'INV-7788', 'PO-0101', 'REQ-12', 'توريد شهر ديسمبر'].sort());
+  for (const q of ['PO-0101', 'po0101', '0101', 'INV-7788', '7788', '٧٧٨٨', 'REQ 12', 'D-55', 'ab1', 'ديسمبر', '', '  ']) assert.equal(pmMatch(p, q), true, q);
+  for (const q of ['PO-0102', '9999', 'INV-7789']) assert.equal(pmMatch(p, q), false, q);
+  assert.equal(pmMatch(null, 'x'), false); assert.deepEqual(pmRefs(null), []);
+  const s = rd('mods/inv/Suppliers.jsx');
+  assert.match(s, /C\.ok\.filter\(p3 => \(cv\.more \|\| \[\]\)\.includes\(p3\.id\) \|\| pmMatch\(p3, cv\.pmq\)\)/, 'المختار يبقى ظاهرًا مع البحث');
 });

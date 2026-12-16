@@ -28,7 +28,7 @@ import { BudAlertBox } from './BudAlertBox.jsx';   // v56.211 BU-05
 import { apNeedsAppr, apDraftDup, apApprOn } from '../../App.jsx';   // v56.173 (SP-02)
 import { apDraftOn, sdList, sdNoTaken, sdMake, sdPosted } from '../../App.jsx';   // v56.232 مسودة فاتورة المورد ثم الترحيل
 import { ApDrafts } from './ApDrafts.jsx';   // v56.173
-import { pmPoVar } from '../../po-merge-core.js';
+import { pmPoVar, pmMatch } from '../../po-merge-core.js';
 import { pmOn, pmWarnOn, pmCandidates, pmCheck, pmInvLink, pmPoIds, pmApply, pmHold, pmReject, pmNoPoState, pmNoPoMsg } from '../../po-merge-core.js';   // v56.328 دمج أوامر الشراء في فاتورة واحدة (معطّل افتراضيًا)
 import { poGrnsNotBilled, poRecvNotBilled } from '../../ui-shell.js';   // v56.93 قائمة «مستلم لم يُفوتر» بتعريف مؤشر «مستلَم غير مفوتر» نفسه (عرض فقط)
 import { PoApp } from '../shell/PoApp.jsx';   // v56.90 الدفعة 1 — لا يُرسم إلا مع shell
@@ -1219,8 +1219,10 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
           {!!(org.taxCfg || {}).enabled && <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', margin: '4px 0 8px' }}><input type="checkbox" checked={!!cv.taxable} onChange={e => setCv(c => ({ ...c, taxable: e.target.checked }))} />خاضعة لضريبة القيمة المضافة</label>}
           {pmOn(org) && (() => { const C = pmCandidates(ops.purchaseOrders, cv.po); if (!C.ok.length && !C.other.length) return null;   /* v56.328 دمج أوامر المورد نفسه */
             return <div className="note" data-pmerge style={{ margin: '4px 0 8px' }}><b>فاتورة المورد تشمل أوامر شراء أخرى؟</b> اختر الأوامر التي تغطيها هذه الفاتورة — تُضاف كمياتها المستلمة فقط، والباقي غير المستلم يبقى مطلوبًا من المورد.
-              <div className="row" style={{ gap: 12, flexWrap: 'wrap', marginTop: 6 }}>{C.ok.map(p3 => <label key={p3.id} className="row" style={{ gap: 6, fontSize: 12.5, cursor: 'pointer', minHeight: 32 }} data-pmerge-po={p3.poNo}>
-                <input type="checkbox" checked={(cv.more || []).includes(p3.id)} onChange={() => cvToggle(p3)} /><span className="num">{p3.poNo}</span> <span style={{ color: 'var(--faint)' }}>({grnsToBill(p3).map(g => g.grn).join('، ')})</span></label>)}</div>
+              {(C.ok.length > 1 || cv.pmq) && <input className="inp" data-pmerge-q style={{ marginTop: 6, maxWidth: 420 }} aria-label="بحث في أوامر المورد" placeholder="ابحث برقم أمر الشراء أو رقم فاتورة المورد أو أي رقم مرجعي" value={cv.pmq || ''} onChange={e => setCv(c => ({ ...c, pmq: e.target.value }))} />}
+              {cv.pmq && !C.ok.some(p3 => pmMatch(p3, cv.pmq)) && <div className="hint" data-pmerge-none style={{ marginTop: 4 }}>لا أمر مطابق لهذا الرقم بين أوامر المورد غير المفوترة في الفرع نفسه.</div>}
+              <div className="row" style={{ gap: 12, flexWrap: 'wrap', marginTop: 6 }}>{C.ok.filter(p3 => (cv.more || []).includes(p3.id) || pmMatch(p3, cv.pmq)).map(p3 => <label key={p3.id} className="row" style={{ gap: 6, fontSize: 12.5, cursor: 'pointer', minHeight: 32 }} data-pmerge-po={p3.poNo}>
+                <input type="checkbox" checked={(cv.more || []).includes(p3.id)} onChange={() => cvToggle(p3)} /><span className="num">{p3.poNo}</span> <span style={{ color: 'var(--faint)' }}>({grnsToBill(p3).map(g => g.grn + (g.supInvNo ? ' · فاتورة ' + g.supInvNo : '')).join('، ')})</span></label>)}</div>
               {C.other.length > 0 && <div className="hint" style={{ marginTop: 4 }}>لا تُضم: {C.other.map(o => o.po.poNo + ' — ' + o.why).join(' · ')}</div>}</div>; })()}
           <div className="tw"><table className="tb">
             <thead><tr><th>الاستلام</th><th>البند</th><th style={{ textAlign: 'end' }}>المقبول</th><th style={{ textAlign: 'end' }}>سعر الأمر</th><th style={{ textAlign: 'end' }}>سعر فاتورة المورد</th><th style={{ textAlign: 'end' }}>الصافي</th></tr></thead>

@@ -44,6 +44,22 @@ export function pmCandidates(pos, base) {
   return out;
 }
 
+/** (طلب المالك 2026-12-16) البحث في قائمة الضم: برقم أمر الشراء في المنصة، أو رقم فاتورة المورد المسجّل على الاستلام، أو رقم الاستلام،
+ *  أو أي رقم مرجعي على الأمر أو استلاماته (كل حقل ينتهي اسمه بـ No أو Ref، كرقم طلب الفرع)، أو ملاحظة الأمر.
+ *  المطابقة تتجاهل الأحرف الكبيرة والمسافات والشرطات، والأرقام العربية الهندية تُقرأ كأرقام لاتينية. */
+const pmNorm = (s) => String(s == null ? '' : s).replace(/[\u0660-\u0669]/g, d => String(d.charCodeAt(0) - 0x0660)).replace(/[\u06F0-\u06F9]/g, d => String(d.charCodeAt(0) - 0x06F0))
+  .toLowerCase().replace(/[\s\-_/\\.#]+/g, '');
+const refVals = (o) => Object.keys(o || {}).filter(k => /(No|Ref)$/.test(k) && (typeof o[k] === 'string' || typeof o[k] === 'number')).map(k => o[k]);
+export function pmRefs(p) {
+  if (!p) return [];
+  const g = arr(p.grns);
+  return [...new Set([p.poNo, p.note, ...refVals(p), ...g.flatMap(x => [x && x.grn, ...refVals(x)])].filter(v => v != null && String(v).trim() !== '').map(String))];
+}
+export function pmMatch(p, q) {
+  const n = pmNorm(q); if (!n) return true;
+  return pmRefs(p).some(v => pmNorm(v).includes(n));
+}
+
 /** فحص الاختيار قبل الحفظ (على البيانات الحية): يعيد '' أو سبب الرفض بالعربية */
 export function pmCheck(pos, ids) {
   const P = arr(ids).map(id => arr(pos).find(p => p && p.id === id));

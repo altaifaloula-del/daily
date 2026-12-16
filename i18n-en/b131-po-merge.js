@@ -29,6 +29,10 @@ const EN_ = {
 "فرق كل أمر:": "Variance per order:",
 "— يُرسل للاعتماد إن تجاوز أي منها التسامح.": "— sent for approval if any of them exceeds the tolerance.",
 "فاتورة مدمجة:": "Combined bill:",
+"بحث في أوامر المورد": "Search the supplier's orders",
+"ابحث برقم أمر الشراء أو رقم فاتورة المورد أو أي رقم مرجعي": "Search by purchase order no., supplier invoice no. or any reference no.",
+"لا أمر مطابق لهذا الرقم بين أوامر المورد غير المفوترة في الفرع نفسه.": "No matching order among the supplier's unbilled orders in the same branch.",
+"· فاتورة": "· Invoice",
 };
 export default EN_;
 export const RX = [
