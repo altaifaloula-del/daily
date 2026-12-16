@@ -5262,7 +5262,7 @@ const REG_IX = {}; REG_APPS.forEach(a => { REG_IX[a.id] = a; });
 
 // v9.3 — تطبيقات الشاشة الرئيسية مُجمّعة (كل تطبيق يضمّ أقسامه المتشابهة، بنمط أودو)
 // المحاسبة تطبيق واحد بثمانية أقسام، الموردون بثلاثة، المخزون بأربعة… (تطابق النموذج المعتمد)
-/* v56.292 — «لوحة البيانات»: التبويبات التي تكفي لظهورها (أي واحد منها) = تبويبات بيانات لوحات الأدوار التسع (RD_DEF.need) */
+/* v56.312 — «لوحة البيانات»: التبويبات التي تكفي لظهورها (أي واحد منها) = تبويبات بيانات لوحات الأدوار التسع (RD_DEF.need) */
 const DH_NEED = ['acct', 'analytics', 'reporting', 'sales', 'pos', 'purchasing', 'inv', 'people', 'hrops', 'closing'];
 const dataHubOn = (org) => !(org && org.uiCfg && typeof org.uiCfg === 'object' && org.uiCfg.dataHub === false);
 /* مفتاح الإطفاء على مستوى الوحدة (كـ lypSetOn): يُضبط من المنشأة عند كل رسم فيخفي البلاطة والمفضلة والبحث والقائمة معًا — appCanSee لا يستلم المنشأة */
@@ -5271,7 +5271,7 @@ const LAUNCH_APPS = [
   { id: 'pos', ar: 'نقطة البيع', en: 'Point of Sale', cat: 'pos', icon: Store, open: { tab: 'pos' }, kw: ['نقطة بيع', 'كاشير', 'بيع', 'فاتورة مبسطة', 'طلب', 'وردية'], sections: ['البيع', 'طلبات اليوم', 'الوردية'], d: 'بيع سريع بالأصناف وفاتورة مبسّطة برمز QR وورديات — يعمل دون إنترنت ويملأ الإغلاق اليومي.' },
   { id: 'analytics', tabs: ['analytics', 'alerts'], ar: 'التحليل والتنبيهات', en: 'Analytics & Alerts', cat: 'bi', icon: Compass, open: { tab: 'analytics' },
     sections: ['اللوحة التنفيذية', 'لوحة المؤشرات', 'مقارنة الفروع', 'تحليلات النمو', 'تحليل التعادل', 'لوحة الأهداف', 'ماذا-لو', 'المركز الذكي'], kw: ['تحليل', 'أداء', 'لوحة', 'تنفيذية', 'مؤشرات', 'مقارنة', 'فروع', 'نمو', 'تعادل', 'أهداف', 'سيناريو', 'ماذا لو', 'ذكاء', 'توقع', 'kpi'] },
-  // v56.292 (طلب المالك 2026-12-15: «اجعلها في تطبيق اسمه لوحة البيانات وادمج فيها كل البيانات المرتبطة») — عرض فقط، بلا تبويب دور جديد:
+  // v56.312 (طلب المالك 2026-12-15: «اجعلها في تطبيق اسمه لوحة البيانات وادمج فيها كل البيانات المرتبطة») — عرض فقط، بلا تبويب دور جديد:
   // يظهر لمن يملك أي تبويب بيانات تعرضه لوحات الأدوار (need)، وكل قسم داخله مقيّد بصلاحية شاشته كما في الرئيسية. org.uiCfg.dataHub=false يعيد الرئيسية القديمة.
   { id: 'datahub', need: DH_NEED, ar: 'لوحة البيانات', en: 'Data Dashboard', cat: 'bi', icon: LayoutDashboard, open: { tab: 'datahub' },
     sections: ['المؤشرات الإدارية', 'اليوم والتقرير الصباحي', 'الفروع والإغلاقات', 'التنبيهات', 'اللوحات والتقارير المفصّلة'], kw: ['لوحة', 'بيانات', 'مؤشرات', 'إدارة عليا', 'ملخص', 'اليوم', 'صباحي', 'إغلاقات', 'فروع', 'تنبيهات', 'dashboard'] },
@@ -5858,13 +5858,13 @@ const isRowsOf = (Y) => {
 const appCanSee = (meOrRole, a) => {
   const role = typeof meOrRole === 'string' ? meOrRole : meOrRole?.role;
   const R = ROLES[role] || {};
-  if (a.id === 'datahub' && _dhOff) return false;   // v56.292: org.uiCfg.dataHub=false يخفيها في كل مكان
+  if (a.id === 'datahub' && _dhOff) return false;   // v56.312: org.uiCfg.dataHub=false يخفيها في كل مكان
   if (a.soon) return R.scope === 'all' && !R.limitedApps;  // خارطة الطريق تظهر لأدوار المركز فقط (لا للأدوار المحدودة)
   if (meOrRole && typeof meOrRole === 'object') {
     if ((meOrRole.appDeny || []).includes(a.id)) return false;   // مُخفى يدويًا لهذا المستخدم
     if ((meOrRole.appAllow || []).includes(a.id)) return true;   // مُضاف يدويًا فوق دوره
   }
-  if (a.need) { const gr = (meOrRole && typeof meOrRole === 'object') ? (meOrRole.appAllow || []).map(id => ((LAUNCH_IX[id] || {}).open || {}).tab).filter(Boolean) : [];   // v56.292 «لوحة البيانات»: تظهر بتبويبات البيانات التي يملكها (دوره أو ما أُضيف له)
+  if (a.need) { const gr = (meOrRole && typeof meOrRole === 'object') ? (meOrRole.appAllow || []).map(id => ((LAUNCH_IX[id] || {}).open || {}).tab).filter(Boolean) : [];   // v56.312 «لوحة البيانات»: تظهر بتبويبات البيانات التي يملكها (دوره أو ما أُضيف له)
     return a.need.some(t => (R.tabs || []).includes(t) || gr.includes(t)); }
   return (a.tabs || [a.open.tab]).some(t => (R.tabs || []).includes(t));   // الأساس: صلاحيات الدور (v31.5: التطبيق المدمج يظهر إن سُمح بأي من أقسامه)
 };
@@ -5927,7 +5927,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.307';
+const APP_VER = 'v56.312';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -7355,7 +7355,7 @@ function PlatformApp() {
   })();
   const NAV = [
     { id: 'home', ar: 'الرئيسية', icon: Home },
-    { id: 'datahub', ar: 'لوحة البيانات', icon: LayoutDashboard },   // v56.292
+    { id: 'datahub', ar: 'لوحة البيانات', icon: LayoutDashboard },   // v56.312
     { id: 'analytics', ar: 'التحليل والتنبيهات', icon: Compass },
     { id: 'alerts', ar: 'مركز التنبيهات', icon: Bell },
     { id: 'reporting', ar: 'مركز التقارير', icon: FileBarChart },
@@ -7381,7 +7381,7 @@ function PlatformApp() {
     { id: 'entities', ar: 'مركز المنشآت', icon: Building2 },
     { id: 'admin', ar: 'الإعدادات والمستخدمون', icon: UserCog },
     { id: 'audit', ar: 'سجل التدقيق', icon: Eye }
-  ].filter(n => n.id === 'home' || (n.id === 'datahub' ? (dataHubOn(org) && appCanSee(me, LAUNCH_IX.datahub)) : ((roleTabsMe.includes(n.id) || grantTabsMe.includes(n.id)) && !denyDedMe.has(n.id))));   // v56.292: «لوحة البيانات» بلا تبويب دور — تظهر بما يظهرها في الرئيسية
+  ].filter(n => n.id === 'home' || (n.id === 'datahub' ? (dataHubOn(org) && appCanSee(me, LAUNCH_IX.datahub)) : ((roleTabsMe.includes(n.id) || grantTabsMe.includes(n.id)) && !denyDedMe.has(n.id))));   // v56.312: «لوحة البيانات» بلا تبويب دور — تظهر بما يظهرها في الرئيسية
   // v31.5: الأقسام المدمجة لا تتكرر في القائمة الجانبية ما دام قسمها الأم ظاهرًا (تبقى مسموحة ويُوصل إليها من داخله)
   const NAV_GROUPS = [{ id: 'main', ar: 'الرئيسية' }, { id: 'ops', ar: 'الإدارة المالية والتشغيلية' }, { id: 'ctl', ar: 'الموارد والرقابة' }];
   const NAV_GRP_OF = { home: 'main', datahub: 'main', analytics: 'main', alerts: 'main', reporting: 'main', people: 'ctl', hrops: 'ctl', hrperf: 'ctl', qrfb: 'ctl', apps: 'ctl', admin: 'ctl', audit: 'ctl', docs: 'ctl', archive: 'ctl' };
@@ -18640,7 +18640,7 @@ function morningData(org, ops, me, myBranches, scoped, day) {
     const rc = invRemCtx(ops); const invRem = (i) => invOpenRem(i, rc);   // v56.67 (قرار المجلس 9) المعادلة الموحّدة
     const cPaid = (refId) => sum((fiLive(ops).closingInvPays || []).filter(x => x.refId === refId), x => x.amount);   // v56.95 (قرار المالك): الملغى لا يُخصم (fiLive)
     const all = [
-      ...(ops.invoices || []).filter(i => ids.has(i.branchId) || (!i.branchId && central)).map(i => ({ no: i.invoiceNo || '', sup: i.supplierName || '', due: i.dueDate || '', rem: invRem(i), br: i.branchId || '' })),   // v56.292: br للوحة البيانات (تصفية الفرع)
+      ...(ops.invoices || []).filter(i => ids.has(i.branchId) || (!i.branchId && central)).map(i => ({ no: i.invoiceNo || '', sup: i.supplierName || '', due: i.dueDate || '', rem: invRem(i), br: i.branchId || '' })),   // v56.312: br للوحة البيانات (تصفية الفرع)
       ...closingInvoices(org, ops).filter(v => ids.has(v.branchId)).map(v => ({ no: v.invoiceNo || '', sup: v.supplierName || '', due: v.dueDate || '', rem: Math.max(0, r2(v.amount - cPaid(v.id))), br: v.branchId || '' }))
     ].filter(x => x.rem > 0.004);
     const in7 = (() => { const d = new Date(day + 'T00:00:00'); d.setDate(d.getDate() + 7); return isoD(d); })();
@@ -18714,7 +18714,7 @@ function morningHtml(org, D) {
 }
 function MorningBrief({ org, ops, me, myBranches, scoped, setTab, onClose, day0 }) {
   const yd = (() => { const d = new Date(); d.setDate(d.getDate() - 1); return isoD(d); })();
-  const [day, setDay] = useState(() => (day0 && day0 <= today() ? day0 : yd));   // v56.292: «لوحة البيانات» تفتحه على اليوم السابق لتاريخها
+  const [day, setDay] = useState(() => (day0 && day0 <= today() ? day0 : yd));   // v56.312: «لوحة البيانات» تفتحه على اليوم السابق لتاريخها
   const D = useMemo(() => morningData(org, ops, me, myBranches, scoped, day), [org, ops, me, myBranches, scoped, day]);
   const print = () => { const w = openDocWin('width=900,height=1000'); if (!w) return; w.document.write(morningHtml(org, D)); w.document.close(); setTimeout(() => { try { w.focus(); w.print(); } catch { } }, 400); };
   const wa = () => { const t = morningText(org, D); try { window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank'); } catch { } };
@@ -18976,11 +18976,11 @@ const rdPct = (v, p) => (p == null || !isFinite(p) || Math.abs(p) < 0.005) ? nul
 /** مؤشرات لوحة (دالة نقية): { kind, kpis: [{ id, ar, v, prev, fmt, good: 'up'|'down', tab }], trend: [{ m, v }], trendAr } */
 function roleDash(org, ops, kind, opt = {}) {
   const td = opt.td || today(), m = td.slice(0, 7), pm = prevMonthOf(td), allowed = opt.allowed || [], brIds = opt.branchIds || null;
-  // v56.292: entBr (من «لوحة البيانات» حين يُختار فرع) يقصر القيود والفواتير والإغلاقات المعلّقة على الفرع. بدونه الأرقام كما هي حرفيًا في الرئيسية
+  // v56.312: entBr (من «لوحة البيانات» حين يُختار فرع) يقصر القيود والفواتير والإغلاقات المعلّقة على الفرع. بدونه الأرقام كما هي حرفيًا في الرئيسية
   const eB = Array.isArray(opt.entBr) && opt.entBr.length ? opt.entBr : null; const eOk = (b) => !eB || eB.includes(b);
   const tabOk = (t) => allowed.includes(t) ? t : '';
   const O = ops || {}, G = org || {};
-  // v56.292: upto (من «لوحة البيانات») = الشهر حتى td مقابل نفس الأيام من الشهر السابق، والأرصدة حتى td؛ أعمدة الاتجاه تبقى أشهرًا كاملة عدا الحالي. بدونه كما كان حرفيًا
+  // v56.312: upto (من «لوحة البيانات») = الشهر حتى td مقابل نفس الأيام من الشهر السابق، والأرصدة حتى td؛ أعمدة الاتجاه تبقى أشهرًا كاملة عدا الحالي. بدونه كما كان حرفيًا
   const UP = !!opt.upto, pmCap = (() => { const e = monthEnd(pm), d = pm + td.slice(7); return d < e ? d : e; })(); let TR = false;
   const capOf = (mm) => !UP ? null : mm === m ? td : (mm === pm && !TR) ? pmCap : null;
   const inM = (d, mm) => { const x = String(d || ''); if (x.slice(0, 7) !== mm) return false; const c = capOf(mm); return !c || x.slice(0, 10) <= c; };
@@ -18988,11 +18988,11 @@ function roleDash(org, ops, kind, opt = {}) {
   const months = Array.from({ length: 6 }, (_, i) => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo - 1 - (5 - i), 1)).toISOString().slice(0, 7); });
   let A = null; const acc = () => { if (!A) { try { A = buildAccounting(G, O); } catch { A = { entries: [], accounts: [] }; } } return A; };
   const kindOf = () => { const K = {}; (acc().accounts || []).forEach(a => { K[a.code] = a.kind; }); return K; };
-  const pl = (mm) => { const K = kindOf(); let rev = 0, exp = 0; acc().entries.forEach(e => { if (e.closing || !inM(e.date, mm)) return; e.lines.forEach(l => { if (eB && !eB.includes(lnCcPL(e, l, K[l.code]))) return;   // v56.292: الفرع بمركز تكلفة السطر كقائمة الدخل بالفروع
+  const pl = (mm) => { const K = kindOf(); let rev = 0, exp = 0; acc().entries.forEach(e => { if (e.closing || !inM(e.date, mm)) return; e.lines.forEach(l => { if (eB && !eB.includes(lnCcPL(e, l, K[l.code]))) return;   // v56.312: الفرع بمركز تكلفة السطر كقائمة الدخل بالفروع
       if (K[l.code] === 'rev') rev += l.credit - l.debit; else if (K[l.code] === 'exp') exp += l.debit - l.credit; }); });
     return { rev: Math.round(rev * 100) / 100, exp: Math.round(exp * 100) / 100, net: Math.round((rev - exp) * 100) / 100 }; };
   const bal = (pred, upto = UP ? td : undefined) => { let b = 0; acc().entries.forEach(e => { if (upto && String(e.date || '') > upto) return; e.lines.forEach(l => { if (pred(l.code)) b += l.debit - l.credit; }); }); return Math.round(b * 100) / 100; };
-  const pmEnd = monthEnd(pm), pmB = UP ? pmCap : pmEnd;   // v56.292: مع upto رصيد المقارنة في اليوم نفسه من الشهر السابق
+  const pmEnd = monthEnd(pm), pmB = UP ? pmCap : pmEnd;   // v56.312: مع upto رصيد المقارنة في اليوم نفسه من الشهر السابق
   const brOk = (b) => !brIds || brIds.includes(b);
   const clsRev = (mm, d) => sum((O.closings || []).filter(c => countedClosing(c) && brOk(c.branchId) && (d ? c.date === d : inM(c.date, mm))), c => c.totalRevenue);
   const siRev = (mm) => sum((O.salesInvoices || []).filter(x => inM(x.date, mm) && x.kind !== 'credit' && eOk(x.branchId)), x => x.total);
@@ -19082,7 +19082,7 @@ function RoleDashboard({ org, ops, me, myBranches, allowed, setTab }) {
   </div>;
 }
 /* ============================================================
-   v56.292 — تطبيق «لوحة البيانات» (طلب المالك 2026-12-15: «اجعلها في تطبيق اسمه لوحة البيانات وادمج فيها كل البيانات المرتبطة»)
+   v56.312 — تطبيق «لوحة البيانات» (طلب المالك 2026-12-15: «اجعلها في تطبيق اسمه لوحة البيانات وادمج فيها كل البيانات المرتبطة»)
    يجمع ما كان متفرقًا في الرئيسية وشاشات أخرى: لوحة الإدارة العليا ولوحات الأدوار، ملخص اليوم والتقرير الصباحي، الإغلاقات ومؤشرات الفروع،
    التنبيهات، وروابط اللوحات والتقارير المفصّلة — بفلتر فرع وتاريخ واحد. عرض فقط: كل رقم من الدالة القائمة نفسها (roleDash، morningData،
    computeSmartAlerts) أو تجميع مباشر للإغلاقات المرحّلة؛ لا كتابة ولا قيد ولا صلاحية جديدة، وكل قسم يظهر لمن يملك شاشته فقط.
@@ -19289,7 +19289,7 @@ function DataHub({ org, ops, me, myBranches, scoped, setTab }) {
     </div>
   );
 }
-/** v56.292: بطاقة مختصرة في الرئيسية تفتح «لوحة البيانات» (بدل لوحة الدور وملخص اليوم الكاملين) — أرقام اليوم تبقى في الشريط العلوي */
+/** v56.312: بطاقة مختصرة في الرئيسية تفتح «لوحة البيانات» (بدل لوحة الدور وملخص اليوم الكاملين) — أرقام اليوم تبقى في الشريط العلوي */
 function HomeHubCard({ org, ops, me, myBranches, scoped, setTab }) {
   const [mbOpen, setMbOpen] = useState(false);
   // إنذارا الرقابة كما كانا في ملخص اليوم (لا يُخفيان خلف التطبيق): العجز المتكرر، والإغلاقات المنتظرة اعتمادك وما فيها من عجز
@@ -19617,7 +19617,7 @@ function Launcher({ org, ops, me, myBranches, scoped, setTab, openAcctView, open
       {UI_V3 && !qq && <div className="lh3-foot" data-lh3-foot><span>{TX('الإصدار')} <b className="num">{APP_VER}</b></span>   {/* v56.226: الإصدار وإعادة التحميل بآخر نسخة أسفل الشبكة */}
         <button type="button" className="btn sm gh" data-lh3-update onClick={async () => { try { if ('caches' in window) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } } catch { }
           location.href = location.pathname + '?u=' + Date.now() + location.hash; }}><RefreshCw size={14} />{TX('تحميل آخر إصدار')}</button></div>}
-      {!qq && dataHubOn(org) && appCanSee(me, LAUNCH_IX.datahub) && <HomeHubCard org={org} ops={ops} me={me} myBranches={myBranches} scoped={scoped} setTab={setTab} />}   {/* v56.292 (طلب المالك): لوحة الدور وملخص اليوم انتقلا إلى تطبيق «لوحة البيانات» — الرئيسية مختصرة تفتحه */}
+      {!qq && dataHubOn(org) && appCanSee(me, LAUNCH_IX.datahub) && <HomeHubCard org={org} ops={ops} me={me} myBranches={myBranches} scoped={scoped} setTab={setTab} />}   {/* v56.312 (طلب المالك): لوحة الدور وملخص اليوم انتقلا إلى تطبيق «لوحة البيانات» — الرئيسية مختصرة تفتحه */}
       {!qq && !(dataHubOn(org) && appCanSee(me, LAUNCH_IX.datahub)) && <>
       {!qq && <RoleDashboard org={org} ops={scoped || ops} me={me} myBranches={myBranches} allowed={[...((ROLES[me.role] || {}).tabs || []), ...(me.appAllow || []).map(id => ((LAUNCH_IX[id] || {}).open || {}).tab).filter(Boolean)]} setTab={setTab} />}   {/* v56.0 لوحات الأدوار — بعد التطبيقات (قرار المالك v55: «التطبيقات أولًا») */}
       {!qq && <div className="lh-sec" data-hometoday><div className="lh-sect">{TX('ملخص اليوم والتقرير الصباحي')}</div><TodayPanel org={org} ops={ops} me={me} myBranches={myBranches} scoped={scoped} setTab={setTab} /></div>}
