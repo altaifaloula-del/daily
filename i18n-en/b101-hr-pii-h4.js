@@ -68,5 +68,13 @@ const EN_ = {
 "رفضت قواعد الخادم التغيير — يلزم دخول مسؤول النظام بالتحقق بخطوتين، والإصدار الإلزامي v56.262 فأحدث للفصل": "The server rules refused the change — a system administrator signed in with two-step verification is required, and the mandatory version must be v56.262 or later for split",
 "حالة غير متسقة: نسخة المنشأة «فصل» ومستند الوضع «": "Inconsistent state: the organisation copy is “split” and the mode document is “",
 "» — الحفظ والرواتب موقوفان حتى المزامنة.": "” — saving and payroll are paused until synced.",
+"لم يُشغَّل التشغيل التجريبي لأداة النقل بعد.": "The transfer tool's dry run has not been run yet.",
+"آخر تشغيل تجريبي لأداة النقل": "Last dry run of the transfer tool",
+"مستندات مالية:": "Financial documents:",
+"· موجود في السجل المحمي:": "· already in the protected store:",
+"· جاهز للنقل:": "· ready to transfer:",
+"· فروق لا تُنقل:": "· differences not transferred:",
+"محضر تأديبي": "Disciplinary record",
+"الفروق للمراجعة (": "Differences to review (",
 };
 export default EN_;

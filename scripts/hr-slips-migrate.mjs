@@ -13,8 +13,12 @@ const arg = (k) => { const a = process.argv.find(x => x.startsWith('--' + k + '=
 const pid = process.env.PROJECT_ID, apply = process.argv.includes('--apply'), tenant = arg('tenant') || 'default';
 if (!pid) { console.error('PROJECT_ID مطلوب'); process.exit(2); }
 if (apply && arg('confirm') !== pid) { console.error('للنقل الفعلي: --apply --confirm=' + pid); process.exit(2); }
-const sk = process.env.HR_SIGN_KEY || ''; const K = keysOf(sk.length >= 32 ? sk + '|' + tenant : '');
-if (!K) { console.error('HR_SIGN_KEY (≥32 حرفًا) مطلوب — بالقيمة نفسها المضبوطة على الخادم'); process.exit(2); }
+// v56.325: --report = تشغيل جاف من GitHub Actions: لا يطبع معرّفات (السجل عام في مستودع عام)، ويكتب التقرير في hr_slip_log/dryrun_last
+//   (مجموعة خادمية يقرؤها مسؤول النظام بخطوتين عبر /api/hr/sign/ready) — والتشغيل الجاف لا يحتاج مفتاح الخادم (لا ختم يُكتب)
+const report = process.argv.includes('--report');
+if (report && apply) { console.error('--report للتشغيل الجاف وحده'); process.exit(2); }
+const sk = process.env.HR_SIGN_KEY || ''; const K = keysOf(sk.length >= 32 ? sk + '|' + tenant : (!apply ? 'dry-run-no-seal-' + 'x'.repeat(32) : ''));
+if (!K) { console.error('HR_SIGN_KEY (≥32 حرفًا) مطلوب للنقل الفعلي — بالقيمة نفسها المضبوطة على الخادم'); process.exit(2); }
 // للاختبار فقط: محاكي Firestore (FIRESTORE_EMULATOR_HOST) بصلاحية المالك — لا يُضبط في الإنتاج
 const EMU = process.env.FIRESTORE_EMULATOR_HOST || '';
 const client = EMU ? { request: async ({ url, method = 'GET', data }) => { const r = await fetch(url, { method, headers: { authorization: 'Bearer owner', 'content-type': 'application/json' }, ...(data ? { body: JSON.stringify(data) } : {}) });
@@ -31,7 +35,12 @@ const existing = Object.keys(await list('hr_slips'));
 const P = planMigration(A.values, existing, K, Date.now());
 console.log((apply ? 'نقل' : 'تشغيل جاف') + ' — ' + P.total + ' مستند مالي؛ موجود في السجل المحمي: ' + existing.length + '؛ للنقل: ' + P.docs.length);
 Object.entries(P.summary).forEach(([w, n]) => console.log('  ' + (RECON_AR[w] || w) + ': ' + n));
-if (P.mismatches.length) { console.log('الفروق (لا تُنقل — راجعها):'); P.mismatches.forEach(m => console.log('  ' + m.id + '  ' + m.docType + '  فرع ' + m.branchId + '  ' + (RECON_AR[m.why] || m.why))); }
+if (P.mismatches.length && !report) { console.log('الفروق (لا تُنقل — راجعها):'); P.mismatches.forEach(m => console.log('  ' + m.id + '  ' + m.docType + '  فرع ' + m.branchId + '  ' + (RECON_AR[m.why] || m.why))); }
+if (report) {
+  const rep = { kind: 'dryrun', at: Date.now(), total: P.total, existing: existing.length, toMove: P.docs.length, summary: P.summary, mismatches: P.mismatches.slice(0, 2000), more: Math.max(0, P.mismatches.length - 2000) };
+  await client.request({ url: api + ':commit', method: 'POST', data: { writes: [{ update: { name: root + '/documents/hr_slip_log/dryrun_last', fields: { v: { stringValue: JSON.stringify(rep) } } } }] } });
+  console.log('كُتب التقرير في السجل المحمي — يُعرض في «تشغيل حجب بيانات الموظفين» لمسؤول النظام (الفروق: ' + P.mismatches.length + ')');
+}
 if (!apply) process.exit(0);
 const FV = (v) => v === null || v === undefined ? { nullValue: null } : typeof v === 'boolean' ? { booleanValue: v } : typeof v === 'number' ? (Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v })
   : typeof v === 'string' ? { stringValue: v } : Array.isArray(v) ? { arrayValue: { values: v.map(FV) } } : { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, FV(x)])) } };
