@@ -50,7 +50,7 @@ test('H4: التنظيف — يُجرَّد ما له نسخة محمية مطا
 });
 test('H4: جاهزية الخادم — لمسؤول النظام بالخطوتين، بلا كشف المفتاح، وتعمل قبل التفعيل', async () => {
   const store = memoryHrStore({ org: { hrPii: { on: false } }, members: { 'ad@x.sa': { m: { active: true, role: 'admin' }, admin: true }, 'hr@x.sa': { m: { active: true, role: 'finance_department' }, admin: false } },
-    docs: { 'hr_slip_log/migrate_last': { kind: 'migrate', n: 7, mismatches: 1, at: 123 } } });
+    docs: { 'hr_slip_log/migrate_last': { kind: 'migrate', n: 7, mismatches: 1, at: 123 }, 'hr_slip_log/dryrun_last': { kind: 'dryrun', at: 9, total: 3, existing: 0, toMove: 2, summary: { match: 2, 'no-payout': 1 }, mismatches: [{ id: 'x', docType: 'payslip', branchId: 'b1', why: 'no-payout' }], more: 0 } } });
   const app = express();
   const requireMember = (req, res, next) => { const [email, mfa] = String(req.headers['x-user'] || '').split('|'); req.user = { email, mfa: mfa === 'mfa', tenant: 'default' }; next(); };
   mountHrSign(app, { express, requireMember, rateLimit: () => (q, r, n) => n(), storeFor: () => store, secretFor: () => 'k'.repeat(40), log: { error() {}, log() {} } });
@@ -61,6 +61,7 @@ test('H4: جاهزية الخادم — لمسؤول النظام بالخطوت
   const r = await post('ad@x.sa|mfa'); assert.equal(r.s, 200);
   assert.deepEqual([r.j.key, r.j.store, r.j.migrated, r.j.migN, r.j.migMis], [true, true, true, 7, 1]);
   assert.ok(!JSON.stringify(r.j).includes('kkkk'), 'لا يكشف المفتاح');
+  assert.deepEqual([r.j.dry.total, r.j.dry.toMove, r.j.dry.mismatches[0].why], [3, 2, 'no-payout'], 'تقرير التشغيل التجريبي للمسؤول بخطوتين');
   srv.close();
 });
 
