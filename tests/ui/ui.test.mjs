@@ -2907,7 +2907,7 @@ test('v51.6 طباعة تقرير الإغلاق PDF: المستند وحده ب
   await p.goto(base + 'comp/Launcher'); await p.waitForTimeout(1200);
   const open = () => p.evaluate(() => { window.print = () => { window.__printed = (window.__printed || 0) + 1; };
     window.__M.printClosingA4({ id: 'c1', branchId: 'b1', branchName: 'طيبة', date: '2026-11-18', status: 'approved', totalRevenue: 9420, cashSales: 5000, cardSales: 3000, deliverySales: [], expenses: [{ id: 'x', categoryName: 'خضار', amount: 120, paymentMethod: 'cash' }], totalExpenses: 120, variance: 0, actualCashCount: 1000, expectedCashInSafe: 1000, createdBy: 'أحمد علي' },
-      { company: { name: 'شركة الطيف الأولى' }, branches: [{ id: 'b1', name: 'طيبة' }] }); });
+      { company: { name: 'مطاعم النموذج' }, branches: [{ id: 'b1', name: 'طيبة' }] }); });
   const state = () => p.evaluate(() => { const h = document.getElementById('mz-print'), r = h && (h.shadowRoot || h);
     const kids = r ? [...r.querySelectorAll('.page > *')] : [];
     return { docv: getComputedStyle(document.querySelector('.mz-docv')).display, host: h ? getComputedStyle(h).display : 'none', text: r ? r.textContent : '',
@@ -11567,7 +11567,8 @@ test('v56.302 روابط الحسابات البنكية في إعدادات ا�
   assert.equal(await box.locator('table').count(), 0);
   const add = async (no, code) => { await box.locator('input[aria-label="رقم الحساب البنكي"]').fill(no); await box.locator('input[aria-label="رمز الحساب في حزمة ميزان"]').fill(code);
     await p.evaluate(() => { window.lastSay = ''; }); await box.locator('button:has-text("ربط حساب بنكي")').click(); await p.waitForTimeout(300); };
-  await add('12', '1111'); assert.match(await say(p), /رقم الحساب البنكي غير صحيح/); assert.equal(await p.evaluate(() => (window.curOrg.mizanCfg.bankLinks || []).length), 0);
+  await add('12', '1111'); assert.match(await say(p), /رقم الحساب البنكي غير صحيح/);
+  await add('1234567', '1111'); assert.match(await say(p), /رقم الحساب البنكي غير صحيح — أرقام أو حروف لاتينية من 8 إلى 34 خانة/, 'أقل من 8 يُرفض (لا يظهر كاملًا رغم التقنيع)'); assert.equal(await p.evaluate(() => (window.curOrg.mizanCfg.bankLinks || []).length), 0);
   await add('0000 0000 0000 1234', '1111'); assert.equal(await say(p), 'رُبط الحساب البنكي ✓');
   assert.deepEqual(await p.evaluate(() => window.curOrg.mizanCfg.bankLinks), [{ acctNo: '0000000000001234', code: '1111' }]);
   assert.deepEqual(await p.evaluate(() => window.curOrg.mizanCfg.batches.map(b => b.batch)), ['MZ-T1'], 'باقي إعدادات الدمج كما هي');
@@ -11577,7 +11578,9 @@ test('v56.302 روابط الحسابات البنكية في إعدادات ا�
   await add('0000-0000-0000-1234', '1111'); assert.equal(await say(p), 'هذا الحساب البنكي مربوط مسبقًا');
   await add('0000000000005678', '1112'); assert.match(await box.locator('table').innerText(), /•••5678[\s\S]*MZ-1112/, 'رمز بلا ربط ⇐ الرمز الجديد mzNewCode كما كان');
   // الحذف بخطوتين
-  const del = box.locator('tr:has-text("•••1234") button'); await del.click(); await p.waitForTimeout(150);
+  const del = box.locator('tr:has-text("•••1234") button'); assert.equal(await del.getAttribute('aria-label'), 'حذف ربط الحساب •••1234', 'وصف الزر يسمّي الحساب المقنّع');
+  assert.equal(await box.locator('input[aria-label="رقم الحساب البنكي"]').getAttribute('inputmode'), 'text', 'يقبل IBAN بحروف');
+  await del.click(); await p.waitForTimeout(150); assert.equal(await del.getAttribute('aria-label'), 'تأكيد حذف ربط الحساب •••1234');
   assert.equal(await p.evaluate(() => window.curOrg.mizanCfg.bankLinks.length), 2, 'النقرة الأولى تأكيد فقط');
   await box.locator('tr:has-text("•••1234") button:has-text("تأكيد الحذف")').click(); await p.waitForTimeout(300);
   assert.deepEqual(await p.evaluate(() => window.curOrg.mizanCfg.bankLinks.map(l => l.code)), ['1112']); assert.equal(await say(p), 'حُذف ربط الحساب البنكي ✓');

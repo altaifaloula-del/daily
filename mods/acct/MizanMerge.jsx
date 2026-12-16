@@ -132,7 +132,7 @@ export function MizanMerge({ org, ops, me, commit, commitOrg, say, A }) {
   const addBankLink = async () => {
     if (!canUnlock) return say('ربط الحسابات البنكية لمسؤول النظام فقط', 'no');
     const acctNo = blNo.replace(/[\s-]/g, '').toUpperCase(), code = blCode.trim();
-    if (!/^[A-Z0-9]{4,34}$/.test(acctNo)) return say('رقم الحساب البنكي غير صحيح — أرقام أو حروف لاتينية من 4 إلى 34 خانة', 'no');
+    if (!/^[A-Z0-9]{8,34}$/.test(acctNo)) return say('رقم الحساب البنكي غير صحيح — أرقام أو حروف لاتينية من 8 إلى 34 خانة', 'no');   // 8 على الأقل كي لا يظهر الرقم كاملًا رغم التقنيع
     if (!/^[A-Za-z0-9._-]{1,20}$/.test(code)) return say('اكتب رمز الحساب كما في حزمة ميزان', 'no');
     if (bankLinks.some(l => l.acctNo === acctNo)) return say('هذا الحساب البنكي مربوط مسبقًا', 'no');
     const ok = await commitOrg(d => { const m = d.mizanCfg || {}; const cur = Array.isArray(m.bankLinks) ? m.bankLinks : [];
@@ -211,11 +211,11 @@ export function MizanMerge({ org, ops, me, commit, commitOrg, say, A }) {
             return <div style={{ marginTop: 10 }} data-bank-links=""><div className="lbl">أرصدة البنوك المربوطة الآن (كل الحركات في المنصة)</div>
               {bankLinks.length ? <div className="tw"><table className="tb"><thead><tr><th>الحساب البنكي</th><th>الحساب في الدليل</th><th style={{ textAlign: 'end' }}>الرصيد الدفتري الآن</th>{canUnlock && <th></th>}</tr></thead>
                 <tbody>{bankLinks.map(({ acctNo: m, code: c }) => { const code = lm[c] && lm[c] !== '__new' ? lm[c] : mzNewCode(c); const v = bankNow(code);
-                  return <tr key={m}><td><bdi dir="ltr" title="آخر 4 خانات فقط">{blMask(m)}</bdi></td><td>{code} — {(A.accounts.find(a => a.code === code) || {}).name || '—'}</td><td className="n">{v == null ? '—' : money(v)}</td>
-                    {canUnlock && <td><button className={'btn sm ' + (confirmBl === m ? 'pri' : 'gh')} onClick={() => delBankLink(m)} aria-label="حذف ربط الحساب البنكي"><Trash2 size={13} />{confirmBl === m ? 'تأكيد الحذف' : 'حذف'}</button></td>}</tr>; })}</tbody></table></div>
+                  return <tr key={m}><td><bdi dir="ltr" title="آخر 4 خانات فقط">{blMask(m)}</bdi></td><td>{code} — {(A.accounts.find(a => a.code === code) || {}).name || '—'}</td><td style={{ textAlign: 'end' }}><span className="num">{v == null ? '—' : money(v)}</span></td>
+                    {canUnlock && <td><button className={'btn sm ' + (confirmBl === m ? 'pri' : 'gh')} onClick={() => delBankLink(m)} aria-label={(confirmBl === m ? 'تأكيد حذف ربط الحساب ' : 'حذف ربط الحساب ') + blMask(m)}><Trash2 size={13} />{confirmBl === m ? 'تأكيد الحذف' : 'حذف'}</button></td>}</tr>; })}</tbody></table></div>
                 : <div className="hint">لا حسابات بنكية مربوطة بعد — يضيفها مسؤول النظام هنا لمتابعة أرصدتها.</div>}
               {canUnlock && <div className="row" style={{ marginTop: 8, gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-                <Field label="رقم الحساب البنكي" style={{ flex: '1 1 180px' }}><input className="inp" dir="ltr" aria-label="رقم الحساب البنكي" inputMode="numeric" autoComplete="off" maxLength={40} value={blNo} onChange={e => setBlNo(e.target.value)} placeholder="0000000000" /></Field>
+                <Field label="رقم الحساب البنكي" style={{ flex: '1 1 180px' }}><input className="inp" dir="ltr" aria-label="رقم الحساب البنكي" inputMode="text" autoCapitalize="characters" spellCheck={false} autoComplete="off" maxLength={40} value={blNo} onChange={e => setBlNo(e.target.value)} placeholder="0000000000" /></Field>
                 <Field label="رمز الحساب في حزمة ميزان" style={{ flex: '1 1 140px' }}><input className="inp" dir="ltr" aria-label="رمز الحساب في حزمة ميزان" autoComplete="off" maxLength={20} list="mz-bl-codes" value={blCode} onChange={e => setBlCode(e.target.value)} placeholder="1111" />
                   <datalist id="mz-bl-codes">{Object.keys(lm).map(k => <option key={k} value={k} />)}</datalist></Field>
                 <button className="btn pri" disabled={!blNo.trim() || !blCode.trim()} onClick={addBankLink}><Plus size={14} />ربط حساب بنكي</button>
