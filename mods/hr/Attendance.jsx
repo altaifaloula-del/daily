@@ -5,10 +5,12 @@ import { Field, Modal, ROLES, arDT, escH, haversineMeters, nowISO, openDocWin, q
 import { tbCss, tenantBrand } from '../../App.jsx';   // v56.0 ألوان مستندات المنشأة
 import { attDay, attToday, attNextType, attKioskPlan, attLongOuts, hrCentralOf, hrDelHeld, hrDelHeldFn } from '../../App.jsx';   // v56.83 قرارا المالك (3) اليوم المحلي و(4) لا حذف بعد ترحيل رواتب الشهر أو تجميده
 import { InfoNote } from '../ui/InfoTip.jsx';
+import { HR_PIN_WRITERS } from '../../App.jsx';   // v56.274 (HR-07): من يضبط الأرقام = القواعد [ROLES:HRPIN]
 import { attGeoOn, attGeoConsentOf, ATT_GEO_NOTICE } from '../../att-geo-consent.js';   // v56.230 إشعار وموافقة الموقع (org.uiCfg.attGeo، مطفأ افتراضيًا)   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function Attendance({ org, ops, me, myBranches, commit, say }) {
   const isCashier = me.role === 'cashier';
+  const pinWriter = HR_PIN_WRITERS.includes(me.role);   // v56.274 (HR-07، قرار المالك 2026-12-14): القائمة نفسها في قواعد Firestore — اليوم = كل من له الحضور ما عدا الكاشير
   const events = ops.attendanceEvents || [];
   const pinRecOf = (empId) => ((ops.hrPins || []).find(p => p.employeeId === empId)) || null;
   const pinHashOf = (empId) => (pinRecOf(empId) || {}).pinHash || '';
@@ -243,7 +245,7 @@ export function Attendance({ org, ops, me, myBranches, commit, say }) {
           <div className="row" style={{ gap: 6, flexWrap: 'wrap', justifyContent: 'space-between' }}>
             <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
               <button className={'btn sm' + (view === 'kiosk' ? ' pri' : ' gh')} onClick={() => setView('kiosk')}><Fingerprint size={13} />تسجيل حضور/انصراف</button>
-              <button className={'btn sm' + (view === 'pin' ? ' pri' : ' gh')} onClick={() => setView('pin')}><ShieldCheck size={13} />أرقام PIN</button>
+              {pinWriter && <button className={'btn sm' + (view === 'pin' ? ' pri' : ' gh')} onClick={() => setView('pin')}><ShieldCheck size={13} />أرقام PIN</button>}
               <button className={'btn sm' + (view === 'log' ? ' pri' : ' gh')} onClick={() => setView('log')}><Clock size={13} />سجل الحضور</button>
             </div>
             {branches.length > 1 && (
@@ -286,7 +288,7 @@ export function Attendance({ org, ops, me, myBranches, commit, say }) {
         </div>
       )}
 
-      {view === 'pin' && !isCashier && (
+      {view === 'pin' && pinWriter && (
         <div className="card">
           <div className="card-t" style={{ marginBottom: 6 }}><ShieldCheck size={15} color="var(--brass)" />أرقام PIN للحضور</div>
           <InfoNote t="أرقام PIN للحضور" className="note" style={{ marginBottom: 10 }}>رقم PIN من 4 إلى 6 أرقام، أو بطاقة QR شخصية تُطبع ويمسحها جهاز الفرع — كلاهما لتسجيل الحضور من جهاز الفرع فقط، لا لتسجيل الدخول للنظام. إعادة إصدار البطاقة تُلغي السابقة فورًا.</InfoNote>
