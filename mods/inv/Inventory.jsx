@@ -23,6 +23,8 @@ import { InvTopMenu } from '../shell/ShellHub.jsx';
 import { ItemsApp } from '../shell/ItemsApp.jsx';
 import { NrvCard } from './NrvCard.jsx';   // v56.174 (CS-01)
 import { nrvOn, canApproveJe } from '../../App.jsx';
+import { normScan } from '../../App.jsx';
+import { posBarcodeOn, posBarcodeErr } from '../../pos-barcode.js';   // v56.270 المعارض م1: باركود المنتج (معطّل افتراضيًا)
 
 export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, setTab, openAcctView, openInvView, pulse }) {
   // v56.90: مع org.uiShell.v2 === true وحده ⇒ شريط القوائم العلوي + الأصناف والسندات بالواجهة الجديدة؛ وإلا كما كان حرفيًا
@@ -356,6 +358,9 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
     // v56.47 (P4): سعر لكل تطبيق توصيل (اختياري — فارغ = سعر المطعم)؛ يُحفظ فقط إن وُجد
     const apx = {}; Object.entries(f.appPrices || {}).forEach(([k, v]) => { const n = Math.round((Number(v) || 0) * 100) / 100; if (n > 0) apx[k] = n; });
     if (Object.keys(apx).length) rec.appPrices = apx;
+    // v56.270 (المعارض م1): باركود المنتج — يُحرَّر مع تفعيل الباركود في نقطة البيع، وبلا تفعيل يبقى ما سُجّل سابقًا كما هو
+    if (posBarcodeOn(org)) { const bcE = posBarcodeErr(org.products, org.items, f.id, f.barcode, normScan, parts); if (bcE) return say(bcE, 'no'); const bcV = normScan(f.barcode || '').replace(/\s+/g, ''); if (bcV) rec.barcode = bcV; }
+    else if (f.barcode) rec.barcode = f.barcode;
     if (await commitOrg(d => ({ ...d, products: f.id ? (d.products || []).map(x => x.id === f.id ? rec : x) : [...(d.products || []), rec] }), {
       actionType: f.id ? 'update' : 'create', targetType: 'product', targetId: rec.id,
       title: f.id ? 'عدّل وصفة منتج' : 'أضاف منتجًا بوصفته', details: rec.name + ' · تكلفة ' + money(prodCost(rec))
@@ -820,6 +825,7 @@ export function Inventory({ org, ops, me, commit, commitOrg, say, invIntent, set
             <InfoNote t="صورة المنتج" className="hint">تُصغَّر تلقائيًا لتبقى خفيفة على أجهزة الفروع</InfoNote></Field>
             <Field label={'سعر البيع' + ((org.taxCfg || {}).enabled ? ' (شامل الضريبة)' : '')}>
               <input className="inp n" inputMode="decimal" value={prodF.sellPrice} onChange={e => setProdF(f => ({ ...f, sellPrice: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
+            {posBarcodeOn(org) && <Field label="الباركود (اختياري)"><input className="inp num" dir="ltr" aria-label="باركود المنتج" data-prodbc value={prodF.barcode || ''} placeholder="امسحه بالماسح أو اكتبه — فارغ = باركود الصنف إن كان المنتج قطعة واحدة منه" onChange={e => setProdF(f => ({ ...f, barcode: e.target.value }))} /></Field>}
             {(posAppPricesOn(org) || Object.keys(prodF.appPrices || {}).length > 0) && <Field label="أسعار تطبيقات التوصيل (اختياري — فارغ = سعر المطعم)"><div className="row" style={{ gap: 6, flexWrap: 'wrap' }} data-appprices>
               {(org.deliveryApps || APPS).map(a => <label key={a.id} className="row" style={{ gap: 4, fontSize: 12, alignItems: 'center' }}>{a.n}
                 <input className="inp n" style={{ width: 80 }} inputMode="decimal" aria-label={'سعر ' + a.n} value={(prodF.appPrices || {})[a.id] ?? ''} placeholder={String(prodF.sellPrice || '')} onChange={e => { const v = e.target.value.replace(/[^\d.]/g, ''); setProdF(f => ({ ...f, appPrices: { ...(f.appPrices || {}), [a.id]: v } })); }} /></label>)}</div></Field>}
