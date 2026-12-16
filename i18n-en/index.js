@@ -141,7 +141,7 @@ import * as P104 from './b100-rfq-sup-search.js';   // منتقي موردي ط�
 parts.push(P104);
 import * as P103 from './b91-pos-barcode.js';   // v56.293 المعارض م1: الباركود في شاشة البيع
 parts.push(P103);
-import * as P98 from './b94-neg-transfer.js';   // v56.272 صرف التحويل بالسالب قبل فاتورة المورد
+import * as P98 from './b94-neg-transfer.js';   // v56.309 صرف التحويل بالسالب قبل فاتورة المورد
 parts.push(P98);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));

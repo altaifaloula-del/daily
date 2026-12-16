@@ -1,4 +1,4 @@
-/* دفعة الترجمة b94 (P98) — v56.272 صرف التحويل بالسالب قبل فاتورة المورد (مطفأ افتراضيًا org.whCfg.negTransfer). */
+/* دفعة الترجمة b94 (P98) — v56.309 صرف التحويل بالسالب قبل فاتورة المورد (مطفأ افتراضيًا org.whCfg.negTransfer). */
 const EN_ = {
 "أرصدة سالبة في المستودع الرئيسي بانتظار فاتورة المورد": "Negative balances in the main warehouse awaiting the supplier invoice",
 "صرف بالسالب قبل إدخال فاتورة المورد:": "Negative dispatch before the supplier invoice is entered:",

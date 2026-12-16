@@ -12008,7 +12008,7 @@ test('v56.284 لوحة الربحية: موردو المواد بالمنتقي 
   assert.deepEqual(errs, []); await ctx.close();
 });
 
-test('v56.272 الصرف بالسالب قبل فاتورة المورد: مطفأ ⇒ يُمنع كما كان؛ مفعّل ⇒ سبب إلزامي، ويُحفظ الوسم، ويظهر الرصيد السالب للتغطية', async () => {
+test('v56.309 الصرف بالسالب قبل فاتورة المورد: مطفأ ⇒ يُمنع كما كان؛ مفعّل ⇒ سبب إلزامي، ويُحفظ الوسم، ويظهر الرصيد السالب للتغطية', async () => {
   const dir = 'PROJECT_AUDIT/V56/design/neg-transfer-272'; fs.mkdirSync(dir, { recursive: true });
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1100 }, deviceScaleFactor: 2 }, 'live/Inventory/admin/wh');
   await p.evaluate(() => window.setOps(o => ({ ...o, whMoves: [], stockMoves: [{ id: 's1', itemId: 'i1', kind: 'purchase', qty: 4, unitCost: 40, date: '2026-11-01', at: '2026-11-01T08:00:00Z', by: 'سارة' }],

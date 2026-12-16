@@ -37,7 +37,7 @@ export function WarehousesPanel({ org, ops, me, commit, commitOrg, say }) {
   const WC = whCfgOf(org);
   const cfgW = canW && !!ROLES[me?.role]?.admin;   // مستند المنشأة يكتبه مسؤول النظام وحده (firestore.rules) — لا زر يرفضه الخادم
   const [cfgF, setCfgF] = useState(null);
-  // v56.272 — قرار المالك «السماح للكمية بالسالب»: صرف من الرئيسي قبل إدخال فاتورة المورد (org.whCfg.negTransfer، مطفأ، لا يعمل مع FIFO)
+  // v56.309 — قرار المالك «السماح للكمية بالسالب»: صرف من الرئيسي قبل إدخال فاتورة المورد (org.whCfg.negTransfer، مطفأ، لا يعمل مع FIFO)
   const FIFO = costMethod(org) === 'fifo';
   const NEG = negTrfOn(org, costMethod(org));
   // v56.271 — حدود كل فرع وتجديده من الرئيسي (org.whCfg.levels — مطفأة افتراضيًا). الحدود في warehouses[i].lv وتُكتب في مستند المنشأة (مسؤول النظام)
@@ -109,7 +109,7 @@ export function WarehousesPanel({ org, ops, me, commit, commitOrg, say }) {
   const openSend = (t) => setSendF(t
     ? { id: t.id, toWh: t.toWh, lines: (t.lines || []).map(l => ({ itemId: l.itemId, qtyReq: l.qtyReq, qtySent: String(Math.max(0, Math.min(Number(l.qtyReq) || 0, qOf(MAIN_WH, l.itemId)))) })), note: '' }
     : { id: '', toWh: (whs.find(w => w.kind === 'branch') || {}).id || '', lines: [{ itemId: '', qtySent: '' }], note: '' });
-  const [sendBusy, setSendBusy] = useState(false);   // v56.272 منع النقر المزدوج على الصرف
+  const [sendBusy, setSendBusy] = useState(false);   // v56.309 منع النقر المزدوج على الصرف
   const send = async () => { if (sendBusy) return; setSendBusy(true); try { await send0(); } finally { setSendBusy(false); } };
   const send0 = async () => {
     const f = sendF; const to = whs.find(w => w.id === f.toWh);

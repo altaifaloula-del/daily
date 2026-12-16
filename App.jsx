@@ -26,7 +26,7 @@ import { LoginFx, WelcomeFx, markWelcome, clearWelcome } from './mods/login/Logi
 import { TX, getLang, setLangGlobal, isEn, domI18n } from './i18n';
 import { apsOn, APS_APPS, apsHubApp } from './settings-registry.js';
 import { whLevelOf, whLevelsOn } from './wh-levels-core.js';
-import { negTrfOn, negTrfExempt } from './wh-transfer-core.js';   // v56.272 صرف التحويل بالسالب قبل فاتورة المورد (مطفأ افتراضيًا)   // v56.271 حد كل مستودع فرع (org.whCfg.levels، مطفأ افتراضيًا)   // v56.70 إعدادات التطبيق
+import { negTrfOn, negTrfExempt } from './wh-transfer-core.js';   // v56.309 صرف التحويل بالسالب قبل فاتورة المورد (مطفأ افتراضيًا)   // v56.271 حد كل مستودع فرع (org.whCfg.levels، مطفأ افتراضيًا)   // v56.70 إعدادات التطبيق
 import { recRecord, recDiff, recPlan, recCompare, recDiffers } from './rec-core.js';   // v56.73 المرحلة 3: مكتبة السجلات العامة
 import { phoneKSALoose, isPhoneKSAKey, payNatBlock, payNatBlockMsg, autoAccrualNotice } from './ibm-core.js';   // v56.85 IBM B0: تطبيع الجوال الموحّد ومنع ترحيل الرواتب بلا جنسية (مطفأ افتراضيًا)
 import { eosbCfg, eosbCalc, eosbProvisionAt, eosbService, eosbWage, eosbFull, eosbUnpaidExcluded, eosbReason, eosbRuleset, eosbYmdTxt, EOSB_REASONS, EOSB_RULESETS, EOSB_WAGE_PARTS, EOSB_METHODS, EOSB_VER } from './eosb-core.js';   // v56.81 محرك مكافأة نهاية الخدمة
@@ -5474,19 +5474,19 @@ function closeHardBlock(A, ops, m, lockedThrough, org) {
   if (org) { const UC = cogsUnconfirmed(A, org); if (UC.length) { const U = new Map(UC.map(x => [x.code, x])), hit = new Set();
     ((A || {}).entries || []).forEach(e => { if (inOpen(e.date)) (e.lines || []).forEach(l => { const c = String(l.code); if (U.has(c) && ((Number(l.debit) || 0) || (Number(l.credit) || 0))) hit.add(c); }); });
     if (hit.size) out.push(hit.size + ' حساب مصروف حرّك الفترة وموضعه في قائمة الدخل غير مؤكد (' + [...hit].sort().slice(0, 4).map(c => c + ' ' + (U.get(c).name || '')).join('، ') + (hit.size > 4 ? '، +' + (hit.size - 4) : '') + ') — اعتمده من الإدارة ← بنود المصروفات؛ الاعتماد لا يغيّر أي رقم'); } }
-  // v56.272 (قرار المالك 2026-12-15 «يمنع قفل الشهر»): مع الصرف بالسالب مفعّلًا، رصيد سالب في المستودع الرئيسي آخر الشهر ⇒ لا قفل حتى تُدخل فاتورة المورد
+  // v56.309 (قرار المالك 2026-12-15 «يمنع قفل الشهر»): مع الصرف بالسالب مفعّلًا، رصيد سالب في المستودع الرئيسي آخر الشهر ⇒ لا قفل حتى تُدخل فاتورة المورد
   //   يُفحص آخر كل شهر مفتوح حتى mm (قفل عدة أشهر دفعة لا يتجاوز شهرًا سالبًا غطّته فاتورة لاحقة)
   if (org && negTrfOn(org, costMethod(org))) for (const ym of openMonthsTo(lt, mm)) { const ng = negTrfLockRows(org, o, ym); if (ng.length) { out.push(ng.length + ' صنف رصيده سالب في المستودع الرئيسي آخر ' + ym + ' بانتظار فاتورة المورد (' + ng.slice(0, 4).map(x => x.name + ' ' + x.q).join('، ') + (ng.length > 4 ? '، +' + (ng.length - 4) : '') + ') — أدخل فاتورة الشراء أو استلام أمر الشراء أولًا'); break; } }
   return out.join(' · ');
 }
-/** v56.272: الأشهر المفتوحة بعد lockedThrough حتى mm (24 شهرًا على الأكثر، كما في closeLockBlock) */
+/** v56.309: الأشهر المفتوحة بعد lockedThrough حتى mm (24 شهرًا على الأكثر، كما في closeLockBlock) */
 function openMonthsTo(lt, mm) {
   if (!/^\d{4}-\d{2}$/.test(String(mm || ''))) return [];
   const out = []; let y = Number(mm.slice(0, 4)), mo = Number(mm.slice(5, 7));
   for (let i = 0; i < 24; i++) { const ym = y + '-' + String(mo).padStart(2, '0'); if (lt && ym <= lt) break; out.unshift(ym); mo--; if (!mo) { mo = 12; y--; } }
   return out;
 }
-/** v56.272: أصناف المستودع الرئيسي السالبة آخر الشهر m — فقط مع تفعيل الصرف بالسالب (org.whCfg.negTransfer) */
+/** v56.309: أصناف المستودع الرئيسي السالبة آخر الشهر m — فقط مع تفعيل الصرف بالسالب (org.whCfg.negTransfer) */
 function negTrfLockRows(org, ops, m) {
   if (!org || !negTrfOn(org, costMethod(org)) || !/^\d{4}-\d{2}$/.test(String(m || ''))) return [];
   const Q = (stockByWh(org, ops || {}, m + '-31').byWh || {})[MAIN_WH] || {};
@@ -5932,7 +5932,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.307';
+const APP_VER = 'v56.309';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -16429,7 +16429,7 @@ function negStockChanges(org, before, after) {
     const a = A[w][it] || 0, b = (B[w] || {})[it] || 0;
     if (a < -NEG_EPS && a < b - NEG_EPS) out.push({ whId: w, itemId: it, before: q3(b), after: q3(a) });
   }));
-  // v56.272 (قرار المالك «السماح للكمية بالسالب»): يُستثنى نقص الصنف في الرئيسي بقدر ما يصرفه هذا الحفظ بتحويل موسوم بسبب — لا أكثر
+  // v56.309 (قرار المالك «السماح للكمية بالسالب»): يُستثنى نقص الصنف في الرئيسي بقدر ما يصرفه هذا الحفظ بتحويل موسوم بسبب — لا أكثر
   if (out.length && negTrfOn(org, costMethod(org))) { const ex = negTrfExempt(before.whTransfers, after.whTransfers); if (ex.size) return out.filter(x => { const q = ex.get(x.whId + '|' + x.itemId); return !(q > 0 && x.before - x.after <= q + NEG_EPS); }); }
   return out;
 }
