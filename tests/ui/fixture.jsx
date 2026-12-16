@@ -25,7 +25,7 @@ const org = { ...M.emptyOrg({ name: 'مطاعم النموذج التجارية'
   partners: [{ id: 's1', name: 'مؤسسة اللحوم الطازجة للتجارة', type: 'supplier', vatNo: '300111222300003', phone: '0500000000' }, { id: 's2', name: 'شركة الخضار', type: 'supplier' }, { id: 'c1', name: 'شركة التموين المتحدة', type: 'customer' }],
   suppliers: [{ id: 's1', name: 'مؤسسة اللحوم الطازجة للتجارة' }, { id: 's2', name: 'شركة الخضار' }],
   products: [{ id: 'p1', name: 'برجر لحم دبل', sellPrice: 23, cat: 'وجبات', parts: [] }, { id: 'p2', name: 'بطاطس', sellPrice: 8, cat: 'وجبات', parts: [] }, { id: 'p3', name: 'عصير برتقال طازج', sellPrice: 12, cat: 'مشروبات', parts: [] }],
-  users: [{ id: 'u1', name: 'مجاهد', email: 'own@x.sa', role: 'system_admin' }, { id: 'u2', name: 'أحمد علي', email: 'c@x.sa', role: 'cashier', branchId: 'b1' }] };
+  users: [{ id: 'u1', name: 'ماهر', email: 'own@x.sa', role: 'system_admin' }, { id: 'u2', name: 'أحمد علي', email: 'c@x.sa', role: 'cashier', branchId: 'b1' }] };
 const cl = (id, b, k, rev, v, st) => ({ id, branchId: b, branchName: B.find(x => x.id === b).name, date: dA(k), status: st || 'approved', totalRevenue: rev, cashSales: rev * .6, cardSales: rev * .3, deliverySales: [{ appId: 'jahez', amount: rev * .1 }], expenses: [{ id: 'x' + id, categoryId: 'c1', categoryName: 'مشتريات خضار', amount: 120, isTaxable: true, paymentMethod: 'cash' }], totalExpenses: 120, variance: v, actualCashCount: 1000, expectedCashInSafe: 1000 - v, createdBy: 'أحمد علي', transferredToMainTreasury: 500, supplierPayments: [] });
 const ops0 = { ...M.emptyOps(),
   closings: [cl('c1', 'b1', 1, 9420, -70, 'submitted'), cl('c2', 'b2', 1, 8115.5, 0), cl('c3', 'b3', 2, 7324.5, -12), cl('c4', 'b1', 8, 9000, 0), cl('c5', 'b2', 30, 8000, 5)],
@@ -55,7 +55,7 @@ const dark = location.hash.includes('dark');
 document.body.innerHTML = '<div class="rms mode-' + (dark ? 'dark' : 'light') + ' thm-mizan' + (location.hash.includes('&rp') ? ' thm-restpro' : '') + (localStorage.getItem('rms8:lang') === 'en' ? ' lang-en" dir="ltr' : '') + '"><div class="page"><div class="page-inner" id=r></div></div></div>';
 if (localStorage.getItem('rms8:lang') === 'en') domI18n(true);
 window.__M = M;   // v45.6: لاختبار دوال الطباعة
-const ME = { admin: { id: 'u1', name: 'مجاهد', role: 'system_admin' }, ho: { id: 'u5', name: 'سارة', role: 'head_office' }, bm: { id: 'u3', name: 'خالد', role: 'branch_manager', branchId: 'b1' },
+const ME = { admin: { id: 'u1', name: 'ماهر', role: 'system_admin' }, ho: { id: 'u5', name: 'سارة', role: 'head_office' }, bm: { id: 'u3', name: 'خالد', role: 'branch_manager', branchId: 'b1' },
   bm2: { id: 'u4', name: 'سعد', role: 'branch_manager', branchId: 'b1' }, ctl: { id: 'u9', name: 'ريم', role: 'cost_controller' }, acc: { id: 'u7', name: 'منى', role: 'accountant' }, cs: { id: 'u8', name: 'نورة', role: 'cashier', branchId: 'b1' }, gm: { id: 'u6', name: 'فهد', role: 'general_management' },
   fin: { id: 'u10', name: 'ليلى', role: 'finance_department' }, rm: { id: 'u11', name: 'ماجد', role: 'regional_manager', branchId: 'b1' },
   dlg: { id: 'u12', name: 'هالة', email: 'dlg@x.sa', role: 'accountant' } };   // v56.72: مفوَّض إعدادات التطبيق (بريده للمطابقة)   // v56.63: المالية والإقليمي لاختبار ظهور فواتير المبيعات   // v56.50 gm: المدير العام

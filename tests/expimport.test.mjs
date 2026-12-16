@@ -50,7 +50,7 @@ test('الخطة: الصالح والأخطاء والتكرار والمورد�
 test('السجلات: فاتورة مصروفات بحسابها، ومدفوعة نقدًا من الصندوق، والآجل بلا دفعة، وترقيم تلقائي لما بلا رقم', () => {
   const g = [E.XI_TEMPLATE[0], ['2026-11-01', 'شركة الكهرباء', '', '', 'الشمال', 'كهرباء', 'كهرباء', 100, 15, 115, 'آجل'], ['2026-11-01', 'محطة الوقود', '', '', '', 'وقود', 'وقود', 50, 0, 50, 'نقدي']];
   const P = E.xiPlan(g, E.xiDetect(g), { org, ops: {}, opts: { accounts } });
-  const R = E.xiRecords(P, { me: { name: 'مجاهد' }, batch: 'XB1' });
+  const R = E.xiRecords(P, { me: { name: 'ماهر' }, batch: 'XB1' });
   assert.equal(R.length, 2);
   assert.deepEqual([R[0].kind, R[0].supplierId, R[0].amount, R[0].vatAmt, R[0].paidAmount, R[0].expLines[0].accCode, R[0].branchId], ['svc', 's1', 115, 15, 0, '5105', 'b1']);
   assert.deepEqual([R[1].paidAmount, R[1].payments[0].fund, R[1].branchName], [50, '1101', 'المركز الرئيسي']);

@@ -386,7 +386,7 @@ test('الإجراءات: إجراء من نمط شاذ يحمل مقياسه و
   const cl = closingsFor('b1', normal).map((c, k) => ({ ...c, expenses: k % 7 === 0 ? [{ categoryName: 'صيانة', amount: k < 7 ? 1500 : 400 }] : [] }));
   const ops = { closings: cl };
   const a = E.detectAnomalies(anOrg(), ops, { today: TD }).find(x => x.area === 'expense');
-  const act = E.actionFromAnomaly(anOrg(), ops, { name: 'مجاهد' }, a, { assignee: 'خالد' }, TD);
+  const act = E.actionFromAnomaly(anOrg(), ops, { name: 'ماهر' }, a, { assignee: 'خالد' }, TD);
   assert.equal(act.status, 'open'); assert.equal(act.src, 'anomaly'); assert.equal(act.assignee, 'خالد'); assert.equal(act.branchId, 'b1');
   assert.deepEqual(act.metric, { kind: 'expense_week', key: 'b1|صيانة', normal: 400, before: 1500 });
   assert.equal(act.srcKey, 'exp|b1|صيانة', 'بلا تاريخ اليوم');
@@ -669,7 +669,7 @@ test('الأيام المستوردة بلا إغلاق تدخل التحليل 
   const F = E.forecastSales(org, ops, { today: TD, days: 7 });
   assert.ok(F.branches[0].days.length === 7, 'التوقع يعمل من الاستيراد وحده');
   const A = E.buildAccounting(org, ops); assert.equal(A.entries.filter(e => e.src === 'إغلاق وردية').length, 1, 'الدفاتر من الإغلاق المرحّل فقط');
-  const d = E.importDraftClosing(org, imp[3], 'مجاهد');
+  const d = E.importDraftClosing(org, imp[3], 'ماهر');
   assert.equal(d.status, 'draft'); assert.equal(d.totalRevenue, 5000); assert.equal(d.cashSales, 2000);
   assert.deepEqual(d.deliverySales.map(x => [x.appId, x.amount, x.commissionAmount]), [['hs', 500, 100]]);
   assert.equal(E.buildAccounting(org, { closings: [d] }).entries.length, 0, 'المسودة لا تُقيَّد حتى تُرحَّل');
@@ -1512,7 +1512,7 @@ test('v47.1 اعتماد القيد اليدوي: بانتظار الاعتما�
   assert.deepEqual(A.entries.filter(e => e.manual).map(e => e.id).sort(), ['man:ok', 'man:old'], 'المرحّل والقديم فقط');
   assert.equal(E.jeOwner({ role: 'system_admin' }), true); assert.equal(E.jeOwner({ role: 'general_management' }), true); assert.equal(E.jeOwner({ role: 'accountant' }), false);
   const pend = j('p', 'pending');
-  assert.equal(E.canApproveJe({ id: 'u1', name: 'مجاهد', role: 'system_admin' }, pend), true, 'المالك يعتمد');
+  assert.equal(E.canApproveJe({ id: 'u1', name: 'ماهر', role: 'system_admin' }, pend), true, 'المالك يعتمد');
   assert.equal(E.canApproveJe({ id: 'u8', name: 'فهد', role: 'finance_department' }, pend), true, 'المحاسب الرئيسي يعتمد');
   assert.equal(E.canApproveJe({ id: 'u6', name: 'هند', role: 'accountant' }, pend), true, 'محاسب آخر يعتمد');
   assert.equal(E.canApproveJe({ id: 'u7', name: 'منى', role: 'accountant' }, pend), false, 'لا يعتمد قيده بنفسه');
@@ -2075,7 +2075,7 @@ test('v49.4 MQ-048 طرق الإهلاك: القسط الثابت افتراضي
 test('v49.5 MQ-059 مسارات الاعتماد: مستويات بحدود مبالغ وأدوار، بالترتيب، مع فصل المهام، وبلا تهيئة يبقى السلوك الحالي', () => {
   const org = baseOrg({ purchaseCfg: { approvalLimit: 1000 }, wf: { po: { tiers: [
     { id: 'm', min: 5000, roles: ['head_office'], label: 'المكتب الرئيسي' }, { id: 'f', min: 0, roles: ['finance_department'], label: 'المالية' }] } } });
-  const fin = { id: 'u1', name: 'سعد', role: 'finance_department' }, gm = { id: 'u2', name: 'خالد', role: 'head_office' }, own = { id: 'u0', name: 'مجاهد', role: 'general_management' };
+  const fin = { id: 'u1', name: 'سعد', role: 'finance_department' }, gm = { id: 'u2', name: 'خالد', role: 'head_office' }, own = { id: 'u0', name: 'ماهر', role: 'general_management' };
   assert.deepEqual(E.wfTiers(org, 'po').map(t => t.id), ['f', 'm'], 'مرتبة بالحد');
   assert.equal(E.poNeedsAppr(org, 300), true, 'المسار المهيّأ يحل محل حد الاعتماد (المستوى الأول من صفر)');
   assert.equal(E.poNeedsAppr(baseOrg({ purchaseCfg: { approvalLimit: 1000 } }), 300), false, 'بلا تهيئة: الحد القديم');
@@ -2094,7 +2094,7 @@ test('v49.5 MQ-059 مسارات الاعتماد: مستويات بحدود مب
 
 test('v50.0 المرحلة 05 منظومة التقارير: مواصفة واحدة ⇒ طباعة وExcel بصيغ وCSV بأرقام متطابقة، والصيغ تغطي صفوف البيانات بالضبط', async () => {
   const org = baseOrg({ company: { name: 'مطعم النموذج', taxNumber: '300000000000003' } });
-  const spec = { id: 'demo', title: 'مصروفات الفروع', sub: 'نوفمبر 2026', template: 'statement', lang: 'ar', meta: { user: 'مجاهد', source: 'مُكتسَب v50.0', at: '2026-11-19T10:00:00Z' }, filters: [['الفرع', 'الكل']],
+  const spec = { id: 'demo', title: 'مصروفات الفروع', sub: 'نوفمبر 2026', template: 'statement', lang: 'ar', meta: { user: 'ماهر', source: 'مُكتسَب v50.0', at: '2026-11-19T10:00:00Z' }, filters: [['الفرع', 'الكل']],
     columns: [{ key: 'name', label: 'البند' }, { key: 'q', label: 'الكمية', type: 'qty', total: 'sum' }, { key: 'amt', label: 'المبلغ', type: 'money', total: 'sum' }],
     groups: [{ label: 'الشمال', rows: [{ name: 'كهرباء', q: 1, amt: 1200.5 }, { name: 'ماء', q: 2, amt: 300 }] }, { label: 'الجنوب', rows: [{ name: 'كهرباء', q: 1, amt: -50 }] }] };
   assert.deepEqual(E.rptTotals(spec), { q: 4, amt: 1450.5 });
@@ -2113,7 +2113,7 @@ test('v50.0 المرحلة 05 منظومة التقارير: مواصفة واح
   assert.equal(csv.charCodeAt(0), 0xFEFF, 'BOM للعربية'); assert.match(csv, /الإجمالي,4,1450\.5/);
   const html = E.rptHtml(org, spec);
   assert.match(html, /thead\{display:table-header-group\}/, 'رأس الجدول يتكرر في كل صفحة');
-  assert.match(html, /counter\(page\)/, 'ترقيم الصفحات'); assert.match(html, /طبعه: مجاهد/); assert.match(html, /300000000000003/);
+  assert.match(html, /counter\(page\)/, 'ترقيم الصفحات'); assert.match(html, /طبعه: ماهر/); assert.match(html, /300000000000003/);
   assert.match(html, /\(50\.00\)/, 'السالب بين قوسين'); assert.match(html, /1,450\.50/);
   assert.match(E.rptHtml(org, { ...spec, lang: 'en', orientation: 'landscape', paper: 'A3' }), /size:A3 landscape[\s\S]*dir="ltr"|dir="ltr"[\s\S]*size:A3 landscape/);
 });
@@ -2135,7 +2135,7 @@ test('v50.1 المرحلة 06 «مهامي»: ما ينتظر المستخدم �
   const fin = (me) => (E.myWorkGroups(org, ops, me, org.branches).find(g => g.cat === 'fin') || { items: [] }).items.map(e => e.id.split(':').slice(0, 2).join(':'));
   assert.ok(fin({ id: 'u9', name: 'سعد', role: 'accountant' }).includes('fin:je'), 'محاسب آخر يرى القيد');
   assert.ok(!fin({ id: 'u7', name: 'منى', role: 'accountant' }).includes('fin:je'), 'المنشئ لا يراه');
-  assert.ok(fin({ id: 'u1', name: 'مجاهد', role: 'general_management' }).includes('fin:po'), 'المالك يرى أمر الشراء المعلّق');
+  assert.ok(fin({ id: 'u1', name: 'ماهر', role: 'general_management' }).includes('fin:po'), 'المالك يرى أمر الشراء المعلّق');
   assert.deepEqual(E.myWorkGroups(org, ops, { id: 'c', name: 'نورة', role: 'cashier', branchId: 'b1' }, org.branches).filter(g => g.cat === 'fin'), [], 'الكاشير لا يرى المالية');
 });
 
