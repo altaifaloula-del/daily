@@ -34,3 +34,21 @@ test('H3c الأداة على المحاكي: جاف بلا كتابة، ثم ن
   assert.deepEqual((await S.pending('e1', 'b1')).map(d => d.id), ['r1']);
   const again = run(['--apply', '--confirm=' + PID]); assert.match(again, /للنقل: 0/, 'لا تكرار');
 });
+
+test('v56.325 التشغيل التجريبي من GitHub (--report): بلا مفتاح الخادم، ولا معرّفات في المخرجات، والتقرير في السجل المحمي', { skip }, async () => {
+  const P2 = 'hrmig-dry', R2 = 'projects/' + P2 + '/databases/(default)', api2 = 'http://' + H + '/v1/' + R2 + '/documents';
+  const put2 = (p, f) => fetch(api2 + '/' + p, { method: 'PATCH', headers: { authorization: 'Bearer owner', 'content-type': 'application/json' }, body: JSON.stringify({ fields: f }) });
+  await put2('platform/rms8_core', head({ ledgerEntries: [{ kind: 'salary_payout', partnerKey: 'emp:e1', month: '2026-11', debit: 4000 }], advances: [] }));
+  await put2('platform/rms8_br_b1', head({ hrSignDocs: [
+    { id: 'p1', branchId: 'b1', employeeId: 'e1', docType: 'payslip', month: '2026-11', amount: 4000, status: 'pending' },
+    { id: 'pX9', branchId: 'b1', employeeId: 'e2', docType: 'payslip', month: '2026-11', amount: 10, status: 'pending' }] }));
+  const env = { ...process.env, PROJECT_ID: P2 }; delete env.HR_SIGN_KEY;
+  const out = execFileSync(process.execPath, [path.join(root, 'scripts/hr-slips-migrate.mjs'), '--report'], { env, encoding: 'utf8' });
+  assert.match(out, /تشغيل جاف/); assert.doesNotMatch(out, /pX9|p1\b/, 'لا معرّفات في سجل عام'); assert.match(out, /كُتب التقرير/);
+  const S = firestoreHrStore({ api: 'http://' + H + '/v1/' + R2, root: R2, token: async () => 'owner' });
+  const rep = await S.get('hr_slip_log/dryrun_last');
+  assert.equal(rep.kind, 'dryrun'); assert.equal(rep.total, 2); assert.equal(rep.toMove, 1); assert.deepEqual(rep.mismatches.map(m => [m.id, m.why]), [['pX9', 'no-payout']]);
+  assert.ok(!JSON.stringify(rep).includes('4000'), 'بلا مبالغ');
+  assert.equal(await S.get('hr_slips/p1'), null, 'التجريبي لا ينقل');
+  assert.throws(() => execFileSync(process.execPath, [path.join(root, 'scripts/hr-slips-migrate.mjs'), '--apply', '--confirm=' + P2], { env, encoding: 'utf8', stdio: 'pipe' }), /HR_SIGN_KEY/, 'النقل الفعلي يتطلب المفتاح');
+});
