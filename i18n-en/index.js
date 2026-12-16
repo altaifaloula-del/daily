@@ -163,6 +163,8 @@ import * as P110 from './b103-bank-links.js';   // v56.317 (كان v56.290 ثم 
 parts.push(P110);
 import * as P142 from './b132-home-hero.js';   // v56.332 رأس الرئيسية: لوحة البيانات مع التحية والتاريخ الهجري، وبحث «/» في الصفحة
 parts.push(P142);
+import * as P121 from './b104-so-flow.js';   // v56.300 أوامر البيع والتسليم (b104/P121)
+parts.push(P121);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;

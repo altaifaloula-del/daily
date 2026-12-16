@@ -1,0 +1,25 @@
+{
+ "commit": "75a801eea696518dd70c2d6acac779f1242d054c",
+ "by": "design-quality-auditor",
+ "author": "claude-code-main-session",
+ "date": "2026-12-16",
+ "verdict": "PASS",
+ "issues": [
+  "مغلق — D4-5: تسمية مبلغ تنبيه soawait صارت «بقيمة بيع غير مفوترة (مع خدماتها) X قبل الضريبة» وبالإنجليزية «uninvoiced sales value (including their services) X before VAT … their cost is recognised in this month without the related revenue» (App.jsx:5452، i18n-en/b104-so-flow.js:151-152 و:182)",
+  "مغلق — D2-1: زر طباعة إذن التسليم/الإرجاع 44×44 والأيقونة 14×14 على 390 (الجولة 3)",
+  "مغلق — D2-3: عمود المطبوع موحد «الكمية المطلوبة» (الجولة 3)",
+  "منخفضة — مفتوحة لا تمنع — D3-1: أيقونة Undo2 في زر «إرجاع» تنهار على 390 لغياب flexShrink:0، وارتفاع الزر 38px (mods/pos/SalesOrders.jsx:106)",
+  "منخفضة — مفتوحة لا تمنع — D2-2 وD2-4 وD2-5 وD2-6 كما في الجولة 2",
+  "منخفضة — مفتوحة لا تمنع — في نص التنبيه العربي يظهر الشهر «2026-01» بصريًا «01-2026» بسبب ثنائية الاتجاه (لقطة soawait-ar-390)؛ سابق لهذه الجولة ولم يغيّره الفرق"
+ ],
+ "evidence": [
+  "git diff a0631c15..75a801ee: App.jsx (نص soawait + soAwaitingAt للمحرك فقط) وi18n-en/b104-so-flow.js (المفتاح وRX) وtests/so-flow-300.test.mjs",
+  "probe r5 (Playwright، /tmp/dqa-r4/probe.mjs بعد إعادة بناء tests/.cache/ui، والتحقق من وجود النص الجديد في الحزمة): ar/en × 390/1440 — n=1، clip=false، pageHScroll=0، pageerror=[]، dir rtl/ltr، badge b-amber، الارتفاع 76.8/115.1px على 390 و38.4/57.6px على 1440، والنص الإنجليزي مترجم بالكامل؛ المبلغ 350 = 3×100 + خدمة 50",
+  "لقطات خارج المستودع: /tmp/dqa-r4/shots/soawait-{ar,en}-{390,1440}.png وcloselist-*.png",
+  "node --test tests/i18n-gate.test.mjs: 9/9 نجح",
+  "design-lint نجح (exit 0)",
+  "git checkout -- PROJECT_AUDIT test-results بعد الفحص؛ الحالة نظيفة",
+  "جولات تصميم سابقة: 523c63fd FAIL (الجولة 1)، a898f157 FAIL (الجولة 2، D2-1)، 974b8944 PASS (الجولة 3)، a0631c15 PASS (الجولة 4، D4-5 مفتوحة)",
+  "المراجعة المحاسبية المستقلة (accounting-validation-agent): الجولة 2 CONDITIONAL على a898f157، الجولة 3 PASS على 974b8944، الجولة 4 CONDITIONAL على a0631c15، الجولة 5 PASS على 75a801ee"
+ ]
+}
