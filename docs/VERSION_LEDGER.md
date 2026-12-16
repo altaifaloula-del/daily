@@ -226,3 +226,4 @@ node scripts/reserve-version.mjs "موضوع العمل"
 | v56.322 | محجوز | claude/act-log-on | سجل النشاط مفعل للجميع افتراضيا (قرار المالك) |
 | v56.325 | محجوز | claude/hr-slips-dryrun-1797 | حجب بيانات الموظفين H4: التشغيل التجريبي لأداة النقل من GitHub وعرض تقريره في البطاقة |
 | v56.268 | محجوز | claude/mcp-je-controls | AC-7 ضوابط قيد Claude المقترح (المرحلة 1 من خريطة البناء) |
+| v56.331 | محجوز | claude/mcp-je-controls | AC-7 ضوابط قيد Claude المقترح — بدل v56.268 الذي سبقه main |
