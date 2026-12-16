@@ -97,7 +97,9 @@ export function hrpMerge(short, parts) {
 
 // هل حمّل هذا الجهاز ما يلزم لحساب الرواتب وترحيلها؟ (الرواتب + الجنسية، لأن نسب التأمينات تعتمد على الجنسية)
 //   مطفأ أو نسخ مزدوج ⇒ دائمًا نعم (كما كان)؛ وضع الفصل فقط يشترطهما.
+let _hrpModeUnknown = false;   // تعذّرت قراءة مستند الوضع قبل أي قراءة ناجحة (المرحلة الثانية)
 export function hrpPayrollReady(org, loaded) {
+  if (org && org.hrPii && (org.hrPii.incon || (_hrpModeUnknown && org.hrPii.on !== undefined))) return false;   // غير متسق أو وضع مجهول ⇒ لا رواتب (مدقق الأمن، المرحلة الثانية)
   if (hrpMode(org) !== 'split') return true;   // مطفأ أو نسخ مزدوج: مستند المنشأة ما زال كاملًا (كما كان)
   const l = loaded || [];
   return l.includes('sal') && l.includes('nat');
@@ -189,6 +191,8 @@ export const HRP_PAY_MSG = 'لم يُحفظ: قيود الرواتب والمخ�
 /* حالة الجهاز الحالية للحارس في الوحدات (مثل مخالصة نهاية الخدمة التي تحفظ المنشأة قبل القيد) — على نمط grrSetOn */
 let _hrpEls = [];
 export const hrpSetLoaded = (els) => { _hrpEls = Array.isArray(els) ? els.slice() : []; };
+// مدقق الأمن (المرحلة الثانية 3): تعذّرت قراءة مستند الوضع على جهاز يحمل مرآة ⇒ لا جاهزية للرواتب حتى قراءة ناجحة (لا افتراض)
+export const hrpSetModeUnknown = (v) => { _hrpModeUnknown = !!v; };
 export const hrpReadyNow = (org) => hrpPayrollReady(org, _hrpEls);
 
 // v56.239: نسخة المنشأة لما يُحفظ على الجهاز (اللقطات اليومية ولقطات ما قبل التفريغ) — وضع الفصل ⇒ البطاقة المختصرة فقط
@@ -273,4 +277,61 @@ export function hrpTotAge(org, nowMs) {
   const at = org && org.hrPii && org.hrPii.totAt; if (!at) return null;
   const days = Math.floor(((nowMs || Date.now()) - Date.parse(at)) / 86400000);
   return { at: String(at).slice(0, 10), days, stale: days > 30 };
+}
+
+/* ===== v56.303 (H4، قرار المالك 2026-12-15: «موافق على التوصيات») — فحص الجاهزية قبل التحويل إلى وضع الفصل =====
+   لا تحويل إلا بعد اكتمال كل البنود: النسخ المزدوج مُفعّل، والمستندات المحمية مطابقة لمستند المنشأة، وكل الأجهزة على إصدار يدعم الفصل
+   (التحديث الإجباري — توصية مدقق الأمن: التجريد في الواجهة)، ودورة رواتب كاملة بعد بدء النسخ المزدوج، والخادم مضبوط، ونقل المستندات القائمة نُفّذ. */
+/** مدقق الأمن H4-1: الخروج من الفصل (إلى مزدوج أو مطفأ) يُخزّن المنشأة مدموجةً كاملةً — فلا يُسمح إلا وكل العناصر محمّلة فعلًا،
+ *  وإلا خُزّن مستند ناقص ثم كُتب الناقص فوق المستندات المحمية */
+export const hrpLeaveSplitBlocked = (prevOrg, nextOrg, loadedEls) => hrpMode(prevOrg) === 'split' && hrpMode(nextOrg) !== 'split' && !hrpAllLoaded(loadedEls);
+export const HRP_SPLIT_CV = 586200;   // v56.262 — أول إصدار يجرّد نسخ الفروع
+const nextMonth = (ym) => { const [y, m] = ym.split('-').map(Number); return m === 12 ? (y + 1) + '-01' : y + '-' + String(m + 1).padStart(2, '0'); };
+/** أول شهر كامل بعد بدء النسخ المزدوج (إن بدأ يوم 1 فهو شهره) */
+export function hrpFullMonth(dualAt) {
+  const s = String(dualAt || ''); if (!/^\d{4}-\d{2}-\d{2}/.test(s)) return '';
+  return s.slice(8, 10) === '01' ? s.slice(0, 7) : nextMonth(s.slice(0, 7));
+}
+export function hrpSplitChecks({ org, parts, els, release, ledgerEntries, srvReady, migrated }) {
+  const H = (org && org.hrPii) || {};
+  const all = hrpAllLoaded(els);
+  const want = all ? hrpSplitOrg(org).parts : {};
+  const diff = all ? HRP_ELS.filter(el => !sameJ(want[el], (parts || {})[el])) : HRP_ELS.slice();
+  const fm = hrpFullMonth(H.dualAt);
+  const paid = !!fm && (ledgerEntries || []).some(e => e && e.kind === 'salary_payout' && e.status !== 'void' && String(e.month || '') >= fm);
+  return [
+    { k: 'dual', ok: hrpMode(org) === 'dual', ar: 'النسخ المزدوج مُفعّل' },
+    { k: 'sync', ok: all && !diff.length, ar: 'المستندات المحمية مطابقة لبيانات الموظفين', why: !all ? 'لم تُحمَّل كل العناصر على هذا الجهاز' : diff.length ? 'تختلف: ' + diff.map(e => HRP_LABEL[e].ar).join('، ') : '' },
+    { k: 'release', ok: ((release && release.minCv) || 0) >= HRP_SPLIT_CV, ar: 'كل الأجهزة ملزمة بإصدار يدعم الفصل (v56.262 فأحدث)' },
+    { k: 'cycle', ok: paid, ar: 'دورة رواتب كاملة بعد بدء النسخ المزدوج', why: fm ? 'يلزم صرف رواتب شهر ' + fm + ' أو بعده' : 'لم يبدأ النسخ المزدوج' },
+    { k: 'server', ok: srvReady === true, ar: 'خادم التوقيع مضبوط (مفتاح الخادم)' },
+    { k: 'migrate', ok: !!migrated, ar: 'نُقلت المستندات القائمة إلى السجل المحمي' }
+  ];
+}
+
+/* ===== v56.308 (H4 المرحلة الثانية، قرار المالك 2026-12-16) — المرجع مستند platform/hrmode (تفرضه القواعد: مسؤول بخطوتين، انتقال خطوة واحدة) =====
+   md: { mode, dualAt, splitAt } كما قُرئ (التواريخ نص ISO)، أو null = المستند غائب ⇒ مطفأ، أو undefined = تعذّرت القراءة ⇒ النسخة المخزّنة في المنشأة كما هي
+   (لا يُفترض «مطفأ» عند انقطاع لحظي: جهاز مركزي في الفصل يظن الحجب مطفأ قد يحسب الرواتب ببطاقات مختصرة). */
+export function hrModeApply(org, md) {
+  if (!org || md === undefined) return org;
+  const docMode = md && ['dual', 'split'].includes(md.mode) ? md.mode : 'off';
+  const cur = org.hrPii || {}; const { incon: _i, ...base } = cur;
+  // مدقق الأمن (إعادة المراجعة 1/2): مرآة «فصل» والمرجع غير الفصل ⇒ «غير متسق»: لا تُمنح المرآة سلطة التفعيل، ولا يُحفظ شيء من المنشأة
+  //   إلا «المزامنة» الصريحة (مسؤول بخطوتين)؛ والعرض «فصل» مقيّد (لا جاهزية رواتب) — فلا حبس ولا تفعيل بتعديل المرآة
+  if (hrpMode(org) === 'split' && docMode !== 'split') {
+    const nx = { ...base, on: true, mode: 'split', slipSrv: docMode !== 'off', incon: docMode };
+    return { ...org, hrPii: nx };
+  }
+  const nx = docMode === 'off' ? { ...base, on: false, slipSrv: false }
+    : { ...base, on: true, mode: docMode, slipSrv: true, ...(md && md.dualAt ? { dualAt: String(md.dualAt).slice(0, 10) } : {}) };
+  return (!('incon' in cur) && cur.on === nx.on && cur.mode === nx.mode && cur.slipSrv === nx.slipSrv && cur.dualAt === nx.dualAt) ? org : { ...org, hrPii: nx };
+}
+/** جسم المنشأة المخزّن خالٍ من البيانات الحساسة (مختصر فعلًا) — يُدمج بالعناصر عند المزامنة؛ وإلا فهو كامل ولا يُدمج فوقه (أجزاء قد تكون قديمة) */
+export function hrpBodyShort(org) { const p = hrpSplitOrg(org || {}).parts || {}; return !Object.values(p).some(x => x && Object.keys(x).some(k => k !== '__reqs')); }
+/** المستند المخزّن مختصر إن كانت نسخته أو الوضع الفعلي «فصلًا» (تأخر المرآة لحظة الانتقال) ⇒ يُدمج بالعناصر دائمًا قبل العرض والحفظ */
+export const hrpSplitAny = (raw, eff) => hrpMode(raw) === 'split' || hrpMode(eff) === 'split';
+export const hrpAsSplit = (o) => (o ? { ...o, hrPii: { ...(o.hrPii || {}), on: true, mode: 'split' } } : o);
+export function hrpViewAny(raw, eff, parts) {
+  if (!eff || !hrpSplitAny(raw, eff)) return hrpView(eff, parts);
+  return { ...hrpView(hrpAsSplit(eff), parts), hrPii: eff.hrPii };
 }

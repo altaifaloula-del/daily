@@ -25,7 +25,7 @@ import { providerConfig, mountProvider, writeTenantStatus } from './server-provi
 import { mountUserAdmin } from './server-users.js';
 import { mountLedger } from './server-ledger.js';
 import { mountComms } from './server-comms.js';   // v56.50 إرسال الرسائل للعملاء (المحوّل التجريبي وحده)
-import { mountHrSign, firestoreHrStore } from './server-hrsign.js';   // v56.252 (H3a) توقيع القسائم عبر الخادم — مطفأ (org.hrPii.slipSrv + HR_SIGN_KEY)
+import { mountHrSign, firestoreHrStore } from './server-hrsign.js';   // v56.252 (H3a) توقيع القسائم عبر الخادم — مطفأ (platform/hrmode + HR_SIGN_KEY)
 import { mountPosCredit } from './server-poscredit.js';   // v56.46 تفويض البيع الآجل من نقطة البيع   // v56.15 D5 الترحيل إلى الدفتر المخزّن من الخادم
 import { mountPosDevices } from './server-posdev.js';
 import { mountAppSettings } from './server-appsettings.js';   // v56.72 تفويض تعديل إعدادات التطبيق (مفاتيح بعينها عبر الخادم)   // v56.54 سجل أجهزة نقطة البيع بأرقام فريدة
