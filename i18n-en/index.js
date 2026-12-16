@@ -143,7 +143,7 @@ import * as P103 from './b91-pos-barcode.js';   // v56.293 المعارض م1: �
 parts.push(P103);
 import * as P105 from './b101-hr-pii-h4.js';   // v56.303 حجب بيانات الموظفين H4: بطاقة التشغيل
 parts.push(P105);
-import * as P109 from './b102-act-log.js';   // v56.297 سجل النشاط لمستندات المبيعات والعملاء
+import * as P109 from './b102-act-log.js';   // v56.316 سجل النشاط لمستندات المبيعات والعملاء
 parts.push(P109);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));

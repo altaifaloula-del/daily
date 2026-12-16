@@ -1,4 +1,4 @@
-/* v56.297 — سجل النشاط لكل مستند (org.actLog.sales، مطفأ افتراضيًا). شروط security-auditor الإلزامية 4–8 و10. كل البيانات وهمية. */
+/* v56.316 — سجل النشاط لكل مستند (org.actLog.sales، مطفأ افتراضيًا). شروط security-auditor الإلزامية 4–8 و10. كل البيانات وهمية. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

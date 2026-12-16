@@ -1,4 +1,4 @@
-/* دفعة الترجمة b102 (P109) — v56.297 «سجل النشاط» لمستندات المبيعات والعملاء (مطفأ افتراضيًا org.actLog.sales). لا مفتاح موجود سابقًا يُستبدل. */
+/* دفعة الترجمة b102 (P109) — v56.316 «سجل النشاط» لمستندات المبيعات والعملاء (مطفأ افتراضيًا org.actLog.sales). لا مفتاح موجود سابقًا يُستبدل. */
 const EN_ = {
 "سجل النشاط لمستندات المبيعات والعملاء": "Activity log for sales documents and contacts",
 "زر «سجل النشاط» في فاتورة المبيعات وإشعاراتها وعرض السعر وبطاقة العميل/المورد: من فعل ماذا ومتى لهذا المستند وحده. قرّاء سجل التدقيق يرون إدخالاته، وغيرهم يرى ما هو مكتوب في المستند نفسه فقط. قراءة فقط — لا يغيّر أي بيانات.": "An “Activity log” button on sales invoices and their notes, quotes and customer/supplier cards: who did what and when for that document alone. Audit-log readers see its entries; others see only what is written in the document itself. Read-only — changes no data.",

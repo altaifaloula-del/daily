@@ -1,5 +1,5 @@
 import { mqSymbolShapes, mqPoints } from './brand-geom.js';   // v56.0 (إعادة التسمية) هندسة رمز مُكتسَب (البوصلة)
-import { alFetchCore, alSetFetcher, alFeedSet, alCacheClear, actLogOn } from './act-log.js';   // v56.297 سجل النشاط لكل مستند (org.actLog.sales، مطفأ افتراضيًا)
+import { alFetchCore, alSetFetcher, alFeedSet, alCacheClear, actLogOn } from './act-log.js';   // v56.316 سجل النشاط لكل مستند (org.actLog.sales، مطفأ افتراضيًا)
 import { bdayUsable } from './att-geo-consent.js';   // v56.230 تاريخ الميلاد بموافقة العميل (org.uiCfg.bdayConsent، مطفأ افتراضيًا)
 import React, { useState, useEffect, useMemo, useRef, useCallback, useLayoutEffect, useId } from 'react';
 import { createPortal } from 'react-dom';
@@ -1323,7 +1323,7 @@ function dirOf(org) {
     // v56.77 (خلل قائم منذ v56.4): مفاتيح نسخ السجلات المحمية — منطقية فقط، بلا مفاتيح القراءة — كانت غائبة عن الدليل فلا تنسخ أجهزة الفروع فواتير نقطة البيع ولا سجلات المخزون
     ...dirRecSwitches(org),
     appsCfg: org.appsCfg || {},
-    ...(actLogOn(org) ? { actLog: { sales: true } } : {}),   // v56.297: مفتاح سجل النشاط (منطقي وحده) لأجهزة الفروع
+    ...(actLogOn(org) ? { actLog: { sales: true } } : {}),   // v56.316: مفتاح سجل النشاط (منطقي وحده) لأجهزة الفروع
     uiCfg: uiCfgDir(org),   // v56.86: مفتاح «شرح الأقسام خلف i» (منطقي وحده) — كي تتبع أجهزة الفروع إعداد المنشأة
     // v24.0: إعدادات HR غير الحساسة التي تحتاجها شاشات الفروع (سماحية التأخير، أوزان الدرجة، قواعد النقاط، أهداف KPI)
     hrPolicies: org.hrPolicies || {}, pointsRules: org.pointsRules || {}, kpiTargets: org.kpiTargets || {}, rewardTiers: org.rewardTiers || {}, trainingPrograms: org.trainingPrograms || [], roleKpis: org.roleKpis || [],
@@ -5918,7 +5918,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.308';
+const APP_VER = 'v56.316';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -6191,13 +6191,13 @@ function PlatformApp() {
      الآن: جلب كامل مرة عند الدخول، ثم الجديد فقط (بعد آخر وقت خادم معروف بتداخل دقيقة، حتى 50) كل دقيقة والتبويب ظاهر،
      وكل 15 دقيقة والتبويب مخفي إن كانت تنبيهات النشاط مفعّلة على الجهاز، وإلا يتوقف حتى عودته. الرفض بالقواعد يوقف التحديث. */
   const auditGo = useRef(null);
-  useEffect(() => { alCacheClear(); alFeedSet(null, false, ''); }, [me && (me.id || me.email)]);   // v56.297 (security-auditor 8): ذاكرة سجل النشاط تُمسح عند الخروج أو تبديل الحساب
+  useEffect(() => { alCacheClear(); alFeedSet(null, false, ''); }, [me && (me.id || me.email)]);   // v56.316 (security-auditor 8): ذاكرة سجل النشاط تُمسح عند الخروج أو تبديل الحساب
   useEffect(() => { if (!me || !auditReader) { setAuditFeed(null); alFeedSet(null, false, ''); auditGo.current = null; return; }
     const P = auditPoller({ fetch: auditFetch, onFeed: (f, m) => { setAuditFeed(f); alFeedSet(f, !!(m && m.whole), me.id || me.email); }, quotaUntil: () => cloud.quotaUntil(), hidden: () => typeof document !== 'undefined' && document.hidden,
       notify: () => { if (!(ROLES[me.role] || {}).admin) return false; const c = notifyCfg(); return !!c.on && c.cats.act !== false; } });
     auditGo.current = P.go; P.start(); document.addEventListener('visibilitychange', P.onVis);
     return () => { P.stop(); auditGo.current = null; document.removeEventListener('visibilitychange', P.onVis); }; }, [me, auditReader]);
-  useEffect(() => { if (auditTick) alCacheClear(); }, [auditTick]);   // v56.297: حفظ من هذا الجهاز ⇒ ذاكرة سجل النشاط تُبطَل
+  useEffect(() => { if (auditTick) alCacheClear(); }, [auditTick]);   // v56.316: حفظ من هذا الجهاز ⇒ ذاكرة سجل النشاط تُبطَل
   useEffect(() => { if (!auditTick) return; const h = setTimeout(() => { if (auditGo.current) auditGo.current(); }, 1500); return () => clearTimeout(h); }, [auditTick]);   // حفظ من هذا الجهاز ⇒ الجديد فقط
   // السجل كما يُعرض: المحصّن (لقرّائه) + ما بقي في النبض قبل الترحيل؛ وفي وضع Firestore لا يُعرض لغير قرّائه
   const pulseA = useMemo(() => {
@@ -20564,7 +20564,7 @@ async function auditFetch(max = 300, sinceMs = 0) {
         actionType: d.actionType || '', targetType: d.targetType || '', targetId: d.targetId || '', title: d.title, details: d.details || '', legacy: !!d.legacy, verified: !d.legacy }; });
   } catch (e) { cloud.noteQuota(e); return e && (e.code === 'permission-denied' || e.code === 'PERMISSION_DENIED') ? { denied: true } : null; }   // v56.78.1: الرفض وحده يوقف التحديث؛ المهلة/الشبكة/الحصة ⇒ إعادة في الموعد
 }
-/** v56.297 — سجل النشاط لمستند واحد: where targetId in [...] orderBy at desc limit 50 (فهرس مركّب audit_log: targetId ASC, at DESC).
+/** v56.316 — سجل النشاط لمستند واحد: where targetId in [...] orderBy at desc limit 50 (فهرس مركّب audit_log: targetId ASC, at DESC).
  *  نمط أخطاء auditFetch نفسه (في alFetchCore): الحصة تُسجَّل عند resource-exhausted فقط، {denied} عند permission-denied، null لغيرهما (ومنه failed-precondition قبل نشر الفهرس) بلا إعادة تلقائية.
  *  بلا Firestore ⇒ { local: true } (السجل في النبض). القواعد لم تتغير: لا يقرؤه إلا المدير والأدوار الأربعة. */
 async function auditFetchFor(ids, prev) {
