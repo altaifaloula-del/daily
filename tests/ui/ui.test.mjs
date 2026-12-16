@@ -12744,3 +12744,41 @@ test('v56.325 تقرير التشغيل التجريبي لأداة النقل �
   await p.screenshot({ path: dir + '/01-dryrun-report.png' });
   assert.deepEqual(errs, []); await ctx.close();
 });
+
+test('v56.338 الرموز الموحّدة: مطفأة افتراضيًا، والتفعيل يعطي فاتورة المبيعات الجديدة INV بالعدّاد نفسه ويبقي القديم، والبحث يجد الاثنين', async () => {
+  { const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/SystemPanel/admin');
+    assert.equal(await p.locator('[data-doccodes]').isChecked(), false, 'مطفأة افتراضيًا'); assert.equal(await p.locator('[data-doccodes-inv]').count(), 0);
+    await p.locator('[data-doccodes]').click(); await p.waitForTimeout(300);
+    assert.equal(await p.evaluate(() => window.curOrg.docNo.codes), true); assert.match(await say(p), /فُعّلت الرموز الموحّدة/);
+    assert.match(await p.locator('[data-docno-card]').innerText(), /MISC-\d{4}-000001[\s\S]*BILL-\d{4}-000001[\s\S]*INV-\d{4}-00001/);
+    if (process.env.SHOT338) await p.locator('[data-docno-card]').screenshot({ path: process.env.SHOT338 + '-card.png' });
+    assert.deepEqual(errs, []); await ctx.close(); }
+  { const { p, errs, ctx } = await open({ viewport: { width: 1400, height: 1400 } }, 'live/SalesHub/bm');
+    await p.evaluate(() => window.as('admin')); await p.waitForTimeout(300);
+    await p.locator('button:has-text("فواتير المبيعات")').first().click(); await p.waitForTimeout(400);
+    await p.evaluate(() => window.setOrg(o => ({ ...o, docPlus: { on: true } }))); await p.waitForSelector('[data-sq]');
+    const issue = async (name) => {
+      await p.click('[data-sq-new]'); await p.fill('[data-sq-name]', name); await p.fill('[data-sq-desc]', 'وجبة غداء'); await p.fill('[data-sq-qty]', '2'); await p.fill('[data-sq-price]', '30');
+      await p.click('[data-sq-save]'); await p.waitForTimeout(300);
+      await p.locator('[data-sq-accept]').first().click(); await p.waitForSelector('[data-sq-convert]'); await p.locator('[data-sq-convert]').first().click(); await p.waitForTimeout(400);
+      await p.locator('button:has-text("إصدار وطباعة")').last().click(); await p.waitForTimeout(800);
+      const x = p.locator('button:has-text("إغلاق")'); if (await x.count()) { await x.first().click(); await p.waitForTimeout(300); } };
+    await issue('شركة الضيافة');   // قبل التفعيل: الصيغة القديمة
+    const before = await p.evaluate(() => JSON.stringify(window.cur.salesInvoices || []));
+    const old = JSON.parse(before).slice(-1)[0]; assert.match(old.no, /^فاتورة-\d{4}-\d{5}$/, 'قبل التفعيل كما كان: ' + old.no);
+    await p.evaluate(() => window.setOrg(o => ({ ...o, docNo: { codes: true } }))); await p.waitForTimeout(200);
+    await issue('مؤسسة الوليمة');
+    const L = await p.evaluate(() => window.cur.salesInvoices || []); const last = L.slice(-1)[0];
+    assert.equal(JSON.stringify(L.slice(0, JSON.parse(before).length)), before, 'الفواتير القديمة لم تُمس');
+    assert.equal(last.no, 'INV-' + String(last.date).slice(0, 4) + '-' + String(old.seq + 1).padStart(5, '0'), 'يكمل العدّاد: ' + last.no);
+    assert.equal(last.icv, old.icv + 1); assert.equal(last.pih, old.hash, 'سلسلة فاتورة مستمرة');
+    assert.equal(new Set(L.map(x => x.no)).size, L.length, 'لا تكرار');
+    assert.match(await p.evaluate(() => window.cur.salesQuotes.map(q => q.no).join(' ')), /^QT-\d{4}-\d{4} QT-\d{4}-\d{4}$/, 'عروض الأسعار بلا تغيير');
+    const inp = p.locator('input[placeholder^="ابحث بالرقم أو العميل"]');
+    const rowsNo = () => p.locator('table:has(th:has-text("المتبقي")) tbody tr td:first-child .num').allInnerTexts();
+    await inp.fill('inv-'); await p.waitForTimeout(250); assert.deepEqual(await rowsNo(), [last.no], 'inv يجد الجديد وحده');
+    await inp.fill(old.no); await p.waitForTimeout(250); assert.deepEqual(await rowsNo(), [old.no], 'والقديم يُوجد برقمه');
+    await inp.fill(''); await p.waitForTimeout(250);
+    if (process.env.SHOT338) await p.screenshot({ path: process.env.SHOT338 + '-sales.png' });
+    assert.deepEqual(errs, []); await ctx.close(); }
+});
