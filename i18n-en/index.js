@@ -165,6 +165,8 @@ import * as P121 from './b104-so-flow.js';   // v56.300 أوامر البيع و
 parts.push(P121);
 import * as P155 from './b145-doc-codes.js';   // v56.338 الرموز الموحّدة MISC / BILL / INV (b145/P155)
 parts.push(P155);
+import * as P130 from './b105-att-watch.js';   // v56.337 مؤشرات الحضور قبل اعتماد الرواتب (R1 المرحلة 1) (b105/P130)
+parts.push(P130);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;
