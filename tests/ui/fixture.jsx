@@ -9,13 +9,15 @@ const M = { ...M0, TenantBranding };   /* v56.0: شاشة هوية المنشأ�
 import { CSS } from '../../styles.js'; import { domI18n, setLangGlobal } from '../../i18n.js';
 import { setInfoTips, infoTipsOn } from '../../infotips.js';
 import { InfoTip, InfoNote } from '../../mods/ui/InfoTip.jsx';
+import { HrPiiModeCard } from '../../mods/admin/HrPiiModeCard.jsx';   // v56.263 #hrmode
 import { HrPiiPermCard } from '../../mods/admin/HrPiiPermCard.jsx'; import { hrpSetLoaded } from '../../hr-pii.js'; import { authApi } from '../../storage.js';   // v56.236 #hrperm[/nomfa]
+import { alSetFetcher, alFeedSet, alCacheClear } from '../../act-log.js'; window.__al = { alSetFetcher, alFeedSet, alCacheClear };   // v56.316 سجل النشاط: جالب بديل (رفض/فشل/صفحة) بلا Firestore
 import { AcctSkel } from '../../mods/ui/AcctSkel.jsx';   // v56.132 #skel/<tb|fs>[/from] — هيكل التحميل وحده (لقطات ووصولية)   // v56.86 شرح الأقسام خلف «i»: #…&itip يفعّله، وwindow.__itip(true|false) للتبديل
 // تاريخ محلي (مثل today() في المنصة) — toISOString يعطي تاريخ UTC فيختلف اليوم بين منتصف الليل و3 فجرًا بتوقيت الرياض
 const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); const dA = (k) => { const x = new Date(); x.setDate(x.getDate() - k); return iso(x); };
 const m = iso(new Date()).slice(0, 7);
-const B = [{ id: 'b1', name: 'المثال طيبة', isActive: true, defaultFloat: 300, shiftEndTime: '23:30' }, { id: 'b2', name: 'المثال النسيم', isActive: true, defaultFloat: 300 }, { id: 'b3', name: 'العليا', isActive: true }];
-const org = { ...M.emptyOrg({ name: 'شركة الطيف الأولى التجارية', taxNumber: '300000000000003' }), branches: B, taxCfg: { enabled: true, rate: 15 },
+const B = [{ id: 'b1', name: 'المثال الشمال', isActive: true, defaultFloat: 300, shiftEndTime: '23:30' }, { id: 'b2', name: 'المثال الجنوب', isActive: true, defaultFloat: 300 }, { id: 'b3', name: 'العليا', isActive: true }];
+const org = { ...M.emptyOrg({ name: 'مطاعم النموذج التجارية', taxNumber: '300000000000003' }), branches: B, taxCfg: { enabled: true, rate: 15 },
   uiCfg: { partyPick: false },   // v56.286: البحث بالاسم مُفعّل افتراضيًا في المنصة؛ يُطفأ هنا لاختبارات القوائم القديمة (selectOption)، واختبارات v56.286 تفعّله صراحةً
   employees: [{ id: 'e1', name: 'أحمد علي', branchId: 'b1', jobTitle: 'كاشير', baseSalary: 3000, housingAllowance: 750, transportAllowance: 300, hireDate: '2024-03-01', nationality: 'سعودي', iban: 'SA0380000000608010167519', idNumber: '1010101010', status: 'active' },
     { id: 'e2', name: 'سالم محمد الحربي', branchId: 'b2', jobTitle: 'طباخ رئيسي', baseSalary: 4000, housingAllowance: 1000, transportAllowance: 400, hireDate: '2023-01-15', nationality: 'مصري', status: 'active' },
@@ -23,7 +25,7 @@ const org = { ...M.emptyOrg({ name: 'شركة الطيف الأولى التجا
   partners: [{ id: 's1', name: 'مؤسسة اللحوم الطازجة للتجارة', type: 'supplier', vatNo: '300111222300003', phone: '0500000000' }, { id: 's2', name: 'شركة الخضار', type: 'supplier' }, { id: 'c1', name: 'شركة التموين المتحدة', type: 'customer' }],
   suppliers: [{ id: 's1', name: 'مؤسسة اللحوم الطازجة للتجارة' }, { id: 's2', name: 'شركة الخضار' }],
   products: [{ id: 'p1', name: 'برجر لحم دبل', sellPrice: 23, cat: 'وجبات', parts: [] }, { id: 'p2', name: 'بطاطس', sellPrice: 8, cat: 'وجبات', parts: [] }, { id: 'p3', name: 'عصير برتقال طازج', sellPrice: 12, cat: 'مشروبات', parts: [] }],
-  users: [{ id: 'u1', name: 'مجاهد', email: 'own@x.sa', role: 'system_admin' }, { id: 'u2', name: 'أحمد علي', email: 'c@x.sa', role: 'cashier', branchId: 'b1' }] };
+  users: [{ id: 'u1', name: 'ماهر', email: 'own@x.sa', role: 'system_admin' }, { id: 'u2', name: 'أحمد علي', email: 'c@x.sa', role: 'cashier', branchId: 'b1' }] };
 const cl = (id, b, k, rev, v, st) => ({ id, branchId: b, branchName: B.find(x => x.id === b).name, date: dA(k), status: st || 'approved', totalRevenue: rev, cashSales: rev * .6, cardSales: rev * .3, deliverySales: [{ appId: 'jahez', amount: rev * .1 }], expenses: [{ id: 'x' + id, categoryId: 'c1', categoryName: 'مشتريات خضار', amount: 120, isTaxable: true, paymentMethod: 'cash' }], totalExpenses: 120, variance: v, actualCashCount: 1000, expectedCashInSafe: 1000 - v, createdBy: 'أحمد علي', transferredToMainTreasury: 500, supplierPayments: [] });
 const ops0 = { ...M.emptyOps(),
   closings: [cl('c1', 'b1', 1, 9420, -70, 'submitted'), cl('c2', 'b2', 1, 8115.5, 0), cl('c3', 'b3', 2, 7324.5, -12), cl('c4', 'b1', 8, 9000, 0), cl('c5', 'b2', 30, 8000, 5)],
@@ -31,12 +33,12 @@ const ops0 = { ...M.emptyOps(),
   advances: [{ id: 'a1', employeeId: 'e1', employeeName: 'أحمد علي', branchId: 'b1', month: m, date: dA(3), type: 'advance', amount: 500, reason: 'سلفة' }],
   posShifts: [{ id: 's1', openedBy: 'أحمد علي', branchId: 'b1', date: dA(1), status: 'closed', diff: -15, total: 2400, n: 96, expected: 500, counted: 485 }],
   attendanceEvents: [{ id: 'ev1', employeeId: 'e1', type: 'in', at: dA(1) + 'T08:00:00' }, { id: 'ev2', employeeId: 'e1', type: 'out', at: dA(1) + 'T18:30:00' }],
-  transfers: [{ id: 't1', closingId: 'c2', date: dA(1), branchId: 'b2', branchName: 'المثال النسيم', amount: 500, status: 'pending', referenceNo: 'TR-1' }],
+  transfers: [{ id: 't1', closingId: 'c2', date: dA(1), branchId: 'b2', branchName: 'المثال الجنوب', amount: 500, status: 'pending', referenceNo: 'TR-1' }],
   notifications: [], purchaseOrders: [{ id: 'po1', poNo: 'PO-0001', supplierId: 's1', supplierName: 'مؤسسة اللحوم الطازجة للتجارة', status: 'pending', at: dA(1), lines: [] }] };
 
 // بيانات المخزون والمستودعات للتدفقات الحية (هدر، جرد أعمى، أسعار)
 const td = iso(new Date());
-org.warehouses = [{ id: 'wh-main', name: 'المستودع الرئيسي', kind: 'main', accCode: '160101', active: true }, { id: 'wh-b1', name: 'مستودع طيبة', kind: 'branch', branchId: 'b1', parentId: 'wh-main', accCode: '160102', active: true }];
+org.warehouses = [{ id: 'wh-main', name: 'المستودع الرئيسي', kind: 'main', accCode: '160101', active: true }, { id: 'wh-b1', name: 'مستودع الشمال', kind: 'branch', branchId: 'b1', parentId: 'wh-main', accCode: '160102', active: true }];
 org.items = [{ id: 'i1', name: 'لحم غنم', unit: 'كجم', cost: 40, isActive: true }, { id: 'i2', name: 'طماطم', unit: 'كجم', cost: 4, isActive: true }];
 org.purchaseCfg = { perpetualFrom: '2020-01' };
 org.products = [...org.products, { id: 'p9', name: 'مندي لحم', sellPrice: 60, parts: [{ itemId: 'i1', qty: 0.41, yield: 82 }, { itemId: 'i2', qty: 0.1 }] }];
@@ -47,13 +49,13 @@ window.__spg = (td) => { const d = (k) => { const x = new Date(td + 'T12:00:00')
   const o = (id, ph, nm, k, tot, br) => ({ id, no: id, branchId: br, date: d(k), at: d(k) + 'T12:00:00', total: tot, vat: 0, net: tot, status: 'paid', lines: [{ productId: 'p1', name: 'برجر', qty: 1, price: tot }], loyalty: { phone: ph, name: nm } });
   return [o('g1', '511111111', 'أحمد الحربي', 3, 2000, 'b1'), o('g2', '522222222', 'احمد الحربي', 5, 50, 'b1'), o('g3', '533333333', 'منى', 2, 80, 'b2'), o('g4', '511111111', 'أحمد الحربي', 10, 120, 'b1')]; };
 window.routes = [...Object.entries(M.HUBS).flatMap(([h, c]) => c.views.map(v => 'hub/' + h + '/' + v.id)), ...M.ACCT_SECTIONS.map(s => 'acct/' + s.v),
-  ...['Launcher', 'PosApp', 'Inventory', 'Partners', 'SalesHub', 'QrFeedback', 'MktGrowth', 'AppsCenter', 'BranchWarehouse', 'Admin', 'AuditView'].map(c => 'comp/' + c)];
+  ...['Launcher', 'PosApp', 'Inventory', 'Partners', 'SalesHub', 'QrFeedback', 'MktGrowth', 'AppsCenter', 'BranchWarehouse', 'Admin', 'AuditView', 'DataHub'].map(c => 'comp/' + c)];   // v56.312 لوحة البيانات
 const css = document.createElement('style'); css.textContent = CSS; document.head.appendChild(css);
 const dark = location.hash.includes('dark');
 document.body.innerHTML = '<div class="rms mode-' + (dark ? 'dark' : 'light') + ' thm-mizan' + (location.hash.includes('&rp') ? ' thm-restpro' : '') + (localStorage.getItem('rms8:lang') === 'en' ? ' lang-en" dir="ltr' : '') + '"><div class="page"><div class="page-inner" id=r></div></div></div>';
 if (localStorage.getItem('rms8:lang') === 'en') domI18n(true);
 window.__M = M;   // v45.6: لاختبار دوال الطباعة
-const ME = { admin: { id: 'u1', name: 'مجاهد', role: 'system_admin' }, ho: { id: 'u5', name: 'سارة', role: 'head_office' }, bm: { id: 'u3', name: 'خالد', role: 'branch_manager', branchId: 'b1' },
+const ME = { admin: { id: 'u1', name: 'ماهر', role: 'system_admin' }, ho: { id: 'u5', name: 'سارة', role: 'head_office' }, bm: { id: 'u3', name: 'خالد', role: 'branch_manager', branchId: 'b1' },
   bm2: { id: 'u4', name: 'سعد', role: 'branch_manager', branchId: 'b1' }, ctl: { id: 'u9', name: 'ريم', role: 'cost_controller' }, acc: { id: 'u7', name: 'منى', role: 'accountant' }, cs: { id: 'u8', name: 'نورة', role: 'cashier', branchId: 'b1' }, gm: { id: 'u6', name: 'فهد', role: 'general_management' },
   fin: { id: 'u10', name: 'ليلى', role: 'finance_department' }, rm: { id: 'u11', name: 'ماجد', role: 'regional_manager', branchId: 'b1' },
   dlg: { id: 'u12', name: 'هالة', email: 'dlg@x.sa', role: 'accountant' } };   // v56.72: مفوَّض إعدادات التطبيق (بريده للمطابقة)   // v56.63: المالية والإقليمي لاختبار ظهور فواتير المبيعات   // v56.50 gm: المدير العام
@@ -66,7 +68,7 @@ function Live() {
   // v56.0: الحفظ يبني على أحدث حالة (كما يقرأ writeOps أحدث نسخة سحابية) — كان يبني على نسخة الرسم الأخيرة فيمحو حفظٌ تالٍ في الدورة نفسها سابقَه
   const oRef = React.useRef(o); oRef.current = o; const setO2 = (v) => { oRef.current = typeof v === 'function' ? v(oRef.current) : v; setO(oRef.current); }; const [who, setWho] = React.useState(b || 'admin'); window.as = setWho;
   const [g, setG] = React.useState(org); window.curOrg = g; window.setOps = setO2; window.setOrg = setG;   // v39.0: حقن بيانات للاختبار
-  M.lypSetOn && M.lypSetOn(g);   // v56.37: كما في PlatformApp — مفتاح فصل أسماء الولاء
+  M.lypSetOn && M.lypSetOn(g); M.dhSetOn && M.dhSetOn(g);   // v56.312   // v56.37: كما في PlatformApp — مفتاح فصل أسماء الولاء
   M.icSetOn && M.icSetOn(g); M.pfSetOn && M.pfSetOn(g);   // v56.201/v56.206: كما في PlatformApp
   const [pu, setPu] = React.useState(base.pulse); window.setPulse = setPu;   // shell-proto-87: سجل تدقيق تجريبي لسجل النشاط
   const itOn = infoTipsOn(g); React.useLayoutEffect(() => { if (itOn || !location.hash.includes('&itip')) setInfoTips(itOn); }, [itOn]);   // v56.86 كما في PlatformApp
@@ -133,7 +135,16 @@ function HrPermHost() {
   const commitOrg = async (fn) => { window.__hrp.org = fn({}); return true; };
   return React.createElement('div', { style: { padding: 16, maxWidth: 1100 } }, React.createElement(HrPiiPermCard, { org: {}, me: ME.admin, commitOrg, say: (m) => { window.lastSay = m; } }));
 }
-if (kind === 'hrperm') el = React.createElement(HrPermHost);
+// v56.263 (H4): #hrmode — بطاقة تشغيل الحجب بحالة قابلة للتغيير وخادم بديل (window.__hm)
+function HrModeHost() {
+  const H = window.__hm = window.__hm || {}; authApi.mfaInfo = async () => ({ enrolled: true, used: true });
+  const [g, setG] = React.useState(H.org || { employees: [] }); const [o, setO] = React.useState(H.ops || {}); H.cur = { org: g, ops: o }; window.__hmSetOrg = setG; window.__hmSetOps = setO;
+  const commitOrg = async (fn) => { setG(x => fn(x)); return true; }; const commit = async (fn) => { setO(x => fn(x)); return true; };
+  const deps = { hrModeWrite: async (from, to) => (H.modeLog = [...(H.modeLog || []), [from, to]], H.modeFail ? { ok: false, why: 'رفضت قواعد الخادم' } : { ok: true }), loadRelease: async () => H.rel || null, hrsSlipAmounts: async () => new Map(Object.entries(H.slips || {})), tryGet: async (k) => ({ ok: true, value: (H.docs || {})[k] || { e: {} } }) };
+  return React.createElement('div', { style: { padding: 16, maxWidth: 1100 } }, React.createElement(HrPiiModeCard, { org: g, ops: o, me: ME.admin, commit, commitOrg, deps, say: (m) => { window.lastSay = m; } }));
+}
+if (kind === 'hrmode') el = React.createElement(HrModeHost);
+else if (kind === 'hrperm') el = React.createElement(HrPermHost);
 else if (kind === 'itip') el = React.createElement(ItipHost);
 else if (kind === 'skel') el = React.createElement('div', { className: 'mz-motion', style: { padding: 16 } }, React.createElement(AcctSkel, { kind: a || 'tb', hasFrom: b === 'from', head: React.createElement('span', { className: 'hint' }, 'من 2026-01-01 إلى 2026-11-30') }));
 else if (kind === 'gate') el = React.createElement(GateHost);

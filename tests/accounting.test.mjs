@@ -168,7 +168,7 @@ test('استيراد نقاط البيع: فاتورة لكل سطر — كشف 
     ['2026-11-01', 'فرع العليا', 'A2', '230', '30', 'مدى'],
     ['2026-11-01', 'فرع العليا', 'A2', '230', '30', 'مدى'],
     ['2026-11-01', 'فرع العليا', 'A3', '57.5', '7.5', 'جاهز'],
-    ['2026-11-02', 'فرع النسيم', 'B1', '46', '6', 'كاش'],
+    ['2026-11-02', 'فرع الجنوب', 'B1', '46', '6', 'كاش'],
     ['', '', '', '448.5', '', 'المجموع'],
   ];
   const d = E.piDetect(grid);
@@ -176,7 +176,7 @@ test('استيراد نقاط البيع: فاتورة لكل سطر — كشف 
   const apps = [{ id: 'jahez', n: 'جاهز' }];
   const payMap = {}; ['نقدي', 'مدى', 'جاهز', 'كاش'].forEach(v => { payMap[v] = E.PAY_GUESS(v, apps); });
   assert.deepEqual(payMap, { 'نقدي': 'cash', 'مدى': 'card', 'جاهز': 'app:jahez', 'كاش': 'cash' });
-  const r = E.piAggregate(grid, { ...d, brMap: { 'فرع العليا': 'b1', 'فرع النسيم': 'b2' }, payMap });
+  const r = E.piAggregate(grid, { ...d, brMap: { 'فرع العليا': 'b1', 'فرع الجنوب': 'b2' }, payMap });
   assert.equal(r.issues.dup, 1); assert.equal(r.issues.badDate, 1);
   assert.equal(r.days.length, 2);
   const a = r.days.find(x => x.branchId === 'b1');
@@ -351,7 +351,7 @@ const dAgo = (k) => { const d = new Date(TD + 'T12:00:00'); d.setDate(d.getDate(
 // تسعة أسابيع من الإغلاقات اليومية بمبيعات ثابتة حسب اليوم مع تذبذب طبيعي ±5%
 const closingsFor = (b, f) => Array.from({ length: 63 }, (_, k) => ({ id: b + k, branchId: b, date: dAgo(k), status: 'approved', totalRevenue: f(k), expenses: [] }));
 const normal = (k) => 5000 + (k % 7) * 300 + ((k * 37) % 11 - 5) * 50;
-const anOrg = () => baseOrg({ branches: [{ id: 'b1', name: 'العليا', isActive: true }, { id: 'b2', name: 'النسيم', isActive: true }] });
+const anOrg = () => baseOrg({ branches: [{ id: 'b1', name: 'العليا', isActive: true }, { id: 'b2', name: 'الجنوب', isActive: true }] });
 
 test('الأنماط الشاذة: نشاط طبيعي متذبذب ← لا تنبيهات', () => {
   const A = E.detectAnomalies(anOrg(), { closings: [...closingsFor('b1', normal), ...closingsFor('b2', normal)] }, { today: TD });
@@ -386,7 +386,7 @@ test('الإجراءات: إجراء من نمط شاذ يحمل مقياسه و
   const cl = closingsFor('b1', normal).map((c, k) => ({ ...c, expenses: k % 7 === 0 ? [{ categoryName: 'صيانة', amount: k < 7 ? 1500 : 400 }] : [] }));
   const ops = { closings: cl };
   const a = E.detectAnomalies(anOrg(), ops, { today: TD }).find(x => x.area === 'expense');
-  const act = E.actionFromAnomaly(anOrg(), ops, { name: 'مجاهد' }, a, { assignee: 'خالد' }, TD);
+  const act = E.actionFromAnomaly(anOrg(), ops, { name: 'ماهر' }, a, { assignee: 'خالد' }, TD);
   assert.equal(act.status, 'open'); assert.equal(act.src, 'anomaly'); assert.equal(act.assignee, 'خالد'); assert.equal(act.branchId, 'b1');
   assert.deepEqual(act.metric, { kind: 'expense_week', key: 'b1|صيانة', normal: 400, before: 1500 });
   assert.equal(act.srcKey, 'exp|b1|صيانة', 'بلا تاريخ اليوم');
@@ -623,16 +623,16 @@ test('استيراد فواتير نقاط البيع: «طريقة الدفع»
   const H = ['تاريخ', 'رقم الفاتورة', 'اسم العميل', 'الفرع', 'حالة الدفع', 'طريقة الدفع', 'الإجمالي الكلي', 'المدفوع', 'عدد الاصناف', 'رقم المرجع', 'تم الإنشاء بواسطة'];
   const row = (dt, no, br, st, pm, t) => [dt, no, 'عميل نقدي', br, st, pm, t, t, 1, 'r' + no, 'كاشير'];
   const grid = [H,
-    row('2026-11-09 05:10:00', '1', 'فرغ النسيم', 'مدفوع', 'نقدا', 10), row('2026-11-09 21:00:00', '2', 'فرغ النسيم', 'مدفوع', 'شبكة', 20),
-    row('2026-11-10 00:30:00', '3', 'فرغ النسيم', 'مدفوع', 'شبكة', 5),   // وردية ليلة 9
-    row('2026-11-10 07:00:00', '4', 'فرغ النسيم', 'مدفوع', 'نقدا', 7), row('2026-11-10 08:00:00', '5', 'فرغ النسيم', 'ملغاة', 'نقدا', 99),
-    row('2026-11-10 09:00:00', '4', 'فرغ النسيم', 'مدفوع', 'نقدا', 7),   // مكرر
+    row('2026-11-09 05:10:00', '1', 'فرغ الجنوب', 'مدفوع', 'نقدا', 10), row('2026-11-09 21:00:00', '2', 'فرغ الجنوب', 'مدفوع', 'شبكة', 20),
+    row('2026-11-10 00:30:00', '3', 'فرغ الجنوب', 'مدفوع', 'شبكة', 5),   // وردية ليلة 9
+    row('2026-11-10 07:00:00', '4', 'فرغ الجنوب', 'مدفوع', 'نقدا', 7), row('2026-11-10 08:00:00', '5', 'فرغ الجنوب', 'ملغاة', 'نقدا', 99),
+    row('2026-11-10 09:00:00', '4', 'فرغ الجنوب', 'مدفوع', 'نقدا', 7),   // مكرر
     [null, null, null, null, null, null, '148', '148', null, null, null]];
   const d = E.piDetect(grid);
   assert.equal(d.layout, 'invoice');
   assert.deepEqual([d.map.date, d.map.no, d.map.branch, d.map.pay, d.map.total, d.map.status], [0, 1, 3, 5, 6, 4], 'طريقة الدفع = العمود 5 لا حالة الدفع 4');
   const C = E.piCutoff(grid, d); assert.equal(C.cutoff, 5, 'فواتير حتى 00:59 ثم فجوة ثم تبدأ 05:00');
-  const cfg = { ...d, cutoff: C.cutoff, brMap: { 'فرغ النسيم': 'b1' }, payMap: { 'نقدا': 'cash', 'شبكة': 'card' } };
+  const cfg = { ...d, cutoff: C.cutoff, brMap: { 'فرغ الجنوب': 'b1' }, payMap: { 'نقدا': 'cash', 'شبكة': 'card' } };
   const A = E.piAggregate(grid, cfg);
   const by = Object.fromEntries(A.days.map(x => [x.date, [x.n, x.total, x.cash, x.card]]));
   assert.deepEqual(by, { '2026-11-09': [3, 35, 10, 25], '2026-11-10': [1, 7, 7, 0] });
@@ -669,7 +669,7 @@ test('الأيام المستوردة بلا إغلاق تدخل التحليل 
   const F = E.forecastSales(org, ops, { today: TD, days: 7 });
   assert.ok(F.branches[0].days.length === 7, 'التوقع يعمل من الاستيراد وحده');
   const A = E.buildAccounting(org, ops); assert.equal(A.entries.filter(e => e.src === 'إغلاق وردية').length, 1, 'الدفاتر من الإغلاق المرحّل فقط');
-  const d = E.importDraftClosing(org, imp[3], 'مجاهد');
+  const d = E.importDraftClosing(org, imp[3], 'ماهر');
   assert.equal(d.status, 'draft'); assert.equal(d.totalRevenue, 5000); assert.equal(d.cashSales, 2000);
   assert.deepEqual(d.deliverySales.map(x => [x.appId, x.amount, x.commissionAmount]), [['hs', 500, 100]]);
   assert.equal(E.buildAccounting(org, { closings: [d] }).entries.length, 0, 'المسودة لا تُقيَّد حتى تُرحَّل');
@@ -777,7 +777,7 @@ test('هندسة القائمة (كاسافانا-سميث): نجم/حصان ع�
 
 // ===== v40.4 — المرحلة 3: خطة التوفير =====
 test('خطة التوفير: فرص مقاسة فقط (هدر، فرق سعر عن أفضل سعر دُفع، خصومات يدوية) بمعدل 30 يومًا، والمتحقق = الأساس − الحالي', () => {
-  const org = baseOrg({ items: [{ id: 'i1', name: 'دجاج', unit: 'كجم', cost: 10 }], branches: [{ id: 'b1', name: 'العليا', isActive: true }, { id: 'b2', name: 'النسيم', isActive: true }] });
+  const org = baseOrg({ items: [{ id: 'i1', name: 'دجاج', unit: 'كجم', cost: 10 }], branches: [{ id: 'b1', name: 'العليا', isActive: true }, { id: 'b2', name: 'الجنوب', isActive: true }] });
   const po = (id, date, price, rq, sup, factor) => ({ id, poNo: id, date, supplierId: sup, supplierName: sup, status: 'received', lines: [{ itemId: 'i1', desc: 'دجاج', qty: rq, received: rq, price, ...(factor ? { factor } : {}) }] });
   const ops = {
     stockMoves: [{ id: 'w1', kind: 'waste', branchId: 'b1', itemId: 'i1', qty: -3, wasteVal: 30, date: '2026-11-03' }, { id: 'w2', kind: 'waste', branchId: 'b1', itemId: 'i1', qty: -1, wasteVal: 15, date: '2026-11-08' },
@@ -997,7 +997,7 @@ test('الجرد المفاجئ: المتوقع من الوردية المفتو
     posOrders: [{ id: 'o1', shiftId: 's1', status: 'paid', total: 100, payments: [{ m: 'cash', amount: 150 }], change: 50 }, { id: 'o2', shiftId: 's1', status: 'void', payments: [{ m: 'cash', amount: 999 }] }, { id: 'o3', shiftId: 's1', total: 80, payments: [{ m: 'card', amount: 80 }] }],
     cashCounts: [{ id: 'c1', branchId: 'b1', date: '2026-11-10', at: '2026-11-10T13:00', variance: -20 }, { id: 'c2', branchId: 'b1', date: '2026-11-01', at: '2026-11-01T13:00', variance: 5 }] };
   assert.deepEqual(E.ccOpenShifts(ops, 'b1').map(s => [s.id, s.expected, s.openedBy]), [['s1', 400, 'سالم']], '300 + (150 − 50) — الملغاة والشبكة لا تدخل');
-  const org = baseOrg({ branches: [{ id: 'b1', name: 'العليا', isActive: true }, { id: 'b2', name: 'النسيم', isActive: true }] });
+  const org = baseOrg({ branches: [{ id: 'b1', name: 'العليا', isActive: true }, { id: 'b2', name: 'الجنوب', isActive: true }] });
   const S = E.cashCountStatus(org, ops, { today: '2026-11-14' });
   assert.deepEqual(S.map(b => [b.id, b.days, b.n90, b.short90, b.over90, b.withVar]), [['b2', null, 0, 0, 0, 0], ['b1', 4, 2, 20, 5, 2]], 'من لم يُجرد قط أولًا');
 });
@@ -1512,7 +1512,7 @@ test('v47.1 اعتماد القيد اليدوي: بانتظار الاعتما�
   assert.deepEqual(A.entries.filter(e => e.manual).map(e => e.id).sort(), ['man:ok', 'man:old'], 'المرحّل والقديم فقط');
   assert.equal(E.jeOwner({ role: 'system_admin' }), true); assert.equal(E.jeOwner({ role: 'general_management' }), true); assert.equal(E.jeOwner({ role: 'accountant' }), false);
   const pend = j('p', 'pending');
-  assert.equal(E.canApproveJe({ id: 'u1', name: 'مجاهد', role: 'system_admin' }, pend), true, 'المالك يعتمد');
+  assert.equal(E.canApproveJe({ id: 'u1', name: 'ماهر', role: 'system_admin' }, pend), true, 'المالك يعتمد');
   assert.equal(E.canApproveJe({ id: 'u8', name: 'فهد', role: 'finance_department' }, pend), true, 'المحاسب الرئيسي يعتمد');
   assert.equal(E.canApproveJe({ id: 'u6', name: 'هند', role: 'accountant' }, pend), true, 'محاسب آخر يعتمد');
   assert.equal(E.canApproveJe({ id: 'u7', name: 'منى', role: 'accountant' }, pend), false, 'لا يعتمد قيده بنفسه');
@@ -1678,7 +1678,7 @@ test('v47.8 ترتيب الصفوف والقيود الدورية: moveIdx و re
 });
 
 // ═══ v48.0 SMART POS GROWTH — المرحلتان C وD ═══
-const spgOrg = { branches: [{ id: 'b1', name: 'طيبة' }, { id: 'b2', name: 'النسيم' }], products: [{ id: 'p1', name: 'برجر' }, { id: 'p2', name: 'بطاطس' }], partners: [{ id: 'c9', type: 'customer', name: 'مؤسسة', phone: '0555000009' }] };
+const spgOrg = { branches: [{ id: 'b1', name: 'الشمال' }, { id: 'b2', name: 'الجنوب' }], products: [{ id: 'p1', name: 'برجر' }, { id: 'p2', name: 'بطاطس' }], partners: [{ id: 'c9', type: 'customer', name: 'مؤسسة', phone: '0555000009' }] };
 const po = (id, ph, d, tot, br, extra) => ({ id, no: id, branchId: br || 'b1', date: d, at: d + 'T12:00:00', total: tot, vat: 0, net: tot, status: 'paid', lines: [{ productId: 'p1', name: 'برجر', qty: 1, price: tot }],
   ...(ph ? { loyalty: { phone: ph, name: 'عميل ' + ph.slice(-2) } } : {}), ...(extra || {}) });
 
@@ -1931,8 +1931,8 @@ test('v49.2 MQ-006 التوصيل الذاتي: السجل منفصل عن ال�
   const o = { id: 'o1', no: 'ف1-1', branchId: 'b1', at: '2026-11-18T12:00:00.000Z', channel: 'delivery', total: 92, change: 8, payments: [{ m: 'cash', amount: 100 }] };
   assert.equal(E.dlvNeeded(o), true); assert.equal(E.dlvNeeded({ ...o, payments: [{ m: 'app', amount: 92 }] }), false, 'طلب تطبيق: سائق التطبيق');
   assert.equal(E.dlvNeeded({ ...o, channel: 'takeaway' }), false);
-  const r = E.dlvRecord(o, { phone: '0500', addr: 'حي النسيم' });
-  assert.deepEqual([r.id, r.st, r.cash, r.addr], ['dl_o1', 'new', 92, 'حي النسيم'], 'النقد = المدفوع − الباقي');
+  const r = E.dlvRecord(o, { phone: '0500', addr: 'حي الجنوب' });
+  assert.deepEqual([r.id, r.st, r.cash, r.addr], ['dl_o1', 'new', 92, 'حي الجنوب'], 'النقد = المدفوع − الباقي');
   assert.match(E.dlvMove(r, 'done', 'س').err, /غير مسموح/);
   assert.match(E.dlvMove(r, 'out', 'س').err, /السائق/);
   const out = E.dlvMove(r, 'out', 'س', { driverId: 'd1', driverName: 'أحمد', at: '2026-11-18T12:05:00.000Z' });
@@ -1967,7 +1967,7 @@ test('v49.2 MQ-024 طلب عروض الأسعار: المقارنة لكل صن�
 });
 
 test('v49.2 MQ-037 الربحية صنف × فرع × فترة: الإيراد بحصة السطر من صافي الفاتورة بعد الخصم، المرتجع يُطرح، الملغاة تُستبعد، وبلا وصفة «غير معروفة»', () => {
-  const org = baseOrg({ taxCfg: { enabled: true, rate: 15 }, branches: [{ id: 'b1', name: 'طيبة' }, { id: 'b2', name: 'النسيم' }], items: [{ id: 'i1', name: 'دجاج', unit: 'كجم', cost: 10 }],
+  const org = baseOrg({ taxCfg: { enabled: true, rate: 15 }, branches: [{ id: 'b1', name: 'الشمال' }, { id: 'b2', name: 'الجنوب' }], items: [{ id: 'i1', name: 'دجاج', unit: 'كجم', cost: 10 }],
     products: [{ id: 'K', name: 'كبسة', sellPrice: 46, parts: [{ itemId: 'i1', qty: 1.5 }] }, { id: 'S', name: 'شاي', sellPrice: 4.6, parts: [] }] });
   const o = (id, br, date, lines, net, extra = {}) => ({ id, branchId: br, date, status: 'paid', lines, net, ...extra });
   const ops = { posOrders: [
@@ -1983,7 +1983,7 @@ test('v49.2 MQ-037 الربحية صنف × فرع × فترة: الإيراد �
   assert.deepEqual([pick('S', 'b1', '2026-10').rev, pick('S', 'b1', '2026-10').cost], [8, null], 'بلا وصفة: تكلفة غير معروفة');
   const k2 = pick('K', 'b1', '2026-11'); assert.deepEqual([k2.qty, k2.rev, k2.cost], [0, 0, 0], 'المرتجع يلغي البيع');
   assert.deepEqual([pick('K', 'b2', '2026-11').qty, pick('K', 'b2', '2026-11').gpPct], [3, 62.5], 'الملغاة مستبعدة');
-  assert.deepEqual(P.byBranch.map(b => [b.name, b.rev, b.unknown, b.gp]), [['النسيم', 120, 0, 75], ['طيبة', 88, 8, 50]]);
+  assert.deepEqual(P.byBranch.map(b => [b.name, b.rev, b.unknown, b.gp]), [['الجنوب', 120, 0, 75], ['الشمال', 88, 8, 50]]);
   assert.deepEqual([P.tot.rev, P.tot.known, P.tot.cost, P.tot.gp, P.tot.unknownRev], [208, 200, 75, 125, 8]);
   assert.equal(E.profitMatrix(org, ops, { from: '2026-10-01', to: '2026-11-30', branchIds: ['b2'] }).rows.length, 1);
   assert.equal(E.pmPeriod('2026-11-18', 'week'), 'أسبوع 2026-11-14', 'الأسبوع يبدأ السبت');
@@ -1997,7 +1997,7 @@ test('v49.2 MQ-013 مواقع التخزين: الموقع لكل مستودع،
 });
 
 test('v49.2 MQ-020 تقارير المخزون متسقة: كرت الصنف = الأرصدة لكل مستودع، والافتتاحي + الوارد − الصادر = الختامي، والفترة تُحترم', () => {
-  const org = { items: [{ id: 'i1', name: 'دجاج', unit: 'كجم', cost: 10 }], warehouses: [{ id: 'wh-main', kind: 'main', name: 'الرئيسي' }, { id: 'w1', kind: 'branch', branchId: 'b1', name: 'طيبة' }] };
+  const org = { items: [{ id: 'i1', name: 'دجاج', unit: 'كجم', cost: 10 }], warehouses: [{ id: 'wh-main', kind: 'main', name: 'الرئيسي' }, { id: 'w1', kind: 'branch', branchId: 'b1', name: 'الشمال' }] };
   const ops = { stockMoves: [
       { id: 'a', itemId: 'i1', whId: 'wh-main', kind: 'purchase', qty: 100, date: '2026-10-01', at: '2026-10-01T08:00:00' },
       { id: 'b', itemId: 'i1', whId: 'wh-main', kind: 'out', qty: -5, date: '2026-11-02', at: '2026-11-02T08:00:00' }],
@@ -2075,7 +2075,7 @@ test('v49.4 MQ-048 طرق الإهلاك: القسط الثابت افتراضي
 test('v49.5 MQ-059 مسارات الاعتماد: مستويات بحدود مبالغ وأدوار، بالترتيب، مع فصل المهام، وبلا تهيئة يبقى السلوك الحالي', () => {
   const org = baseOrg({ purchaseCfg: { approvalLimit: 1000 }, wf: { po: { tiers: [
     { id: 'm', min: 5000, roles: ['head_office'], label: 'المكتب الرئيسي' }, { id: 'f', min: 0, roles: ['finance_department'], label: 'المالية' }] } } });
-  const fin = { id: 'u1', name: 'سعد', role: 'finance_department' }, gm = { id: 'u2', name: 'خالد', role: 'head_office' }, own = { id: 'u0', name: 'مجاهد', role: 'general_management' };
+  const fin = { id: 'u1', name: 'سعد', role: 'finance_department' }, gm = { id: 'u2', name: 'خالد', role: 'head_office' }, own = { id: 'u0', name: 'ماهر', role: 'general_management' };
   assert.deepEqual(E.wfTiers(org, 'po').map(t => t.id), ['f', 'm'], 'مرتبة بالحد');
   assert.equal(E.poNeedsAppr(org, 300), true, 'المسار المهيّأ يحل محل حد الاعتماد (المستوى الأول من صفر)');
   assert.equal(E.poNeedsAppr(baseOrg({ purchaseCfg: { approvalLimit: 1000 } }), 300), false, 'بلا تهيئة: الحد القديم');
@@ -2093,26 +2093,27 @@ test('v49.5 MQ-059 مسارات الاعتماد: مستويات بحدود مب
 });
 
 test('v50.0 المرحلة 05 منظومة التقارير: مواصفة واحدة ⇒ طباعة وExcel بصيغ وCSV بأرقام متطابقة، والصيغ تغطي صفوف البيانات بالضبط', async () => {
-  const org = baseOrg({ company: { name: 'مطعم الطائف', taxNumber: '300000000000003' } });
-  const spec = { id: 'demo', title: 'مصروفات الفروع', sub: 'نوفمبر 2026', template: 'statement', lang: 'ar', meta: { user: 'مجاهد', source: 'مُكتسَب v50.0', at: '2026-11-19T10:00:00Z' }, filters: [['الفرع', 'الكل']],
+  const org = baseOrg({ company: { name: 'مطعم النموذج', taxNumber: '300000000000003' } });
+  const spec = { id: 'demo', title: 'مصروفات الفروع', sub: 'نوفمبر 2026', template: 'statement', lang: 'ar', meta: { user: 'ماهر', source: 'مُكتسَب v50.0', at: '2026-11-19T10:00:00Z' }, filters: [['الفرع', 'الكل']],
     columns: [{ key: 'name', label: 'البند' }, { key: 'q', label: 'الكمية', type: 'qty', total: 'sum' }, { key: 'amt', label: 'المبلغ', type: 'money', total: 'sum' }],
-    groups: [{ label: 'طيبة', rows: [{ name: 'كهرباء', q: 1, amt: 1200.5 }, { name: 'ماء', q: 2, amt: 300 }] }, { label: 'النسيم', rows: [{ name: 'كهرباء', q: 1, amt: -50 }] }] };
+    groups: [{ label: 'الشمال', rows: [{ name: 'كهرباء', q: 1, amt: 1200.5 }, { name: 'ماء', q: 2, amt: 300 }] }, { label: 'الجنوب', rows: [{ name: 'كهرباء', q: 1, amt: -50 }] }] };
   assert.deepEqual(E.rptTotals(spec), { q: 4, amt: 1450.5 });
   assert.deepEqual(E.rptFlat(spec).map(r => r._k), ['head', 'row', 'row', 'sub', 'head', 'row', 'sub']);
   const X = E.rptXlsxRows(org, spec), tot = X.rows[X.rows.length - 1];
-  assert.equal(tot[2].f, 'SUM(C' + (X.freeze + 2) + ',C' + (X.freeze + 3) + ',C' + (X.freeze + 6) + ')', 'المجموع الكلي بصيغة على صفوف البيانات وحدها (لا المجاميع الفرعية)');
-  const refs = tot[2].f.slice(4, -1).split(',').map(r => Number(r.slice(1)) - 1);
+  // v56.277: الصفوف المتتالية نطاقٌ واحد (C9:C10) كي لا تتجاوز الصيغة حد Excel مع آلاف الصفوف
+  assert.equal(tot[2].f, 'SUM(C' + (X.freeze + 2) + ':C' + (X.freeze + 3) + ',C' + (X.freeze + 6) + ')', 'المجموع الكلي بصيغة على صفوف البيانات وحدها (لا المجاميع الفرعية)');
+  const refs = tot[2].f.slice(4, -1).split(',').flatMap(r => { const [a, b] = r.split(':').map(x => Number(x.slice(1))); return Array.from({ length: (b || a) - a + 1 }, (_, k) => a + k - 1); });
   assert.equal(Math.round(refs.reduce((a, i) => a + X.rows[i][2].v, 0) * 100) / 100, tot[2].v, 'قيمة الصيغة = المجموع المحسوب');
   const flat = { ...spec, groups: undefined, rows: spec.groups.flatMap(g => g.rows) };
   const XF = E.rptXlsxRows(org, flat), tf = XF.rows[XF.rows.length - 1];
   assert.equal(tf[2].f, 'SUM(C' + (XF.freeze + 1) + ':C' + (XF.rows.length - 1) + ')');
   const xml = new TextDecoder().decode(new Uint8Array(await E.makeRptXlsx(org, spec).arrayBuffer()));   // ملف مخزّن بلا ضغط ⇒ الـXML مقروء
-  assert.match(xml, /<pane ySplit="\d+"/); assert.match(xml, /<f>SUM\(C\d+,C\d+,C\d+\)<\/f><v>1450\.5<\/v>/); assert.match(xml, /#,##0\.00/); assert.match(xml, /<col min="1"/);
+  assert.match(xml, /<pane ySplit="\d+"/); assert.match(xml, /<f>SUM\(C\d+:C\d+,C\d+\)<\/f><v>1450\.5<\/v>/); assert.match(xml, /#,##0\.00/); assert.match(xml, /<col min="1"/);
   const csv = E.rptCsv(spec);
   assert.equal(csv.charCodeAt(0), 0xFEFF, 'BOM للعربية'); assert.match(csv, /الإجمالي,4,1450\.5/);
   const html = E.rptHtml(org, spec);
   assert.match(html, /thead\{display:table-header-group\}/, 'رأس الجدول يتكرر في كل صفحة');
-  assert.match(html, /counter\(page\)/, 'ترقيم الصفحات'); assert.match(html, /طبعه: مجاهد/); assert.match(html, /300000000000003/);
+  assert.match(html, /counter\(page\)/, 'ترقيم الصفحات'); assert.match(html, /طبعه: ماهر/); assert.match(html, /300000000000003/);
   assert.match(html, /\(50\.00\)/, 'السالب بين قوسين'); assert.match(html, /1,450\.50/);
   assert.match(E.rptHtml(org, { ...spec, lang: 'en', orientation: 'landscape', paper: 'A3' }), /size:A3 landscape[\s\S]*dir="ltr"|dir="ltr"[\s\S]*size:A3 landscape/);
 });
@@ -2134,7 +2135,7 @@ test('v50.1 المرحلة 06 «مهامي»: ما ينتظر المستخدم �
   const fin = (me) => (E.myWorkGroups(org, ops, me, org.branches).find(g => g.cat === 'fin') || { items: [] }).items.map(e => e.id.split(':').slice(0, 2).join(':'));
   assert.ok(fin({ id: 'u9', name: 'سعد', role: 'accountant' }).includes('fin:je'), 'محاسب آخر يرى القيد');
   assert.ok(!fin({ id: 'u7', name: 'منى', role: 'accountant' }).includes('fin:je'), 'المنشئ لا يراه');
-  assert.ok(fin({ id: 'u1', name: 'مجاهد', role: 'general_management' }).includes('fin:po'), 'المالك يرى أمر الشراء المعلّق');
+  assert.ok(fin({ id: 'u1', name: 'ماهر', role: 'general_management' }).includes('fin:po'), 'المالك يرى أمر الشراء المعلّق');
   assert.deepEqual(E.myWorkGroups(org, ops, { id: 'c', name: 'نورة', role: 'cashier', branchId: 'b1' }, org.branches).filter(g => g.cat === 'fin'), [], 'الكاشير لا يرى المالية');
 });
 
@@ -2146,11 +2147,11 @@ test('v50.2 المرحلة 06: تنظيم المحاسبة في خمس مجمو�
   assert.deepEqual(E.ACCT_GROUPS.map(g => g.id), ['daily', 'books', 'reports', 'close', 'setup']);
 });
 
-test('v50.3 الهوية: المطبوعات تحمل شعار المنشأة (الطيف) فقط — لا رمز لمُكتسَب، وخط IBM Plex Sans Arabic', () => {
+test('v50.3 الهوية: المطبوعات تحمل شعار المنشأة (النموذج) فقط — لا رمز لمُكتسَب، وخط IBM Plex Sans Arabic', () => {
   assert.equal(E.MZ_LOGO_HTML, '', 'لا شعار بديل لمُكتسَب عند غياب شعار المنشأة');
-  const withLogo = E.rptShell({ company: { name: 'شركة الطيف الأولى', logoUrl: 'data:image/png;base64,AAAA' } }, 'كشف', '', '<p>x</p>');
+  const withLogo = E.rptShell({ company: { name: 'مطاعم النموذج', logoUrl: 'data:image/png;base64,AAAA' } }, 'كشف', '', '<p>x</p>');
   assert.match(withLogo, /<img class="lg" src="data:image\/png;base64,AAAA"/);
-  const noLogo = E.rptShell({ company: { name: 'شركة الطيف الأولى' } }, 'كشف', '', '<p>x</p>');
+  const noLogo = E.rptShell({ company: { name: 'مطاعم النموذج' } }, 'كشف', '', '<p>x</p>');
   for (const h of [withLogo, noLogo]) {
     assert.doesNotMatch(h, /M18 82 L18 24|M86 22\.6|data-mq-symbol/, 'لا رمز لمُكتسَب في المطبوع');
     assert.match(h, /IBM Plex Sans Arabic/);

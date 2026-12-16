@@ -44,7 +44,10 @@ for (let i = 0; i < P.docs.length; i += 200) {
   catch (e) { // دفعة فيها مستند وُجد أثناء التشغيل ⇒ كتابة فردية تتخطى الموجود
     for (const w of writes) { try { await client.request({ url: api + ':commit', method: 'POST', data: { writes: [w] } }); ok++; } catch { skipped++; } } }
 }
-await client.request({ url: api + ':commit', method: 'POST', data: { writes: [{ update: { name: root + '/documents/hr_slip_log/mig_' + Date.now(), fields: { v: { stringValue: JSON.stringify({ kind: 'migrate', n: ok, skipped, mismatches: P.mismatches.length, at: Date.now() }) } } }, currentDocument: { exists: false } }] } });
+{ const rec = { v: { stringValue: JSON.stringify({ kind: 'migrate', n: ok, skipped, mismatches: P.mismatches.length, at: Date.now() }) } };
+  // سجل إضافي بالمعرّف الزمني، و«آخر نقل» يقرؤه فحص الجاهزية (v56.263 H4)
+  await client.request({ url: api + ':commit', method: 'POST', data: { writes: [{ update: { name: root + '/documents/hr_slip_log/mig_' + Date.now(), fields: rec }, currentDocument: { exists: false } },
+    { update: { name: root + '/documents/hr_slip_log/migrate_last', fields: rec } }] } }); }
 // تحقق بالمحتوى لا بالوجود وحده (مدقق صحة العمليات 7): الحالة والمبلغ والموظف والختم كما خُطط
 const afterAll = await list('hr_slips'); const missing = P.docs.filter(d => { const x = afterAll[d.id]; const f = d.fields;
   return !x || x.status !== f.status || Math.abs((Number(x.amount) || 0) - f.amount) >= 0.01 || x.employeeId !== f.employeeId || String(x.seal || '') !== String(f.seal || ''); });

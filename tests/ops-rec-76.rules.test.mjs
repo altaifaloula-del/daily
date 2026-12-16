@@ -1,7 +1,7 @@
 /**
  * v56.76 — المرحلة 3 الخطوة 3 (docs/architecture/PHASE3_DATA_FOUNDATION_DESIGN.md §2.3–§2.4 والملحق B):
  * قواعد السجل العام ops_rec/{kind}_{src} لأنواع المخزون — قبول ورفض لكل ثابت (ث44–ث52 في tests/security/CONSTITUTION.md)
- * على قواعد الطيف وقواعد المنشآت المولَّدة (RULES_FILE=firestore.tenant.rules).
+ * على قواعد النموذج وقواعد المنشآت المولَّدة (RULES_FILE=firestore.tenant.rules).
  * الشكل هو ما يكتبه opsrMirror في App.jsx حرفيًا: { ...recRecord, rev:1, by, at, updBy, upd, cv } للإنشاء
  * و{ ...recRecord, rev: increment(1), updBy, upd, cv } للتعديل و{ status:'void', voidData, rev: increment(1), … } للإلغاء.
  * كل البيانات وهمية.
@@ -310,7 +310,7 @@ test('ث57 الهوية: دور تُلزمه السياسة بالخطوتين �
   await seed('platform', 'release', { minCv: 0, cutover: '2026-01-01', at: 1, by: U.owner, sub: 'suspended' });
   try {
     if (process.env.RULES_FILE) await assertFails(put('cash', 'whMoves', sid('m')), 'اشتراك موقوف ⇒ لا كتابة (subOk)');
-    else await assertSucceeds(put('cash', 'whMoves', sid('m')), 'قواعد الطيف لا تعرف الاشتراك');
+    else await assertSucceeds(put('cash', 'whMoves', sid('m')), 'قواعد النموذج لا تعرف الاشتراك');
     await assertSucceeds(getDoc(ref(as('cash'), 'whMoves', a)), 'القراءة تبقى');
   } finally { await unseed('platform', 'release'); }
 });
@@ -349,7 +349,7 @@ test('ث60 قرار المالك (ب) إلغاء سجل بعد اعتماده/ت
 });
 
 /* v56.77 (S4 — قرار المجلس بعد المراجعة الأمنية): استعلامات نافذة القراءة كما يرسلها opsrWinLoad حرفيًا (الفترة المفتوحة، حد 3000، والتحويلات بتاريخ الأثر eff)
-   — المركز: النافذة الكاملة والتزايدي؛ الفرع: لفرعه فقط — ورفض فرع آخر والسجل المركزي لأدوار الفرع. على قواعد الطيف وقواعد المنشآت. */
+   — المركز: النافذة الكاملة والتزايدي؛ الفرع: لفرعه فقط — ورفض فرع آخر والسجل المركزي لأدوار الفرع. على قواعد النموذج وقواعد المنشآت. */
 test('ث61 (v56.77) نافذة القراءة: استعلامات المركز الكاملة والتزايدية للمركز والمدير فقط، واستعلامات الفرع لفرعه فقط — لا فرعًا آخر ولا المركزي', async () => {
   const KINDS = ['stockMoves', 'whMoves', 'whTransfers', 'wasteRequests', 'countSessions', 'stockCounts'], LT = '2026-10-31', ts = Timestamp.fromMillis(Date.now() - 864e5);
   await seedRec('whMoves'); await seedRec('whTransfers', { status: 'received', date: '2026-10-30', eff: '2026-11-10' }); await seedRec('stockMoves', { branchId: '' });

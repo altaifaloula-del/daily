@@ -5,7 +5,8 @@ import { PosTileArt, POS_ART_CSS } from './PosCatIcon.jsx';
 import { isEn } from '../../i18n.js';
 import { catIconLabel, CAT_ICON_KEYS, CAT_ICON_NONE, catIconSuggest, catIconMapClean, tileInitial, tileTone } from '../../pos-caticons.js';   // v56.84
 import { Field, POS_DEV_KEY, posPaperDev, setPosPaperDev, uid, areasErr, ROLES, restCfg, kdsStationsErr } from '../../App.jsx';
-import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { InfoNote } from '../ui/InfoTip.jsx';
+import { POS_TERM_PROVIDERS, posTermsErr, posTermTid } from '../../pos-terminals.js';   // v56.279 (المعارض م3): أجهزة الشبكة لكل فرع من أكثر من مزوّد   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function PosSettings({ org, commitOrg, say, dev, me }) {
   const c = org.posCfg || {};
@@ -18,6 +19,13 @@ export function PosSettings({ org, commitOrg, say, dev, me }) {
   const [orm, setOrm] = useState(() => ({ ...(c.offRetMode || {}) })); const [orp, setOrp] = useState(() => ({ ...(c.offRetPeriod || {}) }));
   const [offSh, setOffSh] = useState(!!c.offShell); const [devReg, setDevReg] = useState(!!c.devReg);
   // v56.84 (قرار المالك 2026-11-30): أيقونات التصنيفات للمنتج بلا صورة — مطفأة افتراضيًا، واستبدال الأيقونة لكل تصنيف
+  const [bc, setBc] = useState(!!c.barcode);
+  const [un, setUn] = useState(!!c.units); const [qi, setQi] = useState(!!c.qImg);   // v56.275 (المعارض م2): وحدات القياس ورفع الصور من نقطة البيع — معطّلان افتراضيًا   // v56.270 (المعارض م1): الباركود في شاشة البيع — معطّل افتراضيًا
+  // v56.279 (المعارض م3، قرار المالك «تزويد الشبكة اجعل اكثر من خيار متاح للتسجيل»): سجل أجهزة الشبكة لمسؤول النظام — معطّل افتراضيًا
+  const [tm, setTm] = useState(!!c.terminals);
+  const [terms0] = useState(() => JSON.stringify((c.cardTerms || []).map(t => ({ ...t }))));   // لقطة أول تحميل — لا تتبدّل مع تحديث المنشأة
+  const [terms, setTerms] = useState(() => JSON.parse(terms0));
+  const setTerm = (i, patch) => setTerms(L => L.map((t, k) => k === i ? { ...t, ...patch } : t));
   const [ci, setCi] = useState(!!c.catIcons); const [imap, setImap] = useState(() => catIconMapClean(c.catIconMap));
   const [appPr, setAppPr] = useState(!!c.appPrices);   // v56.47 (P4) قوائم أسعار التطبيقات — لمسؤول النظام وحده، معطّل افتراضيًا
   const [f, setF] = useState({ branches: c.branches || [], footer: c.footer || '', autoPrint: c.autoPrint !== false, returns: !!c.returns, devName: dev ? dev.name : '', maxDiscPct: c.maxDiscPct != null ? String(c.maxDiscPct) : '', payMethods: (c.payMethods || []).map(x => ({ ...x })), tables: { ...(c.tables || {}) }, areas: JSON.parse(JSON.stringify(c.areas || {})), drivers: (c.drivers || []).map(x => ({ ...x })), kds: !!c.kds, noImg: !!c.noImg, paper: String(c.paper || '') === '58' ? '58' : '80', devPaper: posPaperDev() });   // v42.9
@@ -57,8 +65,12 @@ export function PosSettings({ org, commitOrg, say, dev, me }) {
     const offRetMode = {}, offRetPeriod = {};
     if (offW) for (const b of f.branches) { const m = orm[b] === 'each' ? 'each' : 'total'; if (m === 'each') offRetMode[b] = 'each'; else if (['day', 'shift'].includes(orp[b])) offRetPeriod[b] = orp[b]; }
     const ormW = offW && (Object.keys(offRetMode).length > 0 || c.offRetMode != null), orpW = offW && (Object.keys(offRetPeriod).length > 0 || c.offRetPeriod != null);
+    // v56.279: يُكتب سجل الأجهزة فقط إن تغيّر — وعندها يُفحص كاملًا (رقم الجهاز والفرع والمزوّد)
+    const termsW = canCredit && JSON.stringify(terms) !== terms0; let termsOut = null;
+    if (termsW) { const L = terms.map(t => ({ ...t, tid: posTermTid(t.tid) })); const e = posTermsErr(L); if (e) return say(e, 'no');
+      termsOut = L.map(t => ({ tid: t.tid, branchId: t.branchId, prov: t.prov, ...(t.prov === 'other' ? { provName: String(t.provName || '').trim().slice(0, 40) } : {}), ...(String(t.label || '').trim() ? { label: String(t.label).trim().slice(0, 30) } : {}), ...(t.active === false ? { active: false } : {}) })); }
     setPosPaperDev(f.devPaper);   // v44.7: تخصيص هذا الجهاز (على الجهاز فقط)
-    const ok = await commitOrg(d => ({ ...d, posCfg: { ...(d.posCfg || {}), areas, drivers, paper: f.paper === '58' ? '58' : '80', noImg: !!f.noImg, tables, kds: !!f.kds, returns: !!f.returns, ...(canCredit ? { credit, ...(brAr || c.brArView != null ? { brArView: credit && brAr } : {}), ...(appPr || c.appPrices != null ? { appPrices: appPr } : {}), ...(offl || c.offline != null ? { offline: offl } : {}), ...(offSh || c.offShell != null ? { offShell: offl && offSh } : {}), ...(devReg || c.devReg != null ? { devReg } : {}) } : {}), ...(offW ? { offRetLimit } : {}), ...(ormW ? { offRetMode } : {}), ...(orpW ? { offRetPeriod } : {}), ...(ci || c.catIcons != null ? { catIcons: ci } : {}), ...(Object.keys(catIconMapClean(imap)).length || c.catIconMap != null ? { catIconMap: catIconMapClean(imap) } : {}), ...(restW ? { rest: restOut } : {}), ...(stW ? { stations } : {}), branches: f.branches, footer: f.footer.trim(), autoPrint: !!f.autoPrint, maxDiscPct: Number(f.maxDiscPct) || 0, payMethods: f.payMethods.filter(x => (x.n || '').trim()).map(x => ({ id: x.id, n: x.n.trim(), kind: x.kind || 'card', active: x.active !== false })) } }), { actionType: 'update', targetType: 'settings', targetId: 'posCfg', need: 'edit', title: 'إعدادات نقطة البيع', details: 'الفروع: ' + f.branches.map(id => ((org.branches || []).find(b => b.id === id) || {}).name).join('، ') });
+    const ok = await commitOrg(d => ({ ...d, posCfg: { ...(d.posCfg || {}), areas, drivers, paper: f.paper === '58' ? '58' : '80', noImg: !!f.noImg, tables, kds: !!f.kds, returns: !!f.returns, ...(canCredit ? { credit, ...(brAr || c.brArView != null ? { brArView: credit && brAr } : {}), ...(appPr || c.appPrices != null ? { appPrices: appPr } : {}), ...(offl || c.offline != null ? { offline: offl } : {}), ...(offSh || c.offShell != null ? { offShell: offl && offSh } : {}), ...(devReg || c.devReg != null ? { devReg } : {}) } : {}), ...(offW ? { offRetLimit } : {}), ...(ormW ? { offRetMode } : {}), ...(orpW ? { offRetPeriod } : {}), ...(bc || c.barcode != null ? { barcode: bc } : {}), ...(un || c.units != null ? { units: un } : {}), ...(qi || c.qImg != null ? { qImg: qi } : {}), ...(canCredit && (tm || c.terminals != null) ? { terminals: tm } : {}), ...(termsOut ? { cardTerms: termsOut } : {}), ...(ci || c.catIcons != null ? { catIcons: ci } : {}), ...(Object.keys(catIconMapClean(imap)).length || c.catIconMap != null ? { catIconMap: catIconMapClean(imap) } : {}), ...(restW ? { rest: restOut } : {}), ...(stW ? { stations } : {}), branches: f.branches, footer: f.footer.trim(), autoPrint: !!f.autoPrint, maxDiscPct: Number(f.maxDiscPct) || 0, payMethods: f.payMethods.filter(x => (x.n || '').trim()).map(x => ({ id: x.id, n: x.n.trim(), kind: x.kind || 'card', active: x.active !== false })) } }), { actionType: 'update', targetType: 'settings', targetId: 'posCfg', need: 'edit', title: 'إعدادات نقطة البيع', details: 'الفروع: ' + f.branches.map(id => ((org.branches || []).find(b => b.id === id) || {}).name).join('، ') });
     if (ok) say('حُفظت إعدادات نقطة البيع ✓');
   };
   return (
@@ -103,6 +115,24 @@ export function PosSettings({ org, commitOrg, say, dev, me }) {
       </div>
       <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', margin: '4px 0 10px' }}><input type="checkbox" checked={!!f.kds} onChange={e => setF(x => ({ ...x, kds: e.target.checked }))} />تشغيل شاشة المطبخ — كل طلب يصلها لحظة إرساله أو دفعه</label>
       <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', margin: '4px 0 10px' }}><input type="checkbox" aria-label="إظهار صور المنتجات" checked={!f.noImg} onChange={e => setF(x => ({ ...x, noImg: !e.target.checked }))} />إظهار صور المنتجات على أزرار نقطة البيع (لمن أُضيفت له صورة)</label>
+      <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', margin: '4px 0 10px', alignItems: 'flex-start' }}><input type="checkbox" aria-label="البيع بوحدات القياس" data-posunitscfg checked={un} onChange={e => setUn(e.target.checked)} /><span>البيع بوحدات القياس (معطّل افتراضيًا) — متر وكيلو ولتر بالكسور، وحبة وكرتون وغيرها. تُحدَّد وحدة البيع والوحدات البديلة في نموذج المنتج</span></label>
+      <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', margin: '4px 0 10px', alignItems: 'flex-start' }}><input type="checkbox" aria-label="رفع صور المنتجات من نقطة البيع" data-posqimgcfg checked={qi} onChange={e => setQi(e.target.checked)} /><span>رفع صور المنتجات من نقطة البيع (معطّل افتراضيًا) — من «إضافة/تسعير أصناف» لمسؤول النظام، بالكاميرا أو من الملفات</span></label>
+      {canCredit && <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', margin: '4px 0 10px', alignItems: 'flex-start' }}><input type="checkbox" aria-label="أجهزة الشبكة لكل فرع" data-postermcfg checked={tm} onChange={e => setTm(e.target.checked)} /><span>أجهزة الشبكة لكل فرع (معطّل افتراضيًا) — سجّل أكثر من جهاز ومن أي مزوّد، ويختار الكاشير الجهاز عند الدفع بالشبكة</span></label>}
+      {canCredit && tm && <div data-posterms style={{ margin: '0 0 12px', padding: 10, border: '1px solid var(--line)', borderRadius: 8 }}>
+        <div className="lbl">أجهزة الشبكة (مدى والبطاقات)</div>
+        <div className="hint" style={{ fontSize: 11.5, margin: '2px 0 8px' }}>رقم الجهاز (TID) مطبوع على إيصال الجهاز. إن كان للفرع جهاز واحد يُختار تلقائيًا، وإن كان أكثر يختار الكاشير. الإرسال الآلي للمبلغ إلى الجهاز يحتاج ربطًا مع المزوّد لاحقًا.</div>
+        {terms.map((t, i) => <div key={i} className="row" data-posterm style={{ gap: 6, marginBottom: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          <select className="sel" style={{ width: 170 }} aria-label="المزوّد" value={t.prov || ''} onChange={e => setTerm(i, { prov: e.target.value })}><option value="">— المزوّد —</option>{POS_TERM_PROVIDERS.map(p => <option key={p.k} value={p.k}>{p.n}</option>)}</select>
+          {t.prov === 'other' && <input className="inp" style={{ width: 130 }} placeholder="اسم المزوّد" aria-label="اسم المزوّد" value={t.provName || ''} onChange={e => setTerm(i, { provName: e.target.value })} />}
+          <input className="inp n" style={{ width: 120 }} placeholder="رقم الجهاز TID" aria-label="رقم الجهاز" value={t.tid || ''} onChange={e => setTerm(i, { tid: e.target.value })} />
+          <select className="sel" style={{ width: 140 }} aria-label="الفرع" value={t.branchId || ''} onChange={e => setTerm(i, { branchId: e.target.value })}><option value="">— الفرع —</option>{(org.branches || []).filter(b => b.isActive !== false).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
+          <input className="inp" style={{ width: 110 }} placeholder="وصف (اختياري)" aria-label="وصف الجهاز" value={t.label || ''} onChange={e => setTerm(i, { label: e.target.value })} />
+          <label className="row" style={{ gap: 4, fontSize: 12 }}><input type="checkbox" checked={t.active !== false} onChange={e => setTerm(i, { active: e.target.checked })} />فعّال</label>
+          <button className="btn sm gh" aria-label="حذف الجهاز" onClick={() => setTerms(L => L.filter((_, k) => k !== i))}><Trash2 size={12} color="#D9544D" /></button>
+        </div>)}
+        <button className="btn sm" data-posterm-add onClick={() => setTerms(L => [...L, { tid: '', branchId: '', prov: '', active: true }])}><Plus size={12} />جهاز شبكة</button>
+      </div>}
+      <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', margin: '4px 0 10px', alignItems: 'flex-start' }}><input type="checkbox" aria-label="الباركود في شاشة البيع" data-posbccfg checked={bc} onChange={e => setBc(e.target.checked)} /><span>قراءة الباركود في شاشة البيع (معطّل افتراضيًا) — امسح الباركود في خانة البحث فيُضاف المنتج للسلة. يُقرأ من باركود المنتج، أو من باركود صنف المخزون إن كان المنتج قطعة واحدة منه</span></label>
       <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', margin: '4px 0 10px', alignItems: 'flex-start' }}><input type="checkbox" aria-label="أيقونات التصنيفات" data-caticonscfg checked={ci} onChange={e => setCi(e.target.checked)} /><span>أيقونات التصنيفات على أزرار المنتجات بلا صورة (معطّل افتراضيًا) — تُقترح الأيقونة من اسم التصنيف ويمكنك تغييرها لكل تصنيف، والتصنيف بلا أيقونة يظهر بأول حرف من اسم المنتج. صورة المنتج تتقدّم دائمًا.</span></label>
       {ci && <div className="note" data-caticonmap style={{ margin: '-4px 0 10px' }}><style>{POS_ART_CSS}</style>
         <b style={{ fontSize: 13 }}>أيقونة كل تصنيف</b>

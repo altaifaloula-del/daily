@@ -22,6 +22,7 @@ import { soOn, soInvoiceDraft, soInvoiceCheck, soInvLines } from '../../App.jsx'
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 import { PartyPick } from '../ui/PartyPick.jsx';
 import { partyPickOn } from '../../party-pick.js';   // v56.286 خانة واحدة للعميل في المبسّطة (الاسم الحر بدل خانة «اسم العميل» المنفصلة)   // v56.286 البحث بالاسم في قوائم الموردين والعملاء (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك 2026-12-15، يُطفأ بـ false)
+import { ActLogButton } from '../ui/ActLog.jsx';   // v56.316 سجل النشاط لكل مستند (org.actLog.sales، مطفأ افتراضيًا)
 
 // v56.63 (قرار المالك): «فواتير المبيعات» للأدوار ذات النطاق الكامل فقط — حساب الفرع (مدير فرع، إقليمي، كاشير، أي نطاق ≠ all)
 // لا يرى الشاشة ولا زر الإنشاء، حتى لو وصلها بأي طريق. حفظه أصلًا مرفوض في مسار الفرع (CORE_COLS) وفي قواعد fin_docs.
@@ -31,8 +32,9 @@ export function SalesInvoices(props) {
 }
 // v56.300 (مراجعة التصميم 9): بند الفاتورة من الأمر — البيان والسعر للقراءة فقط بمظهر غير قابل للتحرير (الكمية وحدها تُعدَّل؛ صفر يستبعد البند)
 const RO = { background: "var(--ink3, transparent)", borderStyle: "dashed", color: "var(--dim)", cursor: "default" };
-function SalesInvoicesIn({ org, ops, me, myBranches, commit, commitOrg, say }) {
+function SalesInvoicesIn({ org, ops, me, myBranches, commit, commitOrg, say, pulse }) {
   const all = ops.salesInvoices || [];
+  const alCtx = { invoices: all, quotes: ops.salesQuotes || [] };   // v56.316
   const central = ROLES[me.role]?.scope === 'all';
   const brIds = (myBranches || []).map(b => b.id);
   const list = all.filter(x => central || brIds.includes(x.branchId));
@@ -275,7 +277,7 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, commitOrg, say }) {
         <button className="btn sm" data-siconv-printcn onClick={() => printSalesInvoice(org, cvDone.cn, cvDone.orig)}><Printer size={12} />طباعة الإشعار الدائن</button>
         <button className="btn sm" onClick={() => printSalesInvoice(org, cvDone.inv)}><Printer size={12} />طباعة الفاتورة الضريبية</button>
         <button className="btn sm gh" aria-label="إخفاء" onClick={() => setCvDone(null)}><X size={12} /></button></div>}
-      {dpOn(org) && <SalesQuotes org={org} ops={ops} me={me} commit={commit} say={say} customers={customers} vatRate={vatRate} canIssue={canIssue} onConvert={fromQuote} branches={myBranches} />}
+      {dpOn(org) && <SalesQuotes org={org} ops={ops} me={me} pulse={pulse} commit={commit} say={say} customers={customers} vatRate={vatRate} canIssue={canIssue} onConvert={fromQuote} branches={myBranches} />}
       {(soOn(org) || (ops.salesOrders || []).length > 0) && <SalesOrders org={org} ops={ops} me={me} commit={commit} say={say} canIssue={canIssue} branches={myBranches} onInvoice={fromSo} />}
       <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         {[['all', 'الكل'], ['open', 'مفتوحة'], ['credit', 'آجلة'], ['cash', 'نقدية'], ['cn', 'إشعارات دائنة'], ['dn', 'إشعارات مدينة']].map(([k, t]) => (
@@ -302,6 +304,7 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, commitOrg, say }) {
                 : <span className="badge b-sky">مستحقة {x.dueDate}</span>}</td>
               <td><div className="row" style={{ gap: 5, flexWrap: 'wrap' }}>
                 <button type="button" className="btn sm" data-sales-trace={x.id} onClick={() => setTraceId(x.id)}>تتبّع المستند</button>
+                <ActLogButton org={org} me={me} pulse={pulse} kind="si" rec={x} ctx={alCtx} title={x.no} />
                 <button className="btn sm gh" title="طباعة" onClick={() => printSalesInvoice(org, x, o)}><Printer size={12} /></button>
                 {canIssue && x.kind !== 'credit' && x.terms === 'credit' && rem > 0.004 && <button className="btn sm" onClick={() => setRc({ id: x.id, amount: String(rem), date: today(), fund: '1201' })}>تحصيل</button>}
                 {canIssue && x.kind === 'invoice' && crd < x.total - 0.004 && <button className="btn sm gh" onClick={() => setCn({ id: x.id, date: today(), reason: '', settle: 'credit', fund: x.fund || '1101', qtys: x.lines.map(() => '') })}>إشعار دائن</button>}
@@ -334,6 +337,7 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, commitOrg, say }) {
             <DocLink to={{ si: trace.id }} title="فتح المستند والقيود المرتبطة" style={{ minHeight: 44 }}>
               المستند والقيود المرتبطة
             </DocLink>
+            <ActLogButton org={org} me={me} pulse={pulse} kind="si" rec={trace} ctx={alCtx} title={trace.no} />
             {trace.inClosing && <span className="badge b-dim">ضمن إغلاق وردية</span>}
           </div>
           <h3>التحصيلات المسجّلة</h3>

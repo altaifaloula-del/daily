@@ -67,7 +67,7 @@ test('B7: نقص صنف أُرسل للمطبخ عند دفع الطاولة ي�
 });
 
 test('B3: إشعار الإلغاء يُطبع بعنوان «إلغاء فاتورة» ولا يغيّر عنوان المرتجع العادي', () => {
-  const org = { company: { name: 'اختبار' }, posCfg: {} }; const br = { id: 'b1', name: 'طيبة' };
+  const org = { company: { name: 'اختبار' }, posCfg: {} }; const br = { id: 'b1', name: 'الشمال' };
   const base = { no: 'م1-261126-AB-0002', at: '2026-11-26T10:00:00', refNo: 'ف1-261126-AB-0003', retLines: [{ name: 'شاورما', qty: 2, amount: 115 }], total: -115, vat: -15, net: -100, payments: [{ m: 'cash', amount: -115 }], reason: 'other', note: 'خطأ إدخال' };
   assert.match(E.posReturnHtml(org, { ...base, cancel: true }, br), /إشعار دائن — إلغاء فاتورة/);
   assert.match(E.posReturnHtml(org, base, br), /إشعار دائن — مرتجع/);

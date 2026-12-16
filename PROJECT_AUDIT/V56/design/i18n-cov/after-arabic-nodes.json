@@ -1,0 +1,176 @@
+[
+ {
+  "dev": "desktop-1440",
+  "name": "01-launcher",
+  "route": "comp/Launcher",
+  "textNodes": 123,
+  "arabicNodes": 4,
+  "errors": 0,
+  "sample": [
+   "ماهر",
+   "المثال طيبة",
+   "المثال النسيم",
+   "العليا"
+  ]
+ },
+ {
+  "dev": "desktop-1440",
+  "name": "02-system-maintenance",
+  "route": "live/Admin/admin",
+  "textNodes": 51,
+  "arabicNodes": 3,
+  "errors": 0,
+  "sample": [
+   "المثال طيبة",
+   "المثال النسيم",
+   "العليا"
+  ]
+ },
+ {
+  "dev": "desktop-1440",
+  "name": "03-accounting-journal",
+  "route": "hub/finhub/acct",
+  "textNodes": 171,
+  "arabicNodes": 18,
+  "errors": 0,
+  "sample": [
+   "Shift revenue — المثال النسيم",
+   "Shift revenue — المثال طيبة",
+   "Vegetable purchases — المثال النسيم",
+   "Vegetable purchases — المثال طيبة",
+   "Cash shortage — المثال طيبة",
+   "Shift revenue — العليا",
+   "Credit supply invoice — شركة الخضار",
+   "Vegetable purchases — العليا",
+   "Cash shortage — العليا",
+   "Salary advance/withdrawal — سلفة",
+   "Shift revenue — المثال طيبة",
+   "Vegetable purchases — المثال طيبة",
+   "Credit supply invoice — مؤسسة اللحوم الطازجة للتجارة",
+   "Shift revenue — المثال النسيم",
+   "Vegetable purchases — المثال النسيم",
+   "Cash surplus — المثال النسيم",
+   "Opening balance/manual receipt — طماطم (مستودع طيبة)",
+   "Opening balance/manual receipt — لحم غنم (مستودع طيبة)"
+  ]
+ },
+ {
+  "dev": "desktop-1440",
+  "name": "04-accounting-statements",
+  "route": "acct/fs",
+  "textNodes": 167,
+  "arabicNodes": 7,
+  "errors": 0,
+  "sample": [
+   "المثال طيبة",
+   "المثال النسيم",
+   "العليا",
+   "Cash box — المثال طيبة",
+   "Cash box — المثال النسيم",
+   "Cash box — العليا",
+   "Inventory — مستودع طيبة"
+  ]
+ },
+ {
+  "dev": "desktop-1440",
+  "name": "05-pos",
+  "route": "live/PosApp/admin",
+  "textNodes": 43,
+  "arabicNodes": 3,
+  "errors": 0,
+  "sample": [
+   "المثال طيبة",
+   "المثال النسيم",
+   "العليا"
+  ]
+ },
+ {
+  "dev": "desktop-1440",
+  "name": "06-suppliers",
+  "route": "live/Hub/admin/purchasing:suppliers",
+  "textNodes": 110,
+  "arabicNodes": 2,
+  "errors": 0,
+  "sample": [
+   "مؤسسة اللحوم الطازجة للتجارة",
+   "شركة الخضار"
+  ]
+ },
+ {
+  "dev": "desktop-1440",
+  "name": "07-payroll",
+  "route": "live/Hub/admin/hr:payroll",
+  "textNodes": 152,
+  "arabicNodes": 12,
+  "errors": 0,
+  "sample": [
+   "“سعودي” not recognised for GOSI — choose from the list",
+   "“مصري” not recognised for GOSI — choose from the list",
+   "أحمد علي",
+   "المثال طيبة",
+   "سالم محمد الحربي",
+   "المثال النسيم",
+   "خالد عمر",
+   "العليا",
+   "أحمد علي",
+   "أحمد علي",
+   "سالم محمد الحربي",
+   "خالد عمر"
+  ]
+ },
+ {
+  "dev": "mobile-390",
+  "name": "01-launcher",
+  "route": "comp/Launcher",
+  "textNodes": 123,
+  "arabicNodes": 4,
+  "errors": 0,
+  "sample": [
+   "ماهر",
+   "المثال طيبة",
+   "المثال النسيم",
+   "العليا"
+  ]
+ },
+ {
+  "dev": "mobile-390",
+  "name": "02-system-maintenance",
+  "route": "live/Admin/admin",
+  "textNodes": 51,
+  "arabicNodes": 3,
+  "errors": 0,
+  "sample": [
+   "المثال طيبة",
+   "المثال النسيم",
+   "العليا"
+  ]
+ },
+ {
+  "dev": "mobile-390",
+  "name": "03-accounting-journal",
+  "route": "hub/finhub/acct",
+  "textNodes": 171,
+  "arabicNodes": 18,
+  "errors": 0,
+  "sample": [
+   "Shift revenue — المثال النسيم",
+   "Shift revenue — المثال طيبة",
+   "Vegetable purchases — المثال النسيم",
+   "Vegetable purchases — المثال طيبة",
+   "Cash shortage — المثال طيبة",
+   "Shift revenue — العليا",
+   "Credit supply invoice — شركة الخضار",
+   "Vegetable purchases — العليا",
+   "Cash shortage — العليا",
+   "Salary advance/withdrawal — سلفة",
+   "Shift revenue — المثال طيبة",
+   "Vegetable purchases — المثال طيبة",
+   "Credit supply invoice — مؤسسة اللحوم الطازجة للتجارة",
+   "Shift revenue — المثال النسيم",
+   "Vegetable purchases — المثال النسيم",
+   "Cash surplus — المثال النسيم",
+   "Opening balance/manual receipt — طماطم (مستودع طيبة)",
+   "Opening balance/manual receipt — لحم غنم (مستودع طيبة)"
+  ]
+ }
+]

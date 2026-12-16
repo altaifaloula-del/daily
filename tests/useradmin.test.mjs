@@ -36,12 +36,12 @@ test('الحالة: مسؤول النظام يرى وجود الحساب وآخ�
 
 test('تعيين كلمة السر: يحدّث الحساب الموجود أو ينشئ المفقود — ولا تظهر كلمة السر في السجل ولا الرد', async () => {
   const H = harness();
-  const r = await H.call('/api/users/password', 'owner', { email: 'acc@example.sa', password: 'Taif2026x' });
+  const r = await H.call('/api/users/password', 'owner', { email: 'acc@example.sa', password: 'Demo2026x' });
   assert.equal(r.status, 200); assert.deepEqual(r.json, { ok: true, created: false });
-  const up = H.sent.find(s => s.u.endsWith('/accounts:update')); assert.deepEqual(up.body, { localId: 'L1', password: 'Taif2026x' });
+  const up = H.sent.find(s => s.u.endsWith('/accounts:update')); assert.deepEqual(up.body, { localId: 'L1', password: 'Demo2026x' });
   const c = await H.call('/api/users/password', 'owner', { email: 'new@example.sa', password: 'Branch2026' });
   assert.deepEqual(c.json, { ok: true, created: true }); assert.ok(H.sent.some(s => s.u.endsWith('/accounts') && s.body.email === 'new@example.sa'));
-  assert.ok(!H.logs.join('\n').includes('Taif2026x') && !H.logs.join('\n').includes('Branch2026'));
+  assert.ok(!H.logs.join('\n').includes('Demo2026x') && !H.logs.join('\n').includes('Branch2026'));
 });
 
 test('الحدود: غير المسؤول، وغير العضو، ومسؤول آخر، والنفس، وكلمة سر ضعيفة، وبلا حساب خدمة', async () => {

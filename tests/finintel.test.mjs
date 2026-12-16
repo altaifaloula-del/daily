@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { buildEngine } from './build-engine.mjs';
 const E = await buildEngine();
 const J = (id, date, lines, extra = {}) => ({ id, date, title: id, status: 'posted', lines: lines.map(([code, debit, credit]) => ({ code, debit, credit })), ...extra });
-const org = { taxCfg: { enabled: false }, branches: [{ id: 'b1', name: 'طيبة' }] };
+const org = { taxCfg: { enabled: false }, branches: [{ id: 'b1', name: 'الشمال' }] };
 const ops = { journalManual: [
   J('open', '2025-12-31', [['1101', 100000, 0], ['3101', 0, 100000]], { opening: true }),
   J('sale', '2026-02-10', [['1101', 50000, 0], ['4101', 0, 50000]]),

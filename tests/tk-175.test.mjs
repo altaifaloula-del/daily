@@ -8,7 +8,7 @@ const emps = [{ id: 'e1', name: 'أحمد', branchId: 'b1', hireDate: '2025-01-0
   { id: 'e2', name: 'خالد', branchId: 'b2', hireDate: '2026-12-15', ticketValue: 1800, ticketMonths: 12 },
   { id: 'e3', name: 'بلا تذكرة', branchId: 'b1', hireDate: '2024-01-01' },
   { id: 'e4', name: 'مستقيل', branchId: 'b1', hireDate: '2024-01-01', ticketValue: 1200, ticketMonths: 12, isActive: false, endDate: '2026-10-31' }];
-const org = { branches: [{ id: 'b1', name: 'طيبة' }, { id: 'b2', name: 'النسيم' }], company: {}, employees: emps, ticketsV: { on: true } };
+const org = { branches: [{ id: 'b1', name: 'الشمال' }, { id: 'b2', name: 'الجنوب' }], company: {}, employees: emps, ticketsV: { on: true } };
 
 test('الأسطر: القيمة ÷ الأشهر للمستحقين فقط', () => {
   const L = E.tkLines(org, '2026-11'); assert.deepEqual(L.map(l => [l.empId, l.amt]), [['e1', 100]]);

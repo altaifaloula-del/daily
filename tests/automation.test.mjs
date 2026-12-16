@@ -28,7 +28,7 @@ test('الأتمتة: للقراءة فقط بعد المهلة، ثم موقو�
   const w = []; const run = (d) => runAutomation({ T, store, billing: BILL, auto: { status: true, invoice: false }, now: at(d), writeStatus: async (t, s) => w.push(t.id + ':' + s) });
   let l = await run('2026-11-05'); assert.deepEqual(w, [], 'داخل المهلة');
   l = await run('2026-11-19'); assert.deepEqual(w, ['c2:readonly']); assert.ok(l.some(x => x.tenant === 'c3' && x.action === 'status-skipped'), 'c3 بلا حساب خدمة');
-  assert.ok(!l.some(x => x.tenant === 'default'), 'الطيف لا يُمس أبدًا');
+  assert.ok(!l.some(x => x.tenant === 'default'), 'النموذج لا يُمس أبدًا');
   await run('2026-11-20'); assert.deepEqual(w, ['c2:readonly'], 'لا تكرار للكتابة');
   await run('2026-12-20'); assert.deepEqual(w, ['c2:readonly', 'c2:suspended']);
   await store.putSub('c2', { ...(await store.getSub('c2')), paidThrough: '2027-01-19' });   // دفعة
@@ -41,7 +41,7 @@ test('الأتمتة: للقراءة فقط بعد المهلة، ثم موقو�
 test('القيود الدورية: التطبيق التلقائي والزر بمعرّفات ثابتة — لا تكرار مهما تكرر التشغيل أو تعددت الأجهزة', async () => {
   const E = await buildEngine();
   const tpl = { id: 'rent', title: 'إيجار', every: 'm', day: 1, next: '2026-10-01', active: true, lines: [{ acc: '5201', debit: 1000 }, { acc: '1101', credit: 1000 }] };
-  const d0 = { jeRecurring: [tpl], journalManual: [] }, owner = { id: 'u1', name: 'مجاهد', role: 'system_admin' }, acct = { id: 'u2', name: 'محاسب', role: 'accountant' };
+  const d0 = { jeRecurring: [tpl], journalManual: [] }, owner = { id: 'u1', name: 'ماهر', role: 'system_admin' }, acct = { id: 'u2', name: 'محاسب', role: 'accountant' };
   const r1 = E.recurApply(d0, owner, {}, '2026-11-19');
   assert.deepEqual(r1.recs.map(x => x.id), ['jmr_rent_2026-10-01', 'jmr_rent_2026-11-01']); assert.equal(r1.recs[0].status, 'posted'); assert.equal(r1.next.jeRecurring[0].next, '2026-12-01');
   // جهاز آخر ببيانات قديمة (لم يرَ التحديث) يطبّق على الأحدث: لا شيء جديد
