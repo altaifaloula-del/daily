@@ -153,6 +153,8 @@ import * as P120 from './b94-neg-transfer.js';   // v56.309 صرف التحوي�
 parts.push(P120);
 import * as P105 from './b101-hr-pii-h4.js';   // v56.303 حجب بيانات الموظفين H4: بطاقة التشغيل
 parts.push(P105);
+import * as P107 from './b93-pos-units.js';   // v56.275 المعارض م2: وحدات القياس ورفع الصور من نقطة البيع
+parts.push(P107);
 import * as P109 from './b102-act-log.js';   // v56.316 سجل النشاط لمستندات المبيعات والعملاء
 parts.push(P109);
 import * as P110 from './b103-bank-links.js';   // v56.317 (كان v56.290 ثم v56.302 ثم v56.316) روابط الحسابات البنكية في إعدادات المنشأة (بدل قائمة ثابتة في الكود)

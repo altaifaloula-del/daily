@@ -1,7 +1,7 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState } from 'react';
 import { Store, Plus, Check } from 'lucide-react';
-import { Field, money, uid } from '../../App.jsx';
+import { Field, money, uid, productThumb } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function PosQuickProducts({ org, commitOrg, say, canAdd }) {
@@ -19,6 +19,14 @@ export function PosQuickProducts({ org, commitOrg, say, canAdd }) {
     const ok = await commitOrg(d => ({ ...d, products: (d.products || []).map(x => x.id === p.id ? { ...x, sellPrice: v } : x) }), { actionType: 'update', targetType: 'product', targetId: p.id, need: 'edit', title: 'سعّر صنفًا من نقطة البيع', details: p.name + ' · ' + money(v) });
     if (ok) say('سُعّر «' + p.name + '» ✓'); };
   const tax = (org.taxCfg || {}).enabled;
+  // v56.275 (المعارض): رفع صورة المنتج من نقطة البيع — org.posCfg.qImg (معطّل افتراضيًا)، بالمعالجة نفسها لنموذج المنتج (تصغير وإزالة الخلفية)
+  const qImg = !!(org.posCfg || {}).qImg; const [iq, setIq] = useState(''); const [busy, setBusy] = useState('');
+  const setImg = async (p, fl) => { if (!fl) return; if (!String(fl.type || '').startsWith('image/')) return say('صورة فقط', 'no'); setBusy(p.id);
+    try { const r = await productThumb(fl, { cutout: true });
+      const ok = await commitOrg(d => ({ ...d, products: (d.products || []).map(x => x.id === p.id ? { ...x, img: r.url } : x) }), { actionType: 'update', targetType: 'product', targetId: p.id, need: 'edit', title: 'رفع صورة منتج من نقطة البيع', details: p.name });
+      if (ok) say(r.cut ? 'حُفظت صورة «' + p.name + '» ✓' : 'حُفظت صورة «' + p.name + '» كما هي (الخلفية مزدحمة) ✓'); }
+    catch { say('تعذّرت معالجة الصورة', 'no'); } finally { setBusy(''); } };
+  const imgList = qImg ? all.filter(p => Number(p.sellPrice) > 0 && (!iq.trim() || (p.name || '').includes(iq.trim()))) : [];
   return (
     <div className="card">
       <div className="card-t" style={{ marginBottom: 6 }}><Store size={15} color="var(--brass)" />أصناف نقطة البيع</div>
@@ -34,6 +42,13 @@ export function PosQuickProducts({ org, commitOrg, say, canAdd }) {
           {unpriced.slice(0, 40).map(p => <div key={p.id} className="row" style={{ gap: 6, marginBottom: 5 }}><span style={{ flex: 1, fontSize: 12.5 }}>{p.name}</span>
             <input className="inp n" style={{ width: 110 }} inputMode="decimal" placeholder="السعر" value={px[p.id] || ''} onChange={e => setPx(x => ({ ...x, [p.id]: e.target.value.replace(/[^\d.]/g, '') }))} />
             <button className="btn sm" onClick={() => price(p)}><Check size={12} />حفظ</button></div>)}</>}
+        {qImg && <div data-qimg style={{ marginTop: 10 }}><div className="lbl">صور المنتجات</div>
+          <input className="inp" style={{ width: 200, marginBottom: 6 }} aria-label="بحث عن منتج لصورته" placeholder="بحث عن منتج…" value={iq} onChange={e => setIq(e.target.value)} />
+          {imgList.slice(0, 40).map(p => <div key={p.id} className="row" style={{ gap: 8, marginBottom: 5, alignItems: 'center' }}>
+            {p.img ? <img src={p.img} alt="" style={{ width: 40, height: 40, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--line)' }} /> : <span style={{ width: 40, height: 40, borderRadius: 8, border: '1px dashed var(--line)' }} />}
+            <span style={{ flex: 1, fontSize: 12.5 }}>{p.name}</span>
+            <label className="btn sm gh" style={{ cursor: 'pointer' }}>{busy === p.id ? '…' : p.img ? 'تغيير الصورة' : 'رفع صورة'}<input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} aria-label={'صورة ' + p.name} disabled={!!busy}
+              onChange={e => { const fl = e.target.files && e.target.files[0]; e.target.value = ''; setImg(p, fl); }} /></label></div>)}</div>}
         <InfoNote t="أصناف نقطة البيع" style={{ fontSize: 11, color: 'var(--faint)', marginTop: 6 }}>الوصفة (المكوّنات) والتكلفة وخصم الصنف تُضبط لاحقًا من «المخزون ← الوصفات والتكلفة».</InfoNote>
       </>}
     </div>);

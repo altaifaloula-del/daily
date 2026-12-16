@@ -23,7 +23,8 @@ import { posDevRegOn, posDevNoGet, posDevNoSet, posDevSrvTag, posDevKey, posDevT
 import { PosTileArt, tileArt, POS_ART_CSS } from './PosCatIcon.jsx';   // v56.84 أيقونات التصنيفات للمنتج بلا صورة (مطفأة افتراضيًا)
 import { posOffOn, POS_OB_USED, posObItem, posObSort, posStoreOpen, posLegacyQ, posObMigrate, posObRestore, posSyncRun, posSyncLogList, posSyncDelay, posSyncErr, posOffRetCheck, posOffRetPending, posOffRetReview, posLockRun, posOnMark, posOnFresh, posOnClear, posRetHashSrc, posOffRetAudit, posChainGaps } from '../../App.jsx';   // v56.53 العمل دون اتصال (مُطفأ افتراضيًا)
 import { posBarcodeOn, posBarcodeFind, posBcLike } from '../../pos-barcode.js';   // v56.270 المعارض م1: الباركود (معطّل افتراضيًا)
-import { normScan } from '../../App.jsx';
+import { normScan, uomOf } from '../../App.jsx';
+import { posUnitsOn, posLineUnits, posUnitFrac, posUnitQty, posBaseQty, posShownQty, posLineUnitFields } from '../../pos-units.js';   // v56.275 المعارض م2: وحدات القياس (معطّل افتراضيًا)
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 import { PartyPick } from '../ui/PartyPick.jsx';   // v56.286 البحث بالاسم في قوائم الموردين والعملاء (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك 2026-12-15، يُطفأ بـ false)
 
@@ -228,13 +229,22 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
       {(R.admin || R.scope === 'all') && <PosSettings org={org} commitOrg={commitOrg} say={say} me={me} />}
     </div>);
 
-  const add = (p) => setCart(c => { const i = c.findIndex(l => l.productId === p.id && !l.note); if (i >= 0) return c.map((l, k) => k === i ? { ...l, qty: l.qty + 1 } : l); return [...c, { key: uid('l'), productId: p.id, name: p.name, price: Number(p.sellPrice), qty: 1, note: '' }]; });
-  const setQty = (key, d) => setCart(c => c.map(l => l.key === key ? { ...l, qty: Math.max(0, l.qty + d) } : l).filter(l => l.qty > 0));
+  const unitsOn = posUnitsOn(org);   // v56.275 (المعارض م2): البيع بكل وحدات القياس — org.posCfg.units (معطّل افتراضيًا). بلا تفعيل: السلة كما كانت حرفيًا
+  const add = (p) => setCart(c => {
+    if (unitsOn) { const u = posLineUnits(p)[0]; const i = c.findIndex(l => l.productId === p.id && !l.note && ((l.u || {}).n || '') === u.n);
+      if (i >= 0) return c.map((l, k) => k === i ? { ...l, qty: posBaseQty(posShownQty(l.qty, (l.u || {}).f) + 1, (l.u || {}).f), qt: undefined } : l);
+      return [...c, { key: uid('l'), productId: p.id, name: p.name, price: Number(p.sellPrice), qty: 1, note: '', ...(u.n ? { u } : {}) }]; }
+    const i = c.findIndex(l => l.productId === p.id && !l.note); if (i >= 0) return c.map((l, k) => k === i ? { ...l, qty: l.qty + 1 } : l); return [...c, { key: uid('l'), productId: p.id, name: p.name, price: Number(p.sellPrice), qty: 1, note: '' }]; });
+  const setQty = (key, d) => setCart(c => c.map(l => l.key === key ? (unitsOn && l.u ? { ...l, qty: Math.max(0, posBaseQty(posShownQty(l.qty, l.u.f) + d, l.u.f)), qt: undefined } : { ...l, qty: Math.max(0, l.qty + d) }) : l).filter(l => l.qty > 0));
+  // v56.275: كتابة الكمية بالوحدة المختارة (كسور للوزن والحجم والطول والمساحة)، وتغيير الوحدة يحفظ العدد المعروض
+  const typeQty = (key, raw) => setCart(c => c.map(l => { if (l.key !== key) return l; const q = posUnitQty(raw, posUnitFrac((l.u || {}).n, uomOf)); return q > 0 ? { ...l, qt: raw, qty: posBaseQty(q, (l.u || {}).f) } : { ...l, qt: raw }; }));
+  const setUnit = (key, n) => setCart(c => c.map(l => { if (l.key !== key) return l; const p = prods.find(x => x.id === l.productId); const u = posLineUnits(p).find(x => x.n === n); if (!u) return l;
+    const q = posUnitQty(posShownQty(l.qty, (l.u || {}).f), posUnitFrac(u.n, uomOf)) || 1; return { ...l, u, qty: posBaseQty(q, u.f), qt: undefined }; }));
   /* v42.9 — الطاولات والحساب المفتوح وشاشة المطبخ (مُطفأة افتراضيًا) */
   const sendRound = async () => {
     if (!cart.length) return; if (!tbl) return say('اختر الطاولة أولًا', 'no');
     if (payTab) return say('أنت في دفع حساب طاولة — أكمل الدفع أو ألغه', 'no');
-    const lines = cart.map(l => ({ productId: l.productId, name: l.name, qty: l.qty, price: l.price, ...((l.note || '').trim() ? { note: l.note.trim() } : {}) }));
+    const lines = cart.map(l => ({ productId: l.productId, name: l.name, qty: l.qty, price: l.price, ...((l.note || '').trim() ? { note: l.note.trim() } : {}), ...(unitsOn ? posLineUnitFields(l.u) : {}) }));
     const at = nowISO(), no = tbl;
     const cv = RC.covers ? coversOf(tmeta.covers) : 0, wt = RC.waiters ? waiters.find(w => w.id === tmeta.waiterId) : null;   // v56.52
     const meta = { ...(cv ? { covers: cv } : {}), ...(wt ? { waiterId: wt.id, waiterName: wt.name } : {}) };
@@ -398,7 +408,7 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
     const { seq, prev } = posNextNo(ls, lp, [...(ops.posOrders || []), ...qNow()], br.id, devTag, today, 'ف');   // v56.2 (B4): لا رقم مكرر بعد مسح التخزين المحلي
     const bi = (org.branches || []).findIndex(b => b.id === br.id) + 1;
     const o = { id: oid, no: 'ف' + bi + '-' + yy + '-' + devTag + '-' + String(seq).padStart(4, '0'), branchId: br.id, dev: devTag, shiftId: shift.id, date: today, at: nowISO(), by: me.name,
-      channel, ...(plId ? { priceList: plId } : {}), lines: priced.lines.map(l => ({ productId: l.productId, name: l.name, qty: l.qty, price: l.price, ...(l.note ? { note: l.note } : {}), ...(((cart.find(c => c.key === l.key) || {}).rec) ? { rec: (cart.find(c => c.key === l.key) || {}).rec } : {}), ...(l.disc ? { disc: l.disc, promoId: l.promoId, promoName: l.promoName } : {}) })),
+      channel, ...(plId ? { priceList: plId } : {}), lines: priced.lines.map(l => ({ productId: l.productId, name: l.name, qty: l.qty, price: l.price, ...(l.note ? { note: l.note } : {}), ...(((cart.find(c => c.key === l.key) || {}).rec) ? { rec: (cart.find(c => c.key === l.key) || {}).rec } : {}), ...(unitsOn ? posLineUnitFields((cart.find(c => c.key === l.key) || {}).u) : {}), ...(l.disc ? { disc: l.disc, promoId: l.promoId, promoName: l.promoName } : {}) })),
       gross: T.gross, disc: T.disc, ...(priced.orderDisc ? { orderDisc: priced.orderDisc, orderPromo: priced.orderPromo } : {}), manualDisc: manual, ...(manual ? { discReason: disc.reason.trim() } : {}),
       ...(cpCode.trim() && priced.codeOk ? { coupon: cpCode.trim(), ...(priced.coupon ? { couponId: priced.coupon.id, ...(priced.coupon.limited ? { couponLtd: true } : {}) } : {}), ...(cpHeld ? { couponUse: cpHeld } : {}) } : {}),
       ...(prt && prt.eqItems ? { eqItems: prt.eqItems } : {}),   // v56.56 (A): تفصيل أصناف الجزء المتساوي — داخلي للمخزون والتقارير، لا يُطبع
@@ -488,7 +498,7 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
     const o = ret.o; const left = posReturnable(opsR, o);
     const qs = {}; Object.entries(ret.q).forEach(([i, v]) => { const n = Number(v) || 0; if (n > 0) qs[i] = n; });
     if (!Object.keys(qs).length) return say('حدّد كمية صنف واحد على الأقل', 'no');
-    if (Object.entries(qs).some(([i, n]) => n > (left[i] || 0) + 1e-9 || n !== Math.floor(n))) return say('الكمية أكبر من المتبقي في الفاتورة', 'no');
+    if (Object.entries(qs).some(([i, n]) => n > (left[i] || 0) + 1e-9 || (unitsOn ? Math.round(n * 1000) !== n * 1000 : n !== Math.floor(n)))) return say('الكمية أكبر من المتبقي في الفاتورة', 'no');
     if (!WASTE_REASONS[ret.reason]) return say('اختر سبب المرتجع', 'no');
     if (ret.reason === 'other' && !ret.note.trim()) return say('اكتب وصف السبب', 'no');
     const closed = (ops.closings || []).some(c => c.branchId === br.id && c.date === today && (c.status === 'submitted' || c.status === 'approved'));
@@ -653,7 +663,7 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
     say('استُدعي الطلب' + (r.dropped.length ? ' — أُسقط غير المتاح: ' + r.dropped.join('، ') : '') + (r.repriced.length ? ' — حُدّث سعر: ' + r.repriced.join('، ') : '') + ' ✓', r.dropped.length ? 'no' : undefined);
   };
   const dropHold = (h) => { if (!window.confirm('حذف الطلب المعلّق؟')) return; const rest = posHolds(br.id).filter(x => x.id !== h.id); posHoldsSet(br.id, rest); setHolds(rest); };
-  const cartCount = cart.reduce((a, l) => a + l.qty, 0);
+  const cartCount = unitsOn ? Math.round(cart.reduce((a, l) => a + (l.u ? posShownQty(l.qty, l.u.f) : l.qty), 0) * 1000) / 1000 : cart.reduce((a, l) => a + l.qty, 0);   // v56.275: العدّ بالوحدة المعروضة بلا كسور عائمة
   const extOpen = { disc: ext.disc || !!disc.amt, code: ext.code || !!code.trim(), loy: ext.loy || !!cust.phone };
   const cartBox = (
     <div className={'card pos-cart' + (showCart ? ' open' : '')}>
@@ -690,11 +700,13 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
         <div key={l.key} className="pos-line">
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 14.5, fontWeight: 600 }}>{l.name}</div>
-            <div style={{ fontSize: 12, color: 'var(--dim)' }}><span className="num">{money(pl(l).price != null ? pl(l).price : l.price)} × {l.qty}</span>{pl(l).disc ? <span style={{ color: 'var(--mint)', fontWeight: 600 }}> · {pl(l).promoName} −<span className="num">{money(pl(l).disc)}</span></span> : null}
+            <div style={{ fontSize: 12, color: 'var(--dim)' }}><span className="num">{unitsOn && l.u ? <>{money((pl(l).price != null ? pl(l).price : l.price) * l.u.f)} × {posShownQty(l.qty, l.u.f)} {l.u.n}</> : <>{money(pl(l).price != null ? pl(l).price : l.price)} × {l.qty}</>}</span>{pl(l).disc ? <span style={{ color: 'var(--mint)', fontWeight: 600 }}> · {pl(l).promoName} −<span className="num">{money(pl(l).disc)}</span></span> : null}
               {!(l.showNote || l.note) && <button className="pos-link" onClick={() => setCart(c => c.map(x => x.key === l.key ? { ...x, showNote: true } : x))}>+ ملاحظة</button>}</div>
             {(l.showNote || l.note) && <input className="inp" style={{ minHeight: 34, padding: '4px 8px', fontSize: 12.5, marginTop: 4 }} autoFocus={!l.note} placeholder="بدون بصل، حار…" value={l.note} onChange={e => setCart(c => c.map(x => x.key === l.key ? { ...x, note: e.target.value } : x))} />}
           </div>
-          <button className="pos-qb" aria-label="إنقاص" onClick={() => setQty(l.key, -1)}>−</button><b className="num" style={{ minWidth: 22, textAlign: 'center' }}>{l.qty}</b><button className="pos-qb" aria-label="زيادة" onClick={() => setQty(l.key, 1)}>+</button>
+          <button className="pos-qb" aria-label="إنقاص" onClick={() => setQty(l.key, -1)}>−</button>{unitsOn && l.u ? <><input className="inp num" data-posqty style={{ width: 58, minHeight: 32, padding: '2px 4px', textAlign: 'center' }} inputMode="decimal" aria-label={'الكمية بـ' + l.u.n} value={l.qt != null ? l.qt : String(posShownQty(l.qty, l.u.f))} onChange={e => typeQty(l.key, e.target.value)} onBlur={() => setCart(c => c.map(x => x.key === l.key ? { ...x, qt: undefined } : x))} />
+            {posLineUnits(prods.find(x => x.id === l.productId)).length > 1 ? <select className="sel" data-posunit style={{ width: 'auto', minHeight: 32, padding: '2px 4px', fontSize: 12 }} aria-label="الوحدة" value={l.u.n} onChange={e => setUnit(l.key, e.target.value)}>{posLineUnits(prods.find(x => x.id === l.productId)).map(u => <option key={u.n} value={u.n}>{u.n}{u.f !== 1 ? ' (' + u.f + ')' : ''}</option>)}</select> : <span style={{ fontSize: 12 }}>{l.u.n}</span>}</>
+            : <b className="num" style={{ minWidth: 22, textAlign: 'center' }}>{l.qty}</b>}<button className="pos-qb" aria-label="زيادة" onClick={() => setQty(l.key, 1)}>+</button>
           <b className="num" style={{ minWidth: 60, textAlign: 'end' }}>{money(l.qty * (pl(l).price != null ? pl(l).price : l.price) - (pl(l).disc || 0))}</b>
         </div>))}
       {!cart.length && <div className="empty">اضغط الأصناف لإضافتها</div>}
@@ -804,7 +816,7 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
               <button className={'btn sm' + (!cat ? ' pri' : ' gh')} onClick={() => setCat('')}>الكل</button>
               {cats.map(c => <button key={c} className={'btn sm' + (cat === c ? ' pri' : ' gh')} onClick={() => setCat(c)}>{c}</button>)}
             </div>
-            <div className="pos-tiles">{shown.map(p => { const tg = tileTag(p); const inCart = cart.filter(l => l.productId === p.id).reduce((a, l) => a + l.qty, 0); const art = tileArt(p, cfg); return <button key={p.id} className={'pos-tile' + (inCart ? ' on' : '') + (art ? ' has-img' : '')} onClick={() => add(p)}>{art && art.kind !== 'img' && <PosTileArt art={art} />}{p.img && !noImg && <img className={'pos-tile-img' + (/^data:image\/(webp|png)/.test(p.img) ? ' cut' : '')} src={p.img} alt="" loading="lazy" draggable={false} />}{tg && <i style={{ fontStyle: 'normal', fontSize: 10, background: 'var(--mint)', color: '#fff', borderRadius: 6, padding: '1px 6px', alignSelf: 'center' }}>🏷 {tg}</i>}<b>{p.name}</b><span className="pos-tile-f"><span className="num">{money(p.sellPrice)}</span>{inCart > 0 && <span className="num pos-qty" dir="ltr" style={{ unicodeBidi: 'isolate' }}>×{inCart}</span>}</span></button>; })}</div>
+            <div className="pos-tiles">{shown.map(p => { const tg = tileTag(p); const inCart = unitsOn ? Math.round(cart.filter(l => l.productId === p.id).reduce((a, l) => a + (l.u ? posShownQty(l.qty, l.u.f) : l.qty), 0) * 1000) / 1000 : cart.filter(l => l.productId === p.id).reduce((a, l) => a + l.qty, 0); const art = tileArt(p, cfg); return <button key={p.id} className={'pos-tile' + (inCart ? ' on' : '') + (art ? ' has-img' : '')} onClick={() => add(p)}>{art && art.kind !== 'img' && <PosTileArt art={art} />}{p.img && !noImg && <img className={'pos-tile-img' + (/^data:image\/(webp|png)/.test(p.img) ? ' cut' : '')} src={p.img} alt="" loading="lazy" draggable={false} />}{tg && <i style={{ fontStyle: 'normal', fontSize: 10, background: 'var(--mint)', color: '#fff', borderRadius: 6, padding: '1px 6px', alignSelf: 'center' }}>🏷 {tg}</i>}<b>{p.name}</b><span className="pos-tile-f"><span className="num">{money(p.sellPrice)}</span>{inCart > 0 && <span className="num pos-qty" dir="ltr" style={{ unicodeBidi: 'isolate' }}>×{inCart}</span>}</span></button>; })}</div>
             {!shown.length && (q.trim() || cat ? <div className="card"><div className="empty">لا نتائج.</div></div>
               : <PosQuickProducts org={org} commitOrg={commitOrg} say={say} canAdd={!!R.admin} />)}
             {!!shown.length && R.admin && <div><button className="btn sm gh" onClick={() => setQuickP(x => !x)}><Plus size={12} />إضافة/تسعير أصناف</button></div>}
@@ -1025,7 +1037,7 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
           <div className="note" style={{ marginBottom: 8 }}>الأطباق المرتجعة تُسجَّل <b>هدرًا</b> ولا ترجع للمخزون. يُصدر «إشعار دائن» ويُخصم المبلغ والضريبة من مبيعات اليوم.</div>
           <div className="tw"><table className="tb"><thead><tr><th>الصنف</th><th>المباع</th><th>المتبقي</th><th>المرتجع</th></tr></thead><tbody>
             {(o.lines || []).map((l, i) => <tr key={i}><td>{l.name}</td><td className="num">{l.qty}</td><td className="num">{left[i]}</td>
-              <td>{left[i] > 0 ? <input className="inp n" style={{ width: 80 }} inputMode="numeric" aria-label={'كمية مرتجع ' + l.name} value={ret.q[i] || ''} onChange={e => { const v = e.target.value.replace(/[^0-9]/g, ''); setRet(x => ({ ...x, q: { ...x.q, [i]: v } })); }} /> : '—'}</td></tr>)}
+              <td>{left[i] > 0 ? <input className="inp n" style={{ width: 80 }} inputMode={unitsOn ? 'decimal' : 'numeric'} aria-label={'كمية مرتجع ' + l.name} value={ret.q[i] || ''} onChange={e => { const v = unitsOn ? normDigits(e.target.value).replace(/[^0-9.]/g, '').replace(/^(\d*\.\d{0,3}).*$/, '$1') : e.target.value.replace(/[^0-9]/g, ''); setRet(x => ({ ...x, q: { ...x.q, [i]: v } })); }} /> : '—'}</td></tr>)}
           </tbody></table></div>
           <div className="grid g2" style={{ gap: 8, marginTop: 8 }}>
             <Field label="سبب المرتجع (قائمة الهدر)"><select className="sel" value={ret.reason} onChange={e => setRet(x => ({ ...x, reason: e.target.value }))}>{Object.entries(WASTE_REASONS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></Field>
