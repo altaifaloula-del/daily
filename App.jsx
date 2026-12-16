@@ -1325,7 +1325,7 @@ function dirOf(org) {
     // v56.77 (خلل قائم منذ v56.4): مفاتيح نسخ السجلات المحمية — منطقية فقط، بلا مفاتيح القراءة — كانت غائبة عن الدليل فلا تنسخ أجهزة الفروع فواتير نقطة البيع ولا سجلات المخزون
     ...dirRecSwitches(org),
     appsCfg: org.appsCfg || {},
-    ...(actLogOn(org) ? { actLog: { sales: true } } : {}),   // v56.316: مفتاح سجل النشاط (منطقي وحده) لأجهزة الفروع
+    actLog: { sales: actLogOn(org) },   // v56.316: مفتاح سجل النشاط (منطقي وحده) لأجهزة الفروع — v56.322: يُرسل دائمًا (الافتراضي صار مُفعّلًا فالإطفاء يجب أن يصل صريحًا)
     uiCfg: uiCfgDir(org),   // v56.86: مفتاح «شرح الأقسام خلف i» (منطقي وحده) — كي تتبع أجهزة الفروع إعداد المنشأة
     // v24.0: إعدادات HR غير الحساسة التي تحتاجها شاشات الفروع (سماحية التأخير، أوزان الدرجة، قواعد النقاط، أهداف KPI)
     hrPolicies: org.hrPolicies || {}, pointsRules: org.pointsRules || {}, kpiTargets: org.kpiTargets || {}, rewardTiers: org.rewardTiers || {}, trainingPrograms: org.trainingPrograms || [], roleKpis: org.roleKpis || [],
@@ -5958,7 +5958,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.321';
+const APP_VER = 'v56.322';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;

@@ -2,7 +2,7 @@
 const EN_ = {
 "سجل النشاط لمستندات المبيعات والعملاء": "Activity log for sales documents and contacts",
 "زر «سجل النشاط» في فاتورة المبيعات وإشعاراتها وعرض السعر وبطاقة العميل/المورد: من فعل ماذا ومتى لهذا المستند وحده. قرّاء سجل التدقيق يرون إدخالاته، وغيرهم يرى ما هو مكتوب في المستند نفسه فقط. قراءة فقط — لا يغيّر أي بيانات.": "An “Activity log” button on sales invoices and their notes, quotes and customer/supplier cards: who did what and when for that document alone. Audit-log readers see its entries; others see only what is written in the document itself. Read-only — changes no data.",
-"الافتراضي: مُطفأ · يحتاج نشر فهرس سجل التدقيق المركّب، وقبل نشره تظهر الأحداث المكتوبة في المستند فقط": "Default: off · needs the audit-log composite index deployed; before that only events written in the document are shown",
+"الافتراضي: مُفعّل (قرار المالك) · أطفئه هنا لإخفاء الزر من كل الشاشات": "Default: on (owner decision) · turn it off here to hide the button on every screen",
 "أُطفئ سجل النشاط — الشاشات كما كانت": "Activity log turned off — screens as before",
 "فُعّل سجل النشاط ✓": "Activity log turned on ✓",
 "جارٍ تحميل السجل…": "Loading the log…",

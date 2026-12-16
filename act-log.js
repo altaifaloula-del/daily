@@ -1,16 +1,16 @@
 /**
  * v56.316 — «سجل النشاط» لكل مستند: فواتير المبيعات (وإشعاراتها وتحويلاتها وتحصيلاتها) وعروض الأسعار وبطاقات العملاء والموردين.
  * قرار المالك 2026-12-15 «المبيعات والعملاء أولًا». التصميم: docs/design/ACTIVITY_LOG_SALES_DESIGN.md (الخيار (أ) وحده — حكم security-auditor).
- * مفتاح المنشأة org.actLog.sales === true، مطفأ افتراضيًا. لا كتابة جديدة ولا ترحيل ولا تغيير قواعد: قراءة من audit_log القائم عند فتح اللوحة فقط.
+ * مفتاح المنشأة org.actLog.sales — مُفعّل افتراضيًا منذ v56.322 بقرار المالك، ويُطفأ بـ false. لا كتابة جديدة ولا ترحيل ولا تغيير قواعد: قراءة من audit_log القائم عند فتح اللوحة فقط.
  * دوال نقية بلا React ولا Firebase (تُختبر في Node: tests/act-log-282.test.mjs). كل الأمثلة في الاختبارات وهمية.
  */
 import { isQuotaErr, AUDIT_FULL } from './read-guard.js';
 
 /* ---------- المفتاح ---------- */
 /** التشغيل الافتراضي — تغييره سطر واحد بعد قرار المالك (السؤال 1 في التصميم §10). */
-export const ACT_LOG_DEFAULT = false;
+export const ACT_LOG_DEFAULT = true;   // v56.322: قرار المالك 2026-12-16 «يعمل للجميع فورًا» (يُطفأ بـ org.actLog.sales = false)
 const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
-/** صريح فقط: true مفعّل، false مطفأ، الغياب ⇒ ACT_LOG_DEFAULT؛ أي قيمة أخرى (مثل "true" نصًا) ⇒ مطفأ */
+/** true مفعّل، false مطفأ، الغياب ⇒ ACT_LOG_DEFAULT (مُفعّل)؛ قيمة مشوّهة للمفتاح (actLog ليس كائنًا) ⇒ مطفأ احتياطًا */
 export const actLogOn = (org) => { if (!isObj(org)) return ACT_LOG_DEFAULT; const a = org.actLog; if (a == null) return ACT_LOG_DEFAULT; if (!isObj(a)) return false;
   return a.sales === true || (a.sales === undefined && ACT_LOG_DEFAULT); };
 export const actLogSet = (org, on) => ({ ...(org || {}), actLog: { ...(isObj(org && org.actLog) ? org.actLog : {}), sales: !!on } });

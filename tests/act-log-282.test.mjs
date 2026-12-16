@@ -13,10 +13,10 @@ const rd = (f) => fs.readFileSync(path.join(root, f), 'utf8');
 const T0 = Date.parse('2026-12-01T10:00:00Z');
 const iso = (ms) => new Date(ms).toISOString();
 
-test('المفتاح: صريح فقط، مطفأ افتراضيًا، والإعداد لا يمس غيره', () => {
-  assert.equal(ACT_LOG_DEFAULT, false);
-  for (const o of [undefined, null, {}, { actLog: {} }, { actLog: { sales: false } }, { actLog: { sales: 'true' } }, { actLog: true }, { actLog: [true] }]) assert.equal(actLogOn(o), false, JSON.stringify(o));
-  assert.equal(actLogOn({ actLog: { sales: true } }), true);
+test('المفتاح (v56.322): مُفعّل افتراضيًا بقرار المالك، والإطفاء صريح بـ false، والمشوّه مطفأ احتياطًا', () => {
+  assert.equal(ACT_LOG_DEFAULT, true);
+  for (const o of [undefined, null, {}, { actLog: {} }, { actLog: { sales: true } }]) assert.equal(actLogOn(o), true, JSON.stringify(o));
+  for (const o of [{ actLog: { sales: false } }, { actLog: true }, { actLog: [true] }, { actLog: 'on' }]) assert.equal(actLogOn(o), false, JSON.stringify(o));
   assert.deepEqual(actLogSet({ a: 1, actLog: { x: 2 } }, true), { a: 1, actLog: { x: 2, sales: true } });
   assert.deepEqual(actLogSet({}, false).actLog, { sales: false });
 });
@@ -176,6 +176,7 @@ test('الأحداث المشتقة (8): حقول المستند الظاهرة 
 
 test('الأسلاك: الأزرار خلف المفتاح، والمفتاح في الإعدادات مدقَّق، والفهرس المركّب، والقواعد لم تتغير', () => {
   assert.match(rd('mods/ui/ActLog.jsx'), /if \(!actLogOn\(org\) \|\| !rec\) return null;/);
+  assert.match(rd('App.jsx'), /actLog: \{ sales: actLogOn\(org\) \},/, 'v56.322: الدليل يرسل المفتاح دائمًا (الإطفاء الصريح يصل لأجهزة الفروع)');
   assert.match(rd('mods/ui/ActLog.jsx'), /if \(!reader\) \{ setSt\(\{ rows: alCombine\(\[\], derived\), note: 'perm', page: null \}\); return; \}/, 'غير القارئ لا يرسل استعلامًا');
   assert.match(rd('mods/pos/SalesInvoices.jsx'), /<ActLogButton org=\{org\} me=\{me\} pulse=\{pulse\} kind="si" rec=\{x\}/);
   assert.match(rd('mods/pos/SalesQuotes.jsx'), /<ActLogButton org=\{org\} me=\{me\} pulse=\{pulse\} kind="sq" rec=\{q\}/);
