@@ -5964,7 +5964,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.335';
+const APP_VER = 'v56.337';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -23329,6 +23329,141 @@ function opshToggleOrg(o, on, at) {
   return { ...o, opsRecords: { ...(o.opsRecords || {}), hr: on ? { ...cur, on: true, since: cur.since || t } : { ...cur, on: false, offAt: t } } };
 }
 export { OPSH_GEO_M, opshAttData, OPSH_KINDS, OPSH_POLICY, OPSH_AR, OPSH_SPECS, OPSH_VOID_ROLES, OPSH_DATE, opshOn, opshHook, opshPlan, opshMirror, opshQueue, opshState, opshCompareAll, opshLoad, opshToggleOrg, attDay, attMonth };
+/* ══════ v56.337 — R1 المرحلة 1 (الخيار «ج»، docs/design/ATT_WRITE_GUARD_DESIGN.md — قرارات المالك 2026-12-16): مؤشرات أحداث الحضور قبل اعتماد الرواتب ══════
+   كشف فقط: تنبيه لا يمنع شيئًا (س9). المفتاح org.attWatch.on مطفأ افتراضيًا (لا قراءة ولا شاشة)، ولا معنى له دون النسخ الموازي opshOn(org).
+   المقارنة بالمكتبة القائمة (opsrCompare) بين ملف الفرع والسجل المحمي ops_rec. ثلاث فئات (الجولة الثانية — مراجعة الأمن والمحاسبة):
+   (1) شبهة ATT_WATCH_SUS:
+   • deleted — سجل محمي نشط (غير ملغى) لا حدث له في ملف الفرع: الإلغاء المشروع يُلغي السجل (OPSH_VOID_ROLES)، والكاشير لا يملكه ⇒ إشارة قوية.
+   • modified — الحدث في الملف يخالف سجله المحمي (الحضور ثابت بعد الإنشاء — OPSH_POLICY). يُعرض يوم السجل المحمي بجانب يوم الملف (A2)،
+     ويظهر الصف في شهر أيٍّ منهما (نقل حدث بين شهرين لا يختفي).
+   • unmirrored — حدث في الملف بلا سجل محمي ولا إثبات لغير ذلك.
+   • skew — |وقت الحدث كما كتبه الجهاز − وقت إنشاء السجل على الخادم (at = request.time في orCreate)| > skewMin دقيقة. لا يُحسب دون عتبة (س8).
+   (2) غير مؤكد — يحتاج مراجعة ATT_WATCH_UNC (ليس نظيفًا أبدًا؛ المصدر وقت الجهاز أو سطر تدقيق يكتبه أي عضو — مراجعة الأمن M1–M3):
+   • mirrorFail — حدث بلا سجل ومعرّفه في سطر إخفاق نسخ وقتُه على الخادم ≥ وقت الحدث على الجهاز (وفرع السطر = فرع الحدث متى حمل السطر فرعًا).
+     سطر بلا وقت خادم أو أقدم من الحدث أو بفرع آخر ⇒ لا يُقبل ⇒ «غير منسوخ».
+   • premirror — حدث بلا سجل ووقته على الجهاز قبل تفعيل النسخ (opsRecords.hr.since). وقت الجهاز قابل للتزوير ⇒ غير مؤكد لا «قبل التفعيل» نظيفًا.
+   • offGap — حدث بلا سجل ووقته في فترة إيقاف للنسخ مثبتة بسطري تدقيق (إيقاف ثم تفعيل) كتبهما دور إداري (A3).
+   • skewPre — فرق وقت فوق العتبة لسجل حدثُه (بوقت الجهاز) قبل التفعيل أو في فترة إيقاف، وسجله غير مثبت أنه من «نسخ القائم».
+     الإثبات الوحيد للإعفاء (seedOk): كاتب السجل r.by (= بريد الجلسة في القواعد) هو كاتب سطر تدقيق «نسخ القائم» (migrate على opsRecords.hr)
+     بدور إداري (الدور في سطر التدقيق تفرضه auditCreate)، ووقت السجل على الخادم في نافذة السطر (ساعة قبله حتى وقته) وبعد التفعيل.
+   (3) للعلم ATT_WATCH_INFO:
+   • voided — سجل محمي ملغى بالحالة (حذف من مدير الفرع أو المركز — OPSH_VOID_ROLES في القواعد) لا حدث له في الملف: «حُذف بمسار معتمد (بسبب مسجّل)»،
+     ومن ألغاه (updBy) ووقته، والسبب من سطر تدقيق «حذف حدث حضور» إن مُرّر (voidReasons).
+   الشهر = شهر يوم الوردية بعد الإقران (attShiftDay — كما يقرأ مسير الرواتب الإضافي والغياب). */
+const ATT_WATCH_IND = ['deleted', 'modified', 'skew', 'unmirrored', 'skewPre', 'mirrorFail', 'premirror', 'offGap', 'voided'];
+const ATT_WATCH_SUS = ['deleted', 'modified', 'skew', 'unmirrored'];   // مؤشرات الشبهة
+const ATT_WATCH_UNC = ['skewPre', 'mirrorFail', 'premirror', 'offGap'];   // غير مؤكد — يحتاج مراجعة (لا يُعد نظيفًا)
+const ATT_WATCH_INFO = ['voided'];   // للعلم فقط
+const ATT_WATCH_AR = { deleted: 'حُذف من ملف الفرع', modified: 'عُدّل بعد تسجيله', skew: 'فرق بين وقت الجهاز ووقت الخادم', unmirrored: 'غير منسوخ للسجل المحمي',
+  skewPre: 'غير مؤكد — فرق وقت لحدث بتاريخ قبل التفعيل', mirrorFail: 'غير مؤكد — تعذّر النسخ (انقطاع أو خطأ)', premirror: 'غير مؤكد — بتاريخ قبل تفعيل النسخ المحمي',
+  offGap: 'غير مؤكد — أثناء إيقاف النسخ المحمي', voided: 'حُذف بمسار معتمد (بسبب مسجّل)' };
+const ATT_WATCH_SEED_MS = 3600e3;   // نافذة إثبات «نسخ القائم»: سجل وقته على الخادم خلال ساعة قبل سطر التدقيق (يُكتب السطر بعد انتهاء النسخ)
+/** N1: «نسخ القائم» الذي يمنح الإعفاء = أول نسخ بعد التفعيل (أو بعد نهاية فترة إيقاف) خلال 48 ساعة — حد تقني محافظ، لا قاعدة عمل: ما بعده يظهر «غير مؤكد» */
+const ATT_WATCH_SEED_GRACE_MS = 48 * 3600 * 1000;
+const attWatchOn = (org) => !!(org && org.attWatch && org.attWatch.on);
+/** عتبة فرق الوقت بالدقائق من إعداد المنشأة — null إن لم تُحدَّد أو لم تكن رقمًا موجبًا (لا قيمة افتراضية — س8) */
+const attWatchSkew = (v) => { if (v == null || v === '' || typeof v === 'boolean') return null; const n = Number(v); return isFinite(n) && n > 0 ? n : null; };
+/** وقت الخادم بالمللي ثانية: Timestamp من Firestore (toMillis/seconds) أو رقم أو نص ISO — NaN إن لم يصلح */
+const attTsMs = (t) => { if (t == null || t === '') return NaN; if (typeof t === 'number') return t; if (typeof t.toMillis === 'function') return t.toMillis();
+  if (typeof t === 'object' && t.seconds != null) return Number(t.seconds) * 1000 + Math.floor((Number(t.nanoseconds) || 0) / 1e6);
+  if (t instanceof Date) return t.getTime(); const s = String(t); return /T\d/.test(s) ? attMs(s) : NaN; };
+const attWatchAdm = (e) => { const R = ROLES[String((e && (e.role || e.userRole)) || '')]; return !!(R && R.admin); };
+/** سجل «نسخ القائم» وفترات الإيقاف من سطور التدقيق على opsRecords.hr — الدور الإداري وحده (auditCreate تفرض الدور والبريد)، ووقت الخادم srvAt وحده
+    ⇒ { seeds:[{ email, srvAt }], gaps:[{ from, to }] } — فترة الإيقاف تُعدّ فقط إن وُجد بعدها سطر تفعيل (لا نهاية مجهولة) */
+function attWatchHrHist(entries) {
+  const L = [], seen = new Set();
+  (entries || []).forEach(e => { if (!e || e.legacy || e.targetId !== 'opsRecords.hr' || !attWatchAdm(e)) return; const t = Number(e.srvAt); if (!isFinite(t) || t <= 0) return;
+    const k = (e.id || '') + '|' + t; if (seen.has(k)) return; seen.add(k); L.push({ ...e, srvAt: t }); });
+  L.sort((a, b) => a.srvAt - b.srvAt);
+  const seeds = L.filter(e => e.actionType === 'migrate' && e.email).map(e => ({ email: String(e.email), srvAt: e.srvAt })), gaps = [];
+  let off = null;
+  L.forEach(e => { if (e.actionType !== 'settings') return; const d = String(e.details || '');
+    if (d.includes('مُفعّل ← مُطفأ')) { if (off == null) off = e.srvAt; } else if (d.includes('مُطفأ ← مُفعّل') && off != null) { gaps.push({ from: off, to: e.srvAt }); off = null; } });
+  return { seeds, gaps };
+}
+/** المسح النقي: events = ops.attendanceEvents، recs = سجلات ops_rec (أي نوع — يُصفّى للحضور)،
+    opt = { month:'YYYY-MM', skewMin, mirrorFailIds:[{ id, srvAt, branchId }], since, branchIds, hrHist:{ seeds, gaps }, voidReasons:{ معرّف الحدث: السبب } }
+    ⇒ { rows:[{ ind, key, id, employeeId, employeeName, branchId, day, at, type, srvAt?, diffMin?, recDay?, recAt?, voidBy?, voidAt?, reason? }],
+        counts:{ind:n}, suspicious, uncertain, info, skewOn, total } */
+function attWatchScan(events, recs, opt) {
+  const o = opt || {}, kind = 'attendanceEvents', S = OPSH_SPECS[kind], skew = attWatchSkew(o.skewMin);
+  const sinceMs = o.since ? attTsMs(o.since) : NaN, brs = Array.isArray(o.branchIds) ? new Set(o.branchIds.map(String)) : null;
+  const H = o.hrHist || {}, seeds = (H.seeds || []).filter(s => s && s.email && isFinite(Number(s.srvAt))),
+    gaps = (H.gaps || []).filter(g => g && isFinite(Number(g.from)) && isFinite(Number(g.to)) && Number(g.to) > Number(g.from));
+  const fails = new Map();   // M3: سطر الإخفاق بوقت خادمه وفرعه — المعرّف وحده (نص بلا وقت) لا يُقبل
+  (o.mirrorFailIds || []).forEach(f => { if (!f || typeof f !== 'object') return; const id = String(f.id || ''); if (!id) return; if (!fails.has(id)) fails.set(id, []); fails.get(id).push(f); });
+  const reasons = o.voidReasons || {};
+  const L = (events || []).filter(x => x && typeof x === 'object'), R = (recs || []).filter(r => r && r.kind === kind);
+  const c = opsrCompare(kind, L, R);
+  const evOf = (r) => { try { const d = JSON.parse(String(r && r.data || '')); return d && typeof d === 'object' ? d : null; } catch { return null; } };
+  const gone = c.extra.map(r => ({ r, ev: evOf(r) || { id: r.src || r.id, branchId: r.branchId, at: r.date } }));
+  const keysL = new Set(L.filter(S.ok).map(S.key)), vs = new Set(), voids = [];
+  R.forEach(r => { if (r.status !== 'void' || keysL.has(r.id) || vs.has(r.id)) return; vs.add(r.id); voids.push({ r, ev: evOf(r) || { id: r.src || r.id, branchId: r.branchId, at: r.date } }); });
+  const all = [...L, ...gone.map(g => g.ev)], allV = voids.length ? [...all, ...voids.map(v => v.ev)] : all;
+  const byKey = new Map(L.filter(S.ok).map(x => [S.key(x), x])), recBy = new Map(R.filter(r => r.status !== 'void').map(r => [r.id, r]));
+  const before = (ms) => !isNaN(sinceMs) && !isNaN(ms) && ms < sinceMs, inGap = (ms) => !isNaN(ms) && gaps.some(g => ms >= Number(g.from) && ms < Number(g.to));
+  const failOk = (x, k) => { const ms = attMs(x.at); if (isNaN(ms)) return false;
+    return (fails.get(k) || []).some(f => { const t = attTsMs(f.srvAt); return !isNaN(t) && t >= ms && (!f.branchId || String(f.branchId) === String(x.branchId || '')); }); };
+  /* N1 (مراجعة أمنية 2): الإعفاء لحدث وقته على الجهاز قبل التفعيل أو داخل فترة إيقاف مثبتة فقط، وبأول «نسخ قائم» بعد التفعيل (أو بعد نهاية تلك الفترة) وحده —
+     إعادة النسخ لاحقًا لا تبيّض حدثًا مدسوسًا (يبقى skewPre «غير مؤكد» أو skew «شبهة») */
+  const firstSeedAfter = (ms) => { if (isNaN(ms)) return null; let b = null; seeds.forEach(s => { const t = Number(s.srvAt); if (t >= ms && (!b || t < Number(b.srvAt))) b = s; });
+    return b && Number(b.srvAt) <= ms + ATT_WATCH_SEED_GRACE_MS ? b : null; };   // أول نسخ بعد التفعيل خلال يومين وإلا فلا إعفاء (الخطأ في جهة «غير مؤكد»)
+  const seedOk = (r, dev) => { const t = attTsMs(r.at); if (isNaN(t) || before(t) || isNaN(dev)) return false;
+    const base = before(dev) ? sinceMs : (gaps.find(g => dev >= Number(g.from) && dev < Number(g.to)) || {}).to;
+    const s = base == null ? null : firstSeedAfter(Number(base));
+    return !!s && String(s.email) === String(r.by || '') && t <= Number(s.srvAt) && t >= Number(s.srvAt) - ATT_WATCH_SEED_MS; };
+  const iso = (ms) => isNaN(ms) ? '' : new Date(ms).toISOString();
+  const rows = [];
+  const push = (ind, x, key, list, more) => rows.push({ ind, key, id: String(x.id == null ? '' : x.id), employeeId: String(x.employeeId || ''), employeeName: String(x.employeeName || ''),
+    branchId: String(x.branchId || ''), day: attShiftDay(list, x), at: String(x.at || ''), type: String(x.type || ''), ...(more || {}) });
+  c.missing.forEach(x => { const k = S.key(x), ms = attMs(x.at); push(failOk(x, k) ? 'mirrorFail' : before(ms) ? 'premirror' : inGap(ms) ? 'offGap' : 'unmirrored', x, k, all); });
+  c.differ.forEach(x => { const k = S.key(x), r = recBy.get(k), rv = r ? evOf(r) : null;
+    const more = rv ? { recDay: attShiftDay(all.map(y => y === x ? rv : y), rv), recAt: String(rv.at || '') } : { recDay: '', recAt: '' };
+    push('modified', x, k, all, more); });
+  gone.forEach(g => push('deleted', g.ev, g.r.id, all));
+  voids.forEach(v => push('voided', v.ev, v.r.id, allV, { voidBy: String(v.r.updBy || ''), voidAt: iso(attTsMs(v.r.upd)), reason: String(reasons[String(v.ev.id == null ? '' : v.ev.id)] || '') }));
+  if (skew != null) {
+    const seen = new Set();
+    R.forEach(r => { if (r.status === 'void' || seen.has(r.id)) return; seen.add(r.id); const d = evOf(r); if (!d) return;
+      const dev = attMs(d.at), srv = attTsMs(r.at); if (isNaN(dev) || isNaN(srv) || seedOk(r, dev)) return;   // M1: لا إعفاء بوقت الجهاز وحده
+      const diff = (srv - dev) / 60000; if (Math.abs(diff) <= skew) return;
+      const g = gone.find(z => z.r.id === r.id), x = byKey.get(r.id) || (g && g.ev) || d;
+      push(before(dev) || inGap(dev) ? 'skewPre' : 'skew', x, r.id, all, { srvAt: new Date(srv).toISOString(), diffMin: Math.round(diff), at: String(d.at || '') }); });
+  }
+  const inM = (x) => !o.month || x.day.slice(0, 7) === o.month || (x.ind === 'modified' && String(x.recDay || '').slice(0, 7) === o.month);
+  const out = rows.filter(x => inM(x) && (!brs || brs.has(x.branchId)))
+    .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0) || (a.at < b.at ? -1 : a.at > b.at ? 1 : 0) || ATT_WATCH_IND.indexOf(a.ind) - ATT_WATCH_IND.indexOf(b.ind));
+  const counts = Object.fromEntries(ATT_WATCH_IND.map(k => [k, 0])); out.forEach(x => { counts[x.ind]++; });
+  const total = L.filter(x => (!o.month || attShiftDay(all, x).slice(0, 7) === o.month) && (!brs || brs.has(String(x.branchId || '')))).length;
+  const sumOf = (ks) => ks.reduce((a, k) => a + counts[k], 0);
+  return { rows: out, counts, suspicious: sumOf(ATT_WATCH_SUS), uncertain: sumOf(ATT_WATCH_UNC), info: sumOf(ATT_WATCH_INFO), skewOn: skew != null, total };
+}
+/** الحكم على الملخص (M2): 'sus' متى وُجدت شبهة، وإلا 'unc' متى وُجد غير مؤكد، و'clean' فقط والاثنان صفر (المحذوف بمسار معتمد للعلم لا يغيّره) */
+const attWatchVerdict = (r) => !r ? 'clean' : (Number(r.suspicious) || 0) > 0 ? 'sus' : (Number(r.uncertain) || 0) > 0 ? 'unc' : 'clean';
+/** سطور إخفاق نسخ الحضور من سجل التدقيق (opshMirrorLog ⇒ actionType 'mirror'، targetId 'ops_rec'، «المعرّفات: …» حتى 5 لكل سطر)
+    ⇒ [{ id, srvAt, branchId }] — وقت الخادم وفرع السطر (إن حمله) يُستعملان في attWatchScan (M3) */
+function attWatchFailIds(entries) {
+  const out = [];
+  (entries || []).forEach(e => { if (!e || e.legacy || e.actionType !== 'mirror' || e.targetId !== 'ops_rec' || !/الموارد البشرية/.test(String(e.title || ''))) return;
+    const m = /المعرّفات: (.+)$/.exec(String(e.details || '')); if (!m) return; const t = Number(e.srvAt);
+    m[1].split('، ').map(s => s.trim()).filter(s => s.startsWith('attendanceEvents_')).forEach(id => out.push({ id, srvAt: isFinite(t) && t > 0 ? t : NaN, branchId: String(e.branchId || '') })); });
+  return out;
+}
+/** أسباب الحذف المعتمد من سطور «حذف حدث حضور» (Attendance.jsx: actionType 'delete'، targetType 'attendance'، targetId = معرّف الحدث، «— السبب: …») ⇒ { معرّف: السبب } */
+function attWatchReasons(entries) {
+  const out = {};
+  (entries || []).forEach(e => { if (!e || e.actionType !== 'delete' || e.targetType !== 'attendance' || !e.targetId) return;
+    const m = /السبب: ([\s\S]+)$/.exec(String(e.details || '')); if (m && !out[e.targetId]) out[e.targetId] = m[1].trim().slice(0, 300); });
+  return out;
+}
+/** حفظ الإعداد: on (مطفأ ⇒ لا شيء يُقرأ) وskewMin (فارغ ⇒ يُحذف الحقل — لا قيمة افتراضية) */
+function attWatchSetOrg(o, patch) {
+  const cur = { ...((o && o.attWatch) || {}) }, p = patch || {};
+  if ('on' in p) cur.on = !!p.on;
+  if ('skewMin' in p) { const n = attWatchSkew(p.skewMin); if (n == null) delete cur.skewMin; else cur.skewMin = n; }
+  return { ...o, attWatch: cur };
+}
+export { ATT_WATCH_IND, ATT_WATCH_SUS, ATT_WATCH_UNC, ATT_WATCH_INFO, ATT_WATCH_AR, ATT_WATCH_SEED_MS, attWatchOn, attWatchSkew, attTsMs, attWatchScan, attWatchVerdict, attWatchFailIds, attWatchHrHist, attWatchReasons, attWatchSetOrg };
 /* ══════ v56.83 — قرارات المالك 2026-11-30 (4، 1، 2، 6، 8): رقابة حذف أحداث الحضور وحركات النقاط بعد ترحيل رواتب الشهر أو تجميده — دائمة (مستقلة عن مفتاحي النسخ والثبات) ══════
    • الشهر «مجمّد» للموارد البشرية متى: أُقفل محاسبيًا (periodLocked — قرار المالك 6)، أو رُحّل استحقاق رواتبه (salary_accrual غير ملغى)،
      أو صُرفت رواتبه (salary_payout غير ملغى — fiPaidMonth)، أو جُمّد أداؤه (hrScoreSnapshots مقفلة — قرار المالك 2). رواتب ملغاة كاملًا (v56.79) ⇒ غير مجمّد.

@@ -230,3 +230,5 @@ node scripts/reserve-version.mjs "موضوع العمل"
 | v56.323 | ملغى (أُعيد الترقيم إلى v56.330) | claude/sales-orders | أوامر البيع والتسليم (بدل v56.300 الذي سبقه main v56.321) |
 | v56.330 | محجوز | claude/sales-orders | أوامر البيع والتسليم (بدل v56.323 الذي سبقه main v56.325) |
 | v56.335 | محجوز | claude/pr-preview | معاينة كاملة لكل طلب دمج على مشروع Firebase تجريبي منفصل |
+| v56.324 | محجوز | claude/att-server-verify | attendance suspicious-indicators report (R1 phase 1) |
+| v56.337 | محجوز | claude/att-server-verify | attendance suspicious-indicators report (R1 phase 1) — بدل v56.324 الذي سبقه الدمج |
