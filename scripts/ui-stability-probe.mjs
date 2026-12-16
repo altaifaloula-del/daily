@@ -24,7 +24,7 @@ export const INIT_SCRIPT = () => {
 export const COLLECT = () => {
   const root = document.documentElement;
   const money = /^[\s‏‎(−-]*[\d٠-٩][\d٠-٩.,٬٫\s]*\)?\s*(ر\.?س|SAR)?\s*$/;
-  const clippedMoney = [];
+  const clippedMoney = [], overflowMoney = [];
   for (const el of document.querySelectorAll('td,th,span,div,b,strong')) {
     if (el.children.length) continue;
     const t = (el.textContent || '').trim();
@@ -32,12 +32,19 @@ export const COLLECT = () => {
     const cs = getComputedStyle(el);
     if (el.scrollWidth > el.clientWidth + 1 && cs.overflow !== 'visible') clippedMoney.push(t.slice(0, 24));
     else if (cs.textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth + 1) clippedMoney.push(t.slice(0, 24));
+    else {
+      // فيض مرئي: النص نفسه يخرج من حدود حاويته (يتراكب مع الجار أو يخرج من البطاقة) دون قص
+      const r = document.createRange(); r.selectNodeContents(el);
+      const tr = r.getBoundingClientRect(), pr = (el.parentElement || el).getBoundingClientRect();
+      if (pr.width > 0 && (tr.right > pr.right + 1 || tr.left < pr.left - 1)) overflowMoney.push(t.slice(0, 24));
+    }
   }
   const imgNoDims = [...document.images].filter(i => !(i.getAttribute('width') && i.getAttribute('height')) && !(i.style.width && i.style.height) && !i.closest('[style*="aspect-ratio"]')).length;
   return {
     cls: Math.round((window.__cls || 0) * 1000) / 1000,
     hOverflow: Math.max(0, root.scrollWidth - root.clientWidth),
     clippedMoney,
+    overflowMoney,
     imgNoDims,
   };
 };
@@ -47,6 +54,7 @@ export function verdict(m, limit = CLS_LIMIT) {
   if (m.cls > limit) problems.push(`CLS ${m.cls} يتجاوز ${limit}`);
   if (m.hOverflow > 0) problems.push(`تمرير أفقي للصفحة بمقدار ${m.hOverflow}px`);
   if (m.clippedMoney.length) problems.push(`مبالغ مقطوعة: ${m.clippedMoney.length}`);
+  if (m.overflowMoney && m.overflowMoney.length) problems.push(`مبالغ تخرج من حاويتها: ${m.overflowMoney.length}`);
   if (m.imgNoDims > 0) problems.push(`صور بلا أبعاد: ${m.imgNoDims}`);
   return { ok: problems.length === 0, problems };
 }
