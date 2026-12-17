@@ -12964,3 +12964,91 @@ test('v56.337 مؤشرات الحضور: مطفأ ⇒ لا لوحة؛ بلا ن�
     assert.equal(await r.p.locator('[data-attw-card], [data-attw-needmirror]').count(), 0, 'مدير الفرع لا يرى اللوحة');
     assert.deepEqual(r.errs, []); await r.ctx.close(); }
 });
+
+/* v56.341 — R1 المرحلة 2 (قرارات المالك 2026-12-16/17): الحضور المتحقق منه في الخادم لفرع مفعّل.
+   كل الطلبات إلى /api/att/* تُعترض في المتصفح (لا خادم ولا Firebase حقيقي) وكل البيانات وهمية.
+   الكشك: الجهاز لا يرسل نوعًا ولا وقتًا (الخادم يقرر)، ولا اتصال ⇒ «لا اتصال — راجع المدير». الإدخال اليدوي: السبب إلزامي ويُرسل للخادم، ويظهر «يدوي» في السجل. */
+const AS_DIR = 'PROJECT_AUDIT/V56/design/att-srv-341', AS_CLK = { at: '2026-12-17T06:00:00Z', tz: 'Asia/Riyadh' };
+const asOpen = async (ctxOpt, lang, calls, state) => {
+  const ctx = await clockCtx(ctxOpt, AS_CLK);
+  if (lang === 'en') await ctx.addInitScript(() => { try { localStorage.setItem('rms8:lang', 'en'); } catch { } });
+  await ctx.route('http://zatca.test/api/att/**', async (route) => {
+    const op = new URL(route.request().url()).pathname.split('/').pop(), body = JSON.parse(route.request().postData() || '{}'); calls.push({ op, body });
+    if (state.offline) return route.abort('internetdisconnected');
+    if (op === 'roster') return route.fulfill({ json: { ok: true, branchName: 'المثال الشمال', emps: [{ id: 'e1', name: 'أحمد علي', last: state.last || null }] } });
+    if (op === 'punch') { state.last = { type: 'in', at: '2026-12-17T09:00:00+03:00' }; return route.fulfill({ json: { ok: true, ev: { type: 'in', name: 'أحمد علي', at: '2026-12-17T09:00:00+03:00' } } }); }
+    if (op === 'pins') return route.fulfill({ json: { ok: true, rows: [{ employeeId: 'e1', pin: true, badge: false, locked: false }] } });
+    if (op === 'alerts') return route.fulfill({ json: { ok: true, rows: [] } });
+    if (op === 'fix') return route.fulfill({ json: { ok: true, id: 'av_fix1' } });
+    return route.fulfill({ status: 400, json: { error: 'غير متوقع' } });
+  });
+  const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept().catch(() => {}));
+  await p.goto(base + 'live/Hub/bm/hr:attendance'); await p.waitForTimeout(400); await settle(p);
+  // تفعيل الفرع b1 بخطّاف الاختبار (نمط النشر الحقيقي: platform/attmode يكتبه الخادم وحده) ثم إعادة رسم
+  await p.evaluate(() => { window.__M.attSrvSetForTest({ on: ['b1'], br: { b1: { at: Date.parse('2026-12-01T00:00:00.000Z'), by: 'own@x.test' } } }, {}, { b1: [] }); window.setOps(o => ({ ...o })); });
+  // إعادة رسم شاشة الحضور بحالتها (تبديل العرض) كي تقرأ وضع الفرع الجديد
+  await p.locator('button:has-text("سجل الحضور"), button:has-text("Attendance log")').first().click(); await p.waitForTimeout(200);
+  await p.locator('button:has-text("تسجيل حضور/انصراف"), button:has-text("Clock in/out")').first().click(); await p.waitForTimeout(400); await settle(p);
+  return { p, ctx, errs };
+};
+test('v56.341 الحضور عبر الخادم: كشك بلا نوع ولا وقت من الجهاز، «لا اتصال — راجع المدير»، إدخال يدوي بسبب إلزامي، و«يدوي» في السجل + لقطات', async () => {
+  fs.mkdirSync(AS_DIR, { recursive: true });
+  const calls = [], state = {};
+  const { p, ctx, errs } = await asOpen({ viewport: { width: 1440, height: 1000 } }, 'ar', calls, state);
+  const k = p.locator('[data-att-srv-kiosk]'); await k.waitFor({ timeout: 5000 });
+  assert.equal(await p.locator('[data-att-offline]').count(), 0);
+  // 1) التسجيل: يُرسل الرقم ومفتاح عدم التكرار فقط — لا type ولا at (الخادم يقرر حضور/انصراف والوقت)
+  await p.locator('[data-emp="e1"]').click(); await p.locator('input[inputmode="numeric"]').fill('482915');
+  await p.locator('button:has-text("تسجيل")').last().click(); await p.waitForTimeout(400);
+  const pu = calls.filter(c => c.op === 'punch'); assert.equal(pu.length, 1);
+  assert.deepEqual(Object.keys(pu[0].body).sort(), ['branchId', 'employeeId', 'idem', 'pin']);
+  assert.equal(pu[0].body.branchId, 'b1'); assert.match(pu[0].body.idem, /^[0-9a-f]{32}$/);
+  assert.match(await p.locator('[data-att-msg="ok"]').innerText(), /سُجِّل الحضور — أحمد علي · 09:00/);
+  assert.equal(await p.evaluate(() => JSON.stringify(localStorage).includes('482915')), false, 'الرقم لا يُحفظ في الجهاز');
+  await p.screenshot({ path: AS_DIR + '/kiosk-ar-1440.png', fullPage: true });
+  // 2) لا اتصال ⇒ رسالة المالك حرفيًا، ولا قائمة موظفين
+  state.offline = true; await p.locator('[data-att-srv-kiosk] button:has-text("تحديث")').click(); await p.waitForTimeout(500);
+  assert.match(await p.locator('[data-att-offline]').innerText(), /لا اتصال — راجع المدير/);
+  assert.equal(await p.locator('[data-emp]').count(), 0);
+  await p.screenshot({ path: AS_DIR + '/kiosk-offline-ar-1440.png', fullPage: true });
+  state.offline = false; await p.locator('[data-att-offline] button').click(); await p.waitForTimeout(400);
+  assert.equal(await p.locator('[data-att-offline]').count(), 0);
+  // 3) الإدخال اليدوي من لوحة الخادم: بلا سبب ⇒ لا طلب؛ بسبب ⇒ يُرسل للخادم بالوقت بتوقيت الرياض
+  await p.locator('button:has-text("أرقام PIN")').first().click(); await p.waitForTimeout(400);
+  const pan = p.locator('[data-att-srv-panel]'); await pan.waitFor({ timeout: 5000 });
+  await pan.locator('[data-att-fix-open]').click(); await p.waitForTimeout(200);
+  const f = p.locator('[data-att-fix-form]');
+  await f.locator('select').first().selectOption('e1'); await f.locator('select').nth(1).selectOption('out');
+  await f.locator('input[type="datetime-local"]').fill('2026-12-16T17:30');
+  await p.locator('[data-att-fix-save]').click(); await p.waitForTimeout(300);
+  assert.equal(calls.filter(c => c.op === 'fix').length, 0, 'السبب إلزامي — لا طلب بدونه');
+  await f.locator('input:not([type])').last().fill('انقطاع الإنترنت في الفرع');
+  await p.screenshot({ path: AS_DIR + '/manual-fix-ar-1440.png', fullPage: true });
+  await p.locator('[data-att-fix-save]').click(); await p.waitForTimeout(400);
+  const fx = calls.filter(c => c.op === 'fix'); assert.equal(fx.length, 1);
+  assert.equal(fx[0].body.reason, 'انقطاع الإنترنت في الفرع'); assert.equal(fx[0].body.type, 'out'); assert.equal(fx[0].body.employeeId, 'e1');
+  assert.equal(fx[0].body.at, '2026-12-16T14:30:00.000Z', '17:30 بالرياض');
+  assert.equal(await p.locator('[data-att-fix-form]').count(), 0, 'أُغلق النموذج بعد الحفظ');
+  // 4) السجل: حدث الخادم اليدوي «يدوي» مع السبب، وحدث ملف الفرع قبل التفعيل «قبل التحقق»
+  await p.evaluate(() => window.setOps(o => ({ ...o, attendanceEvents: [
+    { id: 'ev-old', branchId: 'b1', employeeId: 'e1', employeeName: 'أحمد علي', type: 'in', at: '2026-11-30T08:00:00+03:00', via: 'pin', pre: true },
+    { id: 'av_fix1', branchId: 'b1', employeeId: 'e1', employeeName: 'أحمد علي', type: 'out', at: '2026-12-16T17:30:00+03:00', via: 'manual', srv: true, manual: true, reason: 'انقطاع الإنترنت في الفرع' }] })));
+  await p.locator('button:has-text("سجل الحضور")').first().click(); await p.waitForTimeout(400);
+  await p.locator('input[type="date"]').first().fill('2026-11-30'); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-att-manual="av_fix1"]').innerText(), 'يدوي');
+  assert.match(await p.locator('[data-att-manual="av_fix1"]').getAttribute('title'), /انقطاع الإنترنت في الفرع/);
+  assert.equal(await p.locator('[data-att-pre="ev-old"]').innerText(), 'قبل التحقق');
+  assert.equal(await p.locator('[data-att-del="ev-old"]').count(), 0, 'تاريخ ما قبل التفعيل للقراءة فقط');
+  assert.equal(await p.locator('[data-att-void="av_fix1"]').count(), 1, 'الإلغاء لحدث الخادم عبر الخادم فقط');
+  await p.screenshot({ path: AS_DIR + '/log-manual-ar-1440.png', fullPage: true });
+  await ctx.close(); assert.deepEqual(errs, []);
+  // 5) لقطات الكشك: AR 390 وEN 1440
+  for (const [lang, opt, name] of [['ar', { ...devices['iPhone 13'], viewport: { width: 390, height: 900 } }, 'kiosk-ar-390.png'], ['en', { viewport: { width: 1440, height: 1000 } }, 'kiosk-en-1440.png']]) {
+    const c2 = [], s2 = {}; const { p, ctx, errs } = await asOpen(opt, lang, c2, s2);
+    await p.locator('[data-att-srv-kiosk]').waitFor({ timeout: 5000 }); await p.locator('[data-emp="e1"]').waitFor({ timeout: 5000 });
+    const sw = await p.evaluate(() => document.documentElement.scrollWidth); assert.ok(sw <= (lang === 'ar' ? 390 : 1440) + 1, 'لا تجاوز أفقي: ' + sw);
+    if (lang === 'en') assert.match(await p.locator('[data-att-srv-kiosk]').innerText(), /Attendance kiosk/i);
+    await p.screenshot({ path: AS_DIR + '/' + name, fullPage: true });
+    await ctx.close(); assert.deepEqual(errs, []);
+  }
+});

@@ -5,7 +5,11 @@ import { Field, Modal, ROLES, arDT, escH, haversineMeters, nowISO, openDocWin, q
 import { tbCss, tenantBrand } from '../../App.jsx';   // v56.0 ألوان مستندات المنشأة
 import { attDay, attToday, attNextType, attKioskPlan, attLongOuts, hrCentralOf, hrDelHeld, hrDelHeldFn } from '../../App.jsx';   // v56.83 قرارا المالك (3) اليوم المحلي و(4) لا حذف بعد ترحيل رواتب الشهر أو تجميده
 import { InfoNote } from '../ui/InfoTip.jsx';
-import { HR_PIN_WRITERS } from '../../App.jsx';   // v56.274 (HR-07): من يضبط الأرقام = القواعد [ROLES:HRPIN]
+import { HR_PIN_WRITERS } from '../../App.jsx';
+import { attSrvOn, attSrvApi } from '../../App.jsx';   // v56.341 (R1 م2): الحضور عبر الخادم للفرع المفعّل (platform/attmode)
+import { AttKioskSrv } from './AttKioskSrv.jsx';
+import { AttSrvPanel } from './AttSrvPanel.jsx';
+import { attFixOk } from '../../att-srv.js';   // v56.274 (HR-07): من يضبط الأرقام = القواعد [ROLES:HRPIN]
 import { attGeoOn, attGeoConsentOf, ATT_GEO_NOTICE } from '../../att-geo-consent.js';   // v56.230 إشعار وموافقة الموقع (org.uiCfg.attGeo، مطفأ افتراضيًا)   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function Attendance({ org, ops, me, myBranches, commit, say }) {
@@ -25,6 +29,16 @@ export function Attendance({ org, ops, me, myBranches, commit, say }) {
   const branch = branches.find(b => b.id === branchId) || null;
 
   const emps = (org.employees || []).filter(e => e.isActive !== false && branch && e.branchId === branch.id);
+  // v56.341 (R1 م2): الفرع المفعّل — البصمة والأرقام والتصحيح عبر الخادم؛ غير المفعّل كما كان حرفيًا
+  const srv = branch ? attSrvOn(branch.id) : null;
+  const scopeAll = (ROLES[me.role] || {}).scope === 'all';
+  const srvFixOk = (b) => attFixOk({ active: true, role: me.role, scope: scopeAll ? 'all' : 'branch', branchId: me.branchId || '', branchIds: me.allowedBranchIds || [] }, b, me.role === 'system_admin');
+  const srvVoid = async (ev) => {
+    const reason = window.prompt('سبب إلغاء حدث «' + (ev.type === 'in' ? 'حضور' : 'انصراف') + '» لـ' + ev.employeeName + ' (' + arDT(ev.at) + ')؟ (إلغاء ظاهر — لا حذف)');
+    if (reason == null) return; if (String(reason).trim().length < 3) return say('السبب إلزامي لإلغاء حدث حضور', 'no');
+    const r = await attSrvApi('void', { id: ev.id, reason: String(reason).trim() }); if (!r.ok) return say(r.why || 'تعذّر الإلغاء', 'no');
+    say('أُلغي الحدث عبر الخادم وسُجّل السبب');
+  };
 
   // v56.83 (قرار المالك 3): إقران الانصراف بالدخول المفتوح ولو من اليوم السابق — دخول مفتوح خلال 16 ساعة ⇒ «انصراف» (ورديات ما بعد منتصف الليل)
   const nextType = (empId) => attNextType(events, empId);
@@ -257,7 +271,8 @@ export function Attendance({ org, ops, me, myBranches, commit, say }) {
         </div>
       )}
 
-      {view === 'kiosk' && branch && (
+      {view === 'kiosk' && branch && srv && <AttKioskSrv branchId={branch.id} branchName={branch.name} />}
+      {view === 'kiosk' && branch && !srv && (
         <div className="card">
           <div className="card-t" style={{ marginBottom: 4 }}><Fingerprint size={15} color="var(--brass)" />تسجيل الحضور — {branch.name}</div>
           <div className="note" style={{ marginBottom: 10 }}>امسح بطاقة QR الخاصة بك (بالكاميرا أو بماسح USB)، أو اختر اسمك ثم أدخل رقم PIN — يُحدَّد الحضور أو الانصراف تلقائيًا.</div>
@@ -288,7 +303,8 @@ export function Attendance({ org, ops, me, myBranches, commit, say }) {
         </div>
       )}
 
-      {view === 'pin' && pinWriter && (
+      {view === 'pin' && pinWriter && branch && (srv || me.role === 'system_admin') && <AttSrvPanel org={org} me={me} branch={branch} srv={srv} say={say} scopeAll={scopeAll} />}
+      {view === 'pin' && pinWriter && !srv && (
         <div className="card">
           <div className="card-t" style={{ marginBottom: 6 }}><ShieldCheck size={15} color="var(--brass)" />أرقام PIN للحضور</div>
           <InfoNote t="أرقام PIN للحضور" className="note" style={{ marginBottom: 10 }}>رقم PIN من 4 إلى 6 أرقام، أو بطاقة QR شخصية تُطبع ويمسحها جهاز الفرع — كلاهما لتسجيل الحضور من جهاز الفرع فقط، لا لتسجيل الدخول للنظام. إعادة إصدار البطاقة تُلغي السابقة فورًا.</InfoNote>
@@ -344,13 +360,15 @@ export function Attendance({ org, ops, me, myBranches, commit, say }) {
                     <td style={{ fontWeight: 600, fontSize: 12.5 }}>{ev.employeeName}</td>
                     <td style={{ fontSize: 12 }}>{ev.branchName}</td>
                     <td><span className={'badge ' + (ev.type === 'in' ? 'b-mint' : 'b-amber')}>{ev.type === 'in' ? 'حضور' : 'انصراف'}</span>{longOf.has(ev) && <span className="badge b-rose" style={{ marginInlineStart: 6 }} title={'وردية ' + (Math.round(longOf.get(ev) / 6) / 10) + ' ساعة — أطول من 12 ساعة'} data-att-review>{'للمراجعة · ' + (Math.round(longOf.get(ev) / 6) / 10) + ' س'}</span>}</td>
-                    <td><span className="badge b-dim">{ev.via === 'badge' ? 'بطاقة QR' : 'PIN'}</span></td>
+                    <td>{ev.srv ? (ev.manual ? <span className="badge b-amber" data-att-manual={ev.id} title={'السبب: ' + (ev.reason || '')}>{'يدوي'}</span> : <span className="badge b-mint">{ev.via === 'badge' ? 'بطاقة + رقم (خادم)' : 'رقم (خادم)'}</span>)
+                      : <><span className="badge b-dim">{ev.via === 'badge' ? 'بطاقة QR' : 'PIN'}</span>{ev.pre && <span className="badge b-dim" data-att-pre={ev.id} style={{ marginInlineStart: 4 }}>{'قبل التحقق'}</span>}</>}</td>
                     <td>
                       {ev.withinGeofence === true && <span className="badge b-mint">ضمن النطاق</span>}
                       {ev.withinGeofence === false && <span className="badge b-rose">خارج النطاق ({ev.distanceMeters}م)</span>}
                       {ev.withinGeofence == null && <span className="badge b-dim">—</span>}
                     </td>
-                    {canFixLog && <td>{(() => { const held = heldOf('attendanceEvents', ev); return <button className="btn sm gh" style={{ minHeight: 44, minWidth: 44, ...(held ? { opacity: 0.45, cursor: 'not-allowed' } : {}) }} title={held || 'حذف حدث خاطئ'} aria-label={held || 'حذف حدث خاطئ'} aria-disabled={held ? 'true' : undefined} data-att-del={ev.id} onClick={() => delEvent(ev)}><Trash2 size={13} /></button>; })()}</td>}
+                    {canFixLog && (ev.srv || ev.pre) && <td>{ev.srv && srvFixOk(ev.branchId) ? <button className="btn sm gh" style={{ minHeight: 44, minWidth: 44 }} title={'إلغاء بسبب (عبر الخادم)'} aria-label={'إلغاء بسبب (عبر الخادم)'} data-att-void={ev.id} onClick={() => srvVoid(ev)}><Trash2 size={13} /></button> : <span className="badge b-dim">—</span>}</td>}
+                    {canFixLog && !ev.srv && !ev.pre && <td>{(() => { const held = heldOf('attendanceEvents', ev); return <button className="btn sm gh" style={{ minHeight: 44, minWidth: 44, ...(held ? { opacity: 0.45, cursor: 'not-allowed' } : {}) }} title={held || 'حذف حدث خاطئ'} aria-label={held || 'حذف حدث خاطئ'} aria-disabled={held ? 'true' : undefined} data-att-del={ev.id} onClick={() => delEvent(ev)}><Trash2 size={13} /></button>; })()}</td>}
                   </tr>
                 ))}
                 {logRows.length === 0 && <tr><td colSpan={canFixLog ? 7 : 6}><div className="empty">لا توجد سجلات حضور ضمن هذه الفلاتر.</div></td></tr>}

@@ -1,0 +1,206 @@
+/* v56.341 — R1 المرحلة 2 (الخيار «أ»): تسجيل الحضور المتحقق منه في الخادم — الدوال النقية المشتركة بين الخادم والواجهة.
+   قرارات المالك 2026-12-16/17 (docs/design/ATT_WRITE_GUARD_DESIGN.md §8، DECISION_LOG): مطفأ افتراضيًا لكل فرع (platform/attmode يكتبه الخادم وحده)،
+   رقم 6 أرقام بتخزين خادمي فقط، الخادم يحدد حضور/انصراف ووقته، دقيقتان بين بصمتين مع مفتاح منع تكرار، البطاقة مع الرقم لا وحدها،
+   لا بصمة دون اتصال، التصحيح لمدير الفرع والإدارة (أدوار vo) بسبب إلزامي عبر الخادم، والتاريخ قبل التفعيل يبقى في ملف الفرع «قبل التحقق».
+   لا شبكة ولا تخزين ولا crypto من Node هنا (يُحمَّل في المتصفح أيضًا). */
+
+// ===== الثوابت =====
+export const ATT_SRV_PIN_LEN = 6;
+export const ATT_GAP_MS = 2 * 60000;               // قرار المالك (ش3): دقيقتان لنفس الموظف
+export const ATT_MAX_MS = 16 * 3600e3;             // = App.jsx ATT_MAX_MS (إقران الانصراف بالدخول المفتوح) — اختبار انجراف
+export const ATT_REVIEW_MS = 12 * 3600e3;          // = App.jsx ATT_REVIEW_MS (دخول مفتوح أقدم ⇒ يُسأل الموظف)
+// حدود المحاولات (ش4): أشد من توقيع القسائم (5 خاطئة ⇒ 15 دقيقة، 10 يوميًا، 15/ساعة للحساب)
+export const ATT_TRY_STREAK = 3, ATT_TRY_LOCK_MS = 15 * 60000, ATT_TRY_DAY = 6;
+export const ATT_ACTOR_HOUR = 8, ATT_ACTOR_BLOCK_MS = 60 * 60000, ATT_TENANT_HOUR = 60;
+// أدوار التصحيح والإلغاء = OPSH_VOID_ROLES في App.jsx و vo في firestore.rules (opsPolH attendanceEvents) — اختبار انجراف
+export const ATT_VO_ROLES = ['system_admin', 'head_office', 'general_management', 'finance_department', 'accountant', 'cost_controller', 'branch_manager'];
+// من يضبط الأرقام والبطاقات = HR_PIN_WRITERS في App.jsx و hrPinWriters() في القواعد — اختبار انجراف
+export const ATT_PIN_WRITERS = ['branch_manager', 'regional_manager', 'head_office', 'general_management', 'finance_department', 'system_admin'];
+// فك القفل اليومي: **لم يقرره المالك** (سؤال مفتوح ش4) — عنصر نائب قابل للضبط: org.attSrv.unlockRoles، وإلا أدوار vo
+export const ATT_UNLOCK_DEFAULT = ATT_VO_ROLES.slice();
+export const ATT_ROLE_KIOSK = 'kiosk';
+export const ATT_MIN_CV = 594100;                  // = cvOf('v56.341') — لا تفعيل لفرع قبل رفع الإصدار الإلزامي إليه (الأجهزة الأقدم تكتب ملف الفرع)
+export const ATT_PRE_MAX = 40000;                  // أقصى عدد أحداث تاريخية تُلتقط بصمتها عند التفعيل (حجم مستند واحد)
+const ID = /^[A-Za-z0-9_-]{1,80}$/;
+export const attIdOk = (s) => ID.test(String(s == null ? '' : s));
+export const attIdemOk = (s) => /^[A-Za-z0-9_-]{8,64}$/.test(String(s == null ? '' : s));
+
+// ===== الوقت (الرياض UTC+3 بلا توقيت صيفي — كما App.jsx attDay) =====
+const TZ = 3 * 3600e3;
+export const attSrvDay = (ms) => new Date(Number(ms) + TZ).toISOString().slice(0, 10);
+export const attSrvMs = (at) => { const s = String(at || ''); if (!/T\d/.test(s)) return NaN; return /(Z|[+-]\d\d:?\d\d)$/i.test(s) ? Date.parse(s) : Date.parse(s.slice(0, 19) + '+03:00'); };
+
+// ===== الرقم =====
+const SEQ = '01234567890', SEQR = '09876543210';
+/** سبب رفض رقم الحضور الجديد أو '' */
+export function attPinErr(pin) {
+  const p = String(pin == null ? '' : pin);
+  if (!new RegExp('^[0-9]{' + ATT_SRV_PIN_LEN + '}$').test(p)) return 'رقم الحضور ' + ATT_SRV_PIN_LEN + ' أرقام';
+  if (/^(\d)\1+$/.test(p) || SEQ.includes(p) || SEQR.includes(p) || /^(\d\d)\1\1$/.test(p) || /^(\d\d\d)\1$/.test(p)) return 'رقم بديهي — اختر رقمًا آخر';
+  return '';
+}
+
+// ===== حدود المحاولات (حالة موظف: { streak, lockUntil, day, dayFails, hard }) =====
+export function attTryAllowed(st, now) {
+  const s = st || {};
+  if (s.hard) return { ok: false, why: 'hard' };
+  if (Number(s.lockUntil) > now) return { ok: false, why: 'lock', until: Number(s.lockUntil) };
+  return { ok: true };
+}
+/** حجز محاولة قبل التحقق (يُعدّ خاطئة حتى يثبت العكس) — locked: هل أوقعت هذه المحاولة قفلًا الآن (للتنبيه) */
+export function attTryReserve(st, now) {
+  const s = { streak: 0, lockUntil: 0, day: '', dayFails: 0, hard: false, ...(st || {}) };
+  const d = attSrvDay(now); if (s.day !== d) { s.day = d; s.dayFails = 0; }
+  s.streak += 1; s.dayFails += 1; let locked = '';
+  if (s.dayFails >= ATT_TRY_DAY) { s.hard = true; locked = 'hard'; }
+  else if (s.streak >= ATT_TRY_STREAK) { s.lockUntil = now + ATT_TRY_LOCK_MS; s.streak = 0; locked = 'lock'; }
+  return { s, locked };
+}
+export function attTrySuccess(reserved) {
+  const s = { ...(reserved || {}) };
+  s.dayFails = Math.max(0, (Number(s.dayFails) || 0) - 1); s.streak = 0; s.hard = false; s.lockUntil = 0;
+  return s;
+}
+export const ATT_TRY_RESET = Object.freeze({ streak: 0, lockUntil: 0, day: '', dayFails: 0, hard: false });
+
+// ===== قرار حضور/انصراف (الخادم وحده) =====
+/** last = آخر حدث نشط للموظف { type, atMs } أو null. choice = 'close' | 'new' (فقط حين يطلب الخادم السؤال).
+ *  ⇒ { ok:true, type } | { ok:false, why:'gap', waitS } | { ok:false, why:'ask', ageH } */
+export function attSrvPlan(last, nowMs, choice) {
+  const l = last && Number.isFinite(Number(last.atMs)) ? { type: last.type, ms: Number(last.atMs) } : null;
+  if (l && nowMs - l.ms >= 0 && nowMs - l.ms < ATT_GAP_MS) return { ok: false, why: 'gap', waitS: Math.ceil((ATT_GAP_MS - (nowMs - l.ms)) / 1000) };
+  let type = 'in';
+  if (l && l.type === 'in' && nowMs - l.ms >= 0 && nowMs - l.ms <= ATT_MAX_MS) type = 'out';
+  if (type === 'out' && nowMs - l.ms > ATT_REVIEW_MS) {
+    if (choice === 'close') return { ok: true, type: 'out' };
+    if (choice === 'new') return { ok: true, type: 'in' };
+    return { ok: false, why: 'ask', ageH: Math.round((nowMs - l.ms) / 360e3) / 10 };
+  }
+  return { ok: true, type };
+}
+/** آخر حدث نشط (غير ملغى) من قائمة أحداث موظف في att_ev */
+export function attLastOf(evs) {
+  let b = null;
+  for (const e of evs || []) { if (!e || e.status === 'void' || !Number.isFinite(Number(e.atMs))) continue; if (!b || Number(e.atMs) > Number(b.atMs) || (Number(e.atMs) === Number(b.atMs) && String(e.id) > String(b.id))) b = e; }
+  return b ? { type: b.type, atMs: Number(b.atMs), id: b.id } : null;
+}
+
+// ===== الصلاحيات (الخادم يطبّقها من العضوية؛ والواجهة لإظهار الأزرار فقط) =====
+const inBr = (m, b) => !!m && (m.scope === 'all' || m.branchId === b || (Array.isArray(m.branchIds) && m.branchIds.includes(b)));
+/** من يستدعي البصمة لفرع: حساب الكشك لفرعه، أو عضو نشط في الفرع غير «عرض فقط»، أو المسؤول */
+export function attKioskOk(m, b, admin) {
+  if (admin) return true; if (!m || m.active !== true) return false;
+  if (m.role === ATT_ROLE_KIOSK) return m.branchId === b;
+  return m.role !== 'accountant_view' && inBr(m, b);
+}
+/** مدير الفرع لفرعه، وأدوار vo ذات النطاق «all» */
+export function attFixOk(m, b, admin) {
+  if (admin) return true; if (!m || m.active !== true || !ATT_VO_ROLES.includes(m.role)) return false;
+  return m.role === 'branch_manager' ? inBr(m, b) : m.scope === 'all';
+}
+export function attPinWriterOk(m, b, admin) {
+  if (admin) return true; if (!m || m.active !== true || !ATT_PIN_WRITERS.includes(m.role)) return false;
+  return inBr(m, b);
+}
+/** فك القفل: org.attSrv.unlockRoles (أدوار معروفة فقط) وإلا ATT_UNLOCK_DEFAULT — سؤال مفتوح للمالك */
+export function attUnlockRoles(org) {
+  const L = org && org.attSrv && Array.isArray(org.attSrv.unlockRoles) ? org.attSrv.unlockRoles.filter(r => ATT_VO_ROLES.includes(r) || ATT_PIN_WRITERS.includes(r)) : [];
+  return L.length ? L : ATT_UNLOCK_DEFAULT;
+}
+export function attUnlockOk(m, b, admin, org) {
+  if (admin) return true; if (!m || m.active !== true || !attUnlockRoles(org).includes(m.role)) return false;
+  return m.role === 'branch_manager' ? inBr(m, b) : (m.scope === 'all' || inBr(m, b));
+}
+
+// ===== مستند الوضع platform/attmode (يكتبه الخادم وحده) =====
+/** ⇒ Map(فرع ⇒ { at: ms }) للفروع المفعّلة فقط */
+export function attModeMap(doc) {
+  const M = new Map(); const d = doc || {}; const on = Array.isArray(d.on) ? d.on : [], br = d.br && typeof d.br === 'object' ? d.br : {};
+  on.forEach(b => { if (!attIdOk(b)) return; const at = Number((br[b] || {}).at); if (Number.isFinite(at) && at > 0) M.set(b, { at }); });
+  return M;
+}
+
+// ===== بصمة الحدث التاريخي (لقطة التفعيل) — SHA-256 نقي متزامن (المتصفح والخادم بالنتيجة نفسها) =====
+const K256 = new Uint32Array([0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2]);
+export function sha256HexSync(str) {
+  const bytes = new TextEncoder().encode(String(str)); const l = bytes.length, nb = ((l + 9 + 63) >> 6) << 6; const m = new Uint8Array(nb); m.set(bytes); m[l] = 0x80;
+  const dv = new DataView(m.buffer); dv.setUint32(nb - 4, (l * 8) >>> 0); dv.setUint32(nb - 8, Math.floor(l / 0x20000000));
+  const H = new Uint32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]), W = new Uint32Array(64);
+  const r = (x, n) => (x >>> n) | (x << (32 - n));
+  for (let o = 0; o < nb; o += 64) {
+    for (let i = 0; i < 16; i++) W[i] = dv.getUint32(o + i * 4);
+    for (let i = 16; i < 64; i++) { const s0 = r(W[i - 15], 7) ^ r(W[i - 15], 18) ^ (W[i - 15] >>> 3), s1 = r(W[i - 2], 17) ^ r(W[i - 2], 19) ^ (W[i - 2] >>> 10); W[i] = (W[i - 16] + s0 + W[i - 7] + s1) >>> 0; }
+    let [a, b, c, d, e, f, g, h] = H;
+    for (let i = 0; i < 64; i++) { const t1 = (h + (r(e, 6) ^ r(e, 11) ^ r(e, 25)) + ((e & f) ^ (~e & g)) + K256[i] + W[i]) >>> 0, t2 = ((r(a, 2) ^ r(a, 13) ^ r(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) >>> 0;
+      h = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0; }
+    H[0] += a; H[1] += b; H[2] += c; H[3] += d; H[4] += e; H[5] += f; H[6] += g; H[7] += h;
+  }
+  return [...H].map(x => x.toString(16).padStart(8, '0')).join('');
+}
+/** بصمة حدث ملف الفرع: كل ما يمس الرواتب (المعرّف، الفرع، الموظف، النوع، الوقت) — تعديل أي منها يغيّرها */
+export const attPreFp = (x) => sha256HexSync(JSON.stringify(['attpre:1', String((x || {}).id || ''), String((x || {}).branchId || ''), String((x || {}).employeeId || ''), String((x || {}).type || ''), String((x || {}).at || '')])).slice(0, 16);
+/** لقطة التفعيل: بصمات أحداث ملف الفرع القائمة لحظة التفعيل (ما قبله فقط) — نص واحد مرتب */
+export function attPreSnap(events, b, enableAtMs) {
+  const L = (events || []).filter(x => x && x.branchId === b && !(attSrvMs(x.at) >= enableAtMs));
+  return { n: L.length, fp: [...new Set(L.map(attPreFp))].sort().join(',') };
+}
+
+// ===== طبقة القراءة (ش6) — مفصل واحد يمر به كل قارئ للحضور =====
+/** أحداث att_ev بصيغة ملف الفرع (يقرؤها كل قارئ كما هو). الملغى لا يدخل الأرقام. */
+export function attEvToOps(e, brName) {
+  return { id: e.id, branchId: e.branchId, branchName: brName || e.branchName || '', employeeId: e.employeeId, employeeName: e.employeeName || '', type: e.type, at: e.at,
+    via: e.via || 'pin', recordedBy: '', recordedByName: e.by || '', lat: null, lng: null, distanceMeters: null, withinGeofence: null, srv: true,
+    ...(e.via === 'manual' ? { manual: true, reason: e.reason || '' } : {}) };
+}
+/** للفرع المفعّل: أحداث ملف الفرع قبل لحظة التفعيل **وفي لقطتها** (موسومة «قبل التحقق») + أحداث الخادم غير الملغاة.
+ *  أي حدث أُضيف إلى ملف الفرع بعد التفعيل — بوقت لاحق أو بتاريخ رجعي أو بتعديل حدث قديم — يُتجاهل.
+ *  pre = { at, fp:Set|null } — fp null (اللقطة لم تُقرأ) ⇒ فشل مغلق: لا أحداث تاريخية بدل قبول ما لا يُتحقق منه. */
+export function attSrvJoin(branchEvents, srvEvents, pre, brName) {
+  const at = Number(pre && pre.at), fp = pre && pre.fp instanceof Set ? pre.fp : null;
+  const hist = !Number.isFinite(at) || !fp ? [] : (branchEvents || []).filter(x => x && attSrvMs(x.at) < at && fp.has(attPreFp(x))).map(x => ({ ...x, pre: true }));
+  const live = (srvEvents || []).filter(e => e && e.status !== 'void' && attSrvMs(e.at) >= at).map(e => attEvToOps(e, brName));
+  return hist.concat(live).sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+}
+export const attFpSet = (s) => new Set(String(s || '').split(',').filter(x => /^[0-9a-f]{16}$/.test(x)));
+
+// ===== تجميد الشهر في الخادم (= hrMonthFrozen في App.jsx بأشد صيغه: علامة الشهر في ملف الفرع تُحسب) =====
+/** ⇒ '' | 'lock' | 'payout' | 'accrual' | 'perf' — org (periodLocks)، core (ledgerEntries وhrScoreSnapshots)، br (hrSignDocs وhrPayMonths) */
+export function attSrvFrozen(org, core, br, ym) {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(ym || ''))) return '';
+  const lt = ((org || {}).periodLocks || {}).lockedThrough || ''; if (lt && ym <= lt) return 'lock';
+  const all = (c) => [...(((core || {})[c]) || []), ...(((br || {})[c]) || [])];
+  const L = all('ledgerEntries').filter(x => x && x.month === ym && (x.kind === 'salary_accrual' || x.kind === 'salary_payout'));
+  const live = (x) => !(x && x.status === 'void');
+  if (L.some(x => live(x) && x.kind === 'salary_payout')) return 'payout';
+  if (L.some(x => live(x) && x.kind === 'salary_accrual')) return 'accrual';
+  if (all('hrScoreSnapshots').some(x => x && x.ym === ym && x.locked)) return 'perf';
+  if (!L.length) {
+    if (all('hrSignDocs').some(d => d && d.docType === 'payslip' && d.month === ym && d.status !== 'voided')) return 'payout';
+    const src = new Set(all('hrPayMonths').filter(x => x && x.month === ym).flatMap(x => Array.isArray(x.src) ? x.src : ['accrual']));
+    if (src.has('accrual')) return 'accrual';
+    if (src.has('perf')) return 'perf';
+  }
+  return '';
+}
+export const ATT_FROZEN_AR = { lock: 'الشهر مقفل', payout: 'صُرفت رواتب الشهر', accrual: 'رُحّل استحقاق رواتب الشهر', perf: 'جُمّد تقييم أداء الشهر' };
+
+// ===== الصيغة القانونية للختم (HMAC في الخادم) =====
+export const attEvCanon = (e) => JSON.stringify(['mzatt:1', String(e.id), String(e.branchId), String(e.employeeId), String(e.type), String(e.at), String(e.via), String(e.by), String(e.reason || ''), String(e.fixOf || '')]);
+export const ATT_VIA_AR = { pin: 'رقم', badge: 'بطاقة + رقم', manual: 'يدوي' };
+
+/** حارس الحفظ في الواجهة: أي تغيير في أحداث حضور فرع مفعّل عبر ملف الفرع يُرفض صراحةً (الكتابة عبر الخادم وحدها) — ⇒ [فروع] */
+export function attSrvBlock(latest, next, onSet) {
+  if (!onSet || !onSet.size) return [];
+  const key = (L, b) => JSON.stringify((L || []).filter(x => x && x.branchId === b).map(x => [x.id, x.type, x.at, x.employeeId]).sort());
+  const A = (latest || {}).attendanceEvents, B = (next || {}).attendanceEvents; if (A === B) return [];
+  return [...onSet.keys()].filter(b => key(A, b) !== key(B, b));
+}
+export const ATT_SRV_BLOCK_MSG = 'الحضور في هذا الفرع يُسجَّل ويُصحَّح عبر الخادم فقط — استعمل شاشة الحضور';
+/** كشف (لا منع): كم حدثًا من لقطة التفعيل لم يعد في ملف الفرع كما كان (حُذف أو عُدّل بعد التفعيل) — يُعرض تنبيهًا للمدير والمركز.
+ *  القواعد لا ترى داخل الملف، واللقطة بصمات لا نسخ (حد حجم المستند)، فالحدث المعدَّل يخرج من الأرقام ويُكشف هنا. */
+export function attPreGone(branchEvents, pre) {
+  const fp = pre && pre.fp instanceof Set ? pre.fp : null; if (!fp) return 0;
+  const at = Number(pre.at); const seen = new Set();
+  (branchEvents || []).forEach(x => { if (x && attSrvMs(x.at) < at) { const f = attPreFp(x); if (fp.has(f)) seen.add(f); } });
+  return fp.size - seen.size;
+}

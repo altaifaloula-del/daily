@@ -10,9 +10,24 @@ service cloud.firestore {
     function userEmail() { return request.auth.token.email.lower(); }
 
     function isMember() {
+      // v56.341: المسار مرة واحدة (let) — شرط الكشك أضاف عبئًا تجاوز حد الـ1000 تعبير في أثقل الكتابات (قواعد المستأجر)
+      let p = /databases/$(database)/documents/members/$(userEmail());
       return realUser()
-        && exists(/databases/$(database)/documents/members/$(userEmail()))
-        && get(/databases/$(database)/documents/members/$(userEmail())).data.active == true;
+        && exists(p)
+        && get(p).data.active == true
+        // [ROLES:KIOSK] v56.341 (R1 م2، قرار المالك ش2): حساب «كشك الحضور» ليس عضوًا لأي مستند — لا يقرأ ولا يكتب إلا عبر الخادم
+        && get(p).data.get('role', '') != 'kiosk';
+    }
+    // حساب الكشك النشط نفسه (لقراءة مستند الوضع وحده)
+    function kioskSelf() {
+      return realUser() && exists(/databases/$(database)/documents/members/$(userEmail()))
+        && get(/databases/$(database)/documents/members/$(userEmail())).data.active == true
+        && get(/databases/$(database)/documents/members/$(userEmail())).data.get('role', '') == 'kiosk';
+    }
+    // v56.341 (R1 م2): هل الفرع مفعّل للحضور عبر الخادم؟ (platform/attmode يكتبه الخادم وحده)
+    function attOnB(b) {
+      let p = /databases/$(database)/documents/platform/attmode;
+      return exists(p) && b in get(p).data.get('on', []);
     }
 
     // v28.1: المدير الموقوف أو المحذوف (عضويته active=false) يفقد صفة المدير حتى لو بقي بريده في القائمة.
@@ -231,7 +246,7 @@ service cloud.firestore {
       return sec == null || twoFactor()
         || !((sec.get('admins', false) == true && adm) || (m != null && m.get('role', '') in sec.get('roles', [])));
     }
-    function okUser(m, adm) { return realUser() && ((m != null && m.get('active', false) == true) || adm) && mfaOf(m, adm); }
+    function okUser(m, adm) { return realUser() && ((m != null && m.get('active', false) == true && m.get('role', '') != 'kiosk') || adm) && mfaOf(m, adm); }   // v56.341: لا كشك
     function roleOf(m) { return m == null ? '' : m.get('role', ''); }
     function centralOf(m) { return m != null && m.get('active', false) == true && m.get('scope', '') == 'all'; }
     function branchOf(m, adm, bId) {
@@ -776,6 +791,14 @@ service cloud.firestore {
       allow update: if isAdmin() && twoFactor() && hrModeOk(request.resource.data, resource.data.mode);
       allow delete: if false;
     }
+    /* v56.341 — R1 المرحلة 2 (قرارات المالك 2026-12-16/17، docs/design/ATT_WRITE_GUARD_DESIGN.md §8): الحضور المتحقق منه في الخادم.
+       platform/attmode {on:[فروع], br:{فرع:{at,by}}} يكتبه الخادم وحده (بحساب الخدمة) بعد فحص شروط التفعيل لمسؤول النظام بالخطوتين —
+       لا يكتبه أي عميل (ولا المسؤول): أشد من نمط hrmode لأن شروط التفعيل (أرقام خادمية لكل الموظفين، حذف التجزئات القديمة، لقطة التاريخ) لا تراها القواعد.
+       يقرؤه كل عضو وحساب الكشك. */
+    match /platform/attmode {
+      allow read: if isMember() || isAdmin() || kioskSelf();
+      allow write: if false;
+    }
     match /platform/hrperm {
       allow read: if isMember() || isAdmin();
       allow create, update: if isAdmin() && twoFactor() && hrpPermOk(request.resource.data);
@@ -792,7 +815,7 @@ service cloud.firestore {
         && (!isArchDoc(docId)   || isCentral() || isAdmin())
         && (!isHrpDoc(docId)    || hrpRead(docId))
         && (!isBranchDoc(docId) || canBranch(branchIdOf(docId)))
-        && (!isPinDoc(docId)    || canBranch(pinBranchOf(docId)));
+        && (!isPinDoc(docId)    || (canBranch(pinBranchOf(docId)) && !attOnB(pinBranchOf(docId))));   // v56.341: الفرع المفعّل — لا يقرأ أحد التجزئات القديمة
 
       allow write: if isMember()
         && mfaOk()
@@ -806,7 +829,7 @@ service cloud.firestore {
         && (!isArchDoc(docId)   || isAdmin())
         && (!isHrpDoc(docId)    || hrpWrite())
         && (!isBranchDoc(docId) || canBranch(branchIdOf(docId)))
-        && (!isPinDoc(docId)    || pinWrite(docId))
+        && (!isPinDoc(docId)    || (pinWrite(docId) && !attOnB(pinBranchOf(docId))))   // v56.341: ولا تُكتب (الأرقام في الخادم وحده)
         && (baseId(docId) != 'rms8_dir' || isAdmin())
         // مستند النبض (الحضور وسجل التدقيق) يكتبه كل عضو نشط؛ غيره ممنوع على أدوار العرض فقط
         && (baseId(docId) == 'rms8_pulse' || isAdmin() || !readOnlyRole());
@@ -1322,6 +1345,23 @@ service cloud.firestore {
     }
     match /hr_slip_log/{id} {
       allow get, list: if hrSalReader();
+      allow write: if false;
+    }
+
+    /* v56.341 — أحداث الحضور المتحقق منها (يكتبها الخادم وحده بوقته وختمه): يقرؤها مسؤول النظام والمركز وأعضاء الفرع (كقراءة ops_rec)، لا الكشك.
+       لا كتابة من أي عميل إطلاقًا — التصحيح والإلغاء عبر /api/att (أدوار vo بسبب). att_pre = لقطة بصمات أحداث ملف الفرع لحظة التفعيل بالقراءة نفسها.
+       والمجموعات الخادمية att_pins/att_tries/att_caps/att_idem/att_last/att_log تمنعها القاعدة العامة أدناه (لا قراءة ولا كتابة لأي عميل). */
+    function attRead(b) {
+      let m = memOf();
+      let adm = admOf(m);
+      return okUser(m, adm) && (adm || centralOf(m) || (b is string && b != '' && branchOf(m, adm, b)));
+    }
+    match /att_ev/{id} {
+      allow read: if attRead(resource.data.branchId);
+      allow write: if false;
+    }
+    match /att_pre/{b} {
+      allow read: if attRead(b);
       allow write: if false;
     }
 

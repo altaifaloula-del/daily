@@ -26,7 +26,8 @@ import { mountUserAdmin } from './server-users.js';
 import { mountLedger } from './server-ledger.js';
 import { mountZatcaChain } from './server-zatca-chain.js';
 import { mountComms } from './server-comms.js';   // v56.50 إرسال الرسائل للعملاء (المحوّل التجريبي وحده)
-import { mountHrSign, firestoreHrStore } from './server-hrsign.js';   // v56.252 (H3a) توقيع القسائم عبر الخادم — مطفأ (platform/hrmode + HR_SIGN_KEY)
+import { mountHrSign, firestoreHrStore } from './server-hrsign.js';
+import { mountAtt, firestoreAttStore } from './server-att.js';   // v56.341 (R1 م2) الحضور المتحقق منه في الخادم — مطفأ (platform/attmode + ATT_SRV_KEY)   // v56.252 (H3a) توقيع القسائم عبر الخادم — مطفأ (platform/hrmode + HR_SIGN_KEY)
 import { mountPosCredit } from './server-poscredit.js';   // v56.46 تفويض البيع الآجل من نقطة البيع   // v56.15 D5 الترحيل إلى الدفتر المخزّن من الخادم
 import { mountPosDevices } from './server-posdev.js';
 import { mountAppSettings } from './server-appsettings.js';   // v56.72 تفويض تعديل إعدادات التطبيق (مفاتيح بعينها عبر الخادم)   // v56.54 سجل أجهزة نقطة البيع بأرقام فريدة
@@ -297,6 +298,14 @@ mountPosCredit(app, { express, requireMember, rateLimit, T: TENANTS });
       if (!hrStores.has(t.id)) { const root = 'projects/' + (t.dataProject || t.projectId) + '/databases/(default)'; const tok = saTokenSource(t.sa);
         hrStores.set(t.id, firestoreHrStore({ api: 'https://firestore.googleapis.com/v1/' + root, root, token: () => tok() })); }
       return hrStores.get(t.id); } }); }
+// v56.341 (R1 المرحلة 2): مفتاح الحضور لكل منشأة من ATT_SRV_KEY (أو HR_SIGN_KEY احتياطًا — يُشتق منه بعنوان مستقل) ومعرّفها؛ بلا مفتاح أو حساب خدمة ⇒ 409
+{ const attStores = new Map();
+  mountAtt(app, { express, requireMember, rateLimit,
+    secretFor: (req) => { const k = process.env.ATT_SRV_KEY || process.env.HR_SIGN_KEY || ''; if (k.length < 32) return ''; const t = tenantOf(req); return k + '|' + t.id; },
+    storeFor: (req) => { const t = tenantOf(req); if (!t || !t.sa) return null;
+      if (!attStores.has(t.id)) { const root = 'projects/' + (t.dataProject || t.projectId) + '/databases/(default)'; const tok = saTokenSource(t.sa);
+        attStores.set(t.id, firestoreAttStore({ api: 'https://firestore.googleapis.com/v1/' + root, root, token: () => tok() })); }
+      return attStores.get(t.id); } }); }
 mountPosDevices(app, { express, requireMember, rateLimit, T: TENANTS });
 mountAppSettings(app, { express, requireMember, rateLimit, T: TENANTS, cv: SERVER_CV });   // v56.72 — يعمل فقط حين يفعّل مسؤول النظام org.appSettingsUi.on ويضع مفوَّضين   // v56.54 — يعمل فقط حين يفعّل مسؤول النظام org.posCfg.devReg
 mountComms(app, { express, requireMember, rateLimit, T: TENANTS });   // v56.50 — يعمل فقط حين يفعّل مسؤول النظام org.mkt.comms.sendOn، والمحوّل dryrun لا يرسل شيئًا   // v56.46 — يعمل فقط حين يفعّل المالك org.posCfg.credit

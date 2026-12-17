@@ -1,0 +1,339 @@
+/**
+ * v56.341 — R1 المرحلة 2 (الخيار «أ»، قرارات المالك 2026-12-16/17): الحضور المتحقق منه في الخادم.
+ * الدوال النقية (att-srv.js)، ونقاط الخادم على Express حقيقي بمخزن في الذاكرة (server-att.js)، واختبار ش6 الشامل على المحرك.
+ * كل البيانات وهمية.
+ */
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import express from 'express';
+import { buildEngine } from './build-engine.mjs';
+import * as A from '../att-srv.js';
+import { mountAtt, memoryAttStore, attKeysOf, attEmpKey, attPreFpNode, badgeHash, ATT_DENY, attSeal } from '../server-att.js';
+import { pinHash } from '../server-hrsign.js';
+
+let E;
+before(async () => { E = await buildEngine(); });
+
+// ===== الدوال النقية =====
+test('الرقم: 6 أرقام ولا بديهي', () => {
+  assert.equal(A.attPinErr('483920'), '');
+  for (const p of ['12345', '1234567', 'abcdef', '111111', '123456', '654321', '121212', '123123', '', null]) assert.notEqual(A.attPinErr(p), '', String(p));
+});
+
+test('المحاولات أشد من توقيع القسائم: 3 خاطئة ⇒ قفل 15 دقيقة (مع إشارة تنبيه)، و6 في اليوم ⇒ قفل يومي لا ينفك وحده', () => {
+  assert.ok(A.ATT_TRY_STREAK < 5 && A.ATT_TRY_DAY < 10 && A.ATT_ACTOR_HOUR < 15, 'أشد من hr-sign (5/10/15)');
+  let s = null, t = Date.parse('2026-12-17T06:00:00Z'), locks = [];
+  for (let i = 0; i < A.ATT_TRY_STREAK; i++) { assert.ok(A.attTryAllowed(s, t).ok); const r = A.attTryReserve(s, t); s = r.s; if (r.locked) locks.push(r.locked); }
+  assert.deepEqual(locks, ['lock']); assert.equal(A.attTryAllowed(s, t).why, 'lock'); assert.ok(A.attTryAllowed(s, t + A.ATT_TRY_LOCK_MS + 1).ok);
+  t += A.ATT_TRY_LOCK_MS + 1; let last = '';
+  for (let i = A.ATT_TRY_STREAK; i < A.ATT_TRY_DAY; i++) { const r = A.attTryReserve(s, t); s = r.s; last = r.locked || last; }
+  assert.equal(last, 'hard'); assert.equal(A.attTryAllowed(s, t + 86400e3).why, 'hard');
+  const ok = A.attTrySuccess(A.attTryReserve({ streak: 1, dayFails: 1, day: A.attSrvDay(t) }, t).s); assert.equal(ok.dayFails, 1); assert.equal(ok.streak, 0);
+});
+
+test('قرار الخادم: دخول ثم انصراف خلال 16 ساعة، ودقيقتان على الأقل، ودخول مفتوح أقدم من 12 ساعة ⇒ سؤال، والطلب لا يفرض النوع', () => {
+  const t0 = Date.parse('2026-12-17T05:00:00Z');
+  assert.deepEqual(A.attSrvPlan(null, t0), { ok: true, type: 'in' });
+  assert.deepEqual(A.attSrvPlan(null, t0, 'close'), { ok: true, type: 'in' }, 'لا يُقبل الاختيار حيث لا سؤال');
+  assert.equal(A.attSrvPlan({ type: 'in', atMs: t0 }, t0 + 60e3).why, 'gap');
+  assert.equal(A.attSrvPlan({ type: 'in', atMs: t0 }, t0 + 60e3).waitS, 60);
+  assert.equal(A.attSrvPlan({ type: 'out', atMs: t0 }, t0 + 119e3).why, 'gap', 'الدقيقتان لأي نوع');
+  assert.deepEqual(A.attSrvPlan({ type: 'in', atMs: t0 }, t0 + 120e3), { ok: true, type: 'out' });
+  assert.deepEqual(A.attSrvPlan({ type: 'in', atMs: t0 }, t0 + 8 * 3600e3, 'new'), { ok: true, type: 'out' }, 'الاختيار يُتجاهل قبل 12 ساعة');
+  assert.equal(A.attSrvPlan({ type: 'in', atMs: t0 }, t0 + 13 * 3600e3).why, 'ask');
+  assert.deepEqual(A.attSrvPlan({ type: 'in', atMs: t0 }, t0 + 13 * 3600e3, 'close'), { ok: true, type: 'out' });
+  assert.deepEqual(A.attSrvPlan({ type: 'in', atMs: t0 }, t0 + 13 * 3600e3, 'new'), { ok: true, type: 'in' });
+  assert.deepEqual(A.attSrvPlan({ type: 'in', atMs: t0 }, t0 + 17 * 3600e3), { ok: true, type: 'in' }, 'بعد 16 ساعة ⇒ دخول جديد');
+  assert.deepEqual(A.attSrvPlan({ type: 'out', atMs: t0 }, t0 + 3600e3), { ok: true, type: 'in' });
+  assert.deepEqual(A.attLastOf([{ id: 'a', type: 'in', atMs: 1 }, { id: 'b', type: 'out', atMs: 5, status: 'void' }, { id: 'c', type: 'out', atMs: 3 }]), { type: 'out', atMs: 3, id: 'c' }, 'الملغى لا يُحسب');
+});
+
+test('انجراف: الأدوار والثوابت مطابقة للتطبيق والقواعد، والإصدار الإلزامي = إصدار هذه الدفعة', () => {
+  assert.deepEqual([...A.ATT_VO_ROLES].sort(), [...E.OPSH_VOID_ROLES].sort());
+  assert.deepEqual([...A.ATT_PIN_WRITERS].sort(), [...E.HR_PIN_WRITERS].sort());
+  assert.equal(A.ATT_MAX_MS, E.ATT_MAX_MS); assert.equal(A.ATT_REVIEW_MS, E.ATT_REVIEW_MS);
+  const rules = fs.readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
+  const vo = rules.match(/h == 'attendanceEvents' \?[^\n]*'vo': \[([^\]]*)\]/)[1].split(',').map(x => x.trim().replace(/'/g, '')).sort();
+  assert.deepEqual(vo, [...A.ATT_VO_ROLES].sort());
+  const v = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version.split('.').map(Number);
+  assert.equal(A.ATT_MIN_CV, v[0] * 10000 + v[1] * 100);
+  assert.ok(E.ROLES.kiosk && E.ROLES.kiosk.scope === 'own' && E.ROLES.kiosk.tabs.length === 0, 'دور الكشك بلا تبويبات');
+});
+
+test('بصمة ما قبل التفعيل: SHA-256 النقي = crypto، وأي تعديل في الحدث يغيّرها', () => {
+  for (const s of ['', 'abc', 'عربي', 'x'.repeat(1000)]) assert.equal(A.sha256HexSync(s), crypto.createHash('sha256').update(s).digest('hex'));
+  const x = { id: 'a1', branchId: 'b1', employeeId: 'e1', type: 'in', at: '2026-12-01T05:00:00.000Z', lat: 1 };
+  assert.equal(A.attPreFp(x), attPreFpNode(x));
+  for (const k of ['id', 'branchId', 'employeeId', 'type', 'at']) assert.notEqual(A.attPreFp({ ...x, [k]: x[k] + 'z' }), A.attPreFp(x), k);
+  assert.equal(A.attPreFp({ ...x, lat: 9 }), A.attPreFp(x), 'الموقع لا يمس الرواتب');
+});
+
+test('تجميد الشهر في الخادم يطابق hrMonthFrozen (بأشد صيغه — علامة الفرع)', () => {
+  const ym = '2026-11'; const cases = [
+    [{}, {}, {}], [{ periodLocks: { lockedThrough: '2026-11' } }, {}, {}],
+    [{}, { ledgerEntries: [{ month: ym, kind: 'salary_payout' }] }, {}], [{}, { ledgerEntries: [{ month: ym, kind: 'salary_accrual' }] }, {}],
+    [{}, { ledgerEntries: [{ month: ym, kind: 'salary_accrual', status: 'void' }] }, {}], [{}, { hrScoreSnapshots: [{ ym, locked: true }] }, {}],
+    [{}, {}, { hrSignDocs: [{ docType: 'payslip', month: ym, status: 'pending' }] }], [{}, {}, { hrPayMonths: [{ month: ym, src: ['perf'] }] }], [{}, {}, { hrPayMonths: [{ month: ym }] }]];
+  for (const [org, core, br] of cases) {
+    const ops = { ...core, ...br, ledgerEntries: [...(core.ledgerEntries || [])] };
+    assert.equal(A.attSrvFrozen(org, core, br, ym), E.hrMonthFrozen(org, ops, ym, false), JSON.stringify([org, core, br]));
+  }
+});
+
+// ===== نقاط الخادم على Express حقيقي =====
+const SECRET = 'k'.repeat(48);
+const ORG = { employees: [{ id: 'e1', branchId: 'b1', name: 'موظف أ', isActive: true }, { id: 'e2', branchId: 'b1', name: 'موظف ب', isActive: true }, { id: 'e9', branchId: 'b2', name: 'فرع آخر', isActive: true }],
+  branches: [{ id: 'b1', name: 'فرع تجريبي' }, { id: 'b2', name: 'فرع ثانٍ' }] };
+const MEM = {
+  'adm@x.test': { m: { active: true, role: 'system_admin', scope: 'all' }, admin: true },
+  'bm@x.test': { m: { active: true, role: 'branch_manager', scope: 'branch', branchId: 'b1' }, admin: false },
+  'bm2@x.test': { m: { active: true, role: 'branch_manager', scope: 'branch', branchId: 'b2' }, admin: false },
+  'cash@x.test': { m: { active: true, role: 'cashier', scope: 'branch', branchId: 'b1' }, admin: false },
+  'kio@x.test': { m: { active: true, role: 'kiosk', scope: 'branch', branchId: 'b1' }, admin: false },
+  'kio2@x.test': { m: { active: true, role: 'kiosk', scope: 'branch', branchId: 'b2' }, admin: false },
+  'ho@x.test': { m: { active: true, role: 'head_office', scope: 'all' }, admin: false },
+  'view@x.test': { m: { active: true, role: 'accountant_view', scope: 'all' }, admin: false } };
+const T0 = Date.parse('2026-12-17T05:00:00Z');
+async function boot(over = {}) {
+  const K = attKeysOf(SECRET + '|default');
+  const docs = { 'platform/attmode': { on: ['b1'], br: { b1: { at: T0 - 86400e3, by: 'adm@x.test' } } }, ...(over.docs || {}) };
+  if (over.mode === null) delete docs['platform/attmode'];
+  const store = memoryAttStore({ org: over.org || ORG, members: MEM, release: { minCv: A.ATT_MIN_CV }, core: over.core || {}, branches: over.branches || {}, pinDocs: over.pinDocs || {}, docs });
+  const salt = '11'.repeat(16);
+  if (over.pins !== false) for (const e of ['e1', 'e2']) store.D.set('att_pins/' + attEmpKey('b1', e), { h: pinHash(e === 'e1' ? '483920' : '572913', salt, K), salt, kid: K.kid, at: T0 - 1, emp: e, br: 'b1' });
+  let clock = T0;
+  const app = express();
+  const requireMember = (req, res, next) => { const h = String(req.headers['x-user'] || ''); if (!h) return res.status(401).json({ error: 'يلزم تسجيل الدخول' }); const [email, mfa] = h.split('|'); req.user = { email, mfa: mfa === 'mfa', tenant: 'default' }; next(); };
+  mountAtt(app, { express, requireMember, rateLimit: () => (q, r, n) => n(), storeFor: () => store, secretFor: () => over.secret ?? (SECRET + '|default'), now: () => clock, log: { error() {}, log() {} } });
+  const srv = await new Promise(ok => { const s = app.listen(0, '127.0.0.1', () => ok(s)); });
+  const post = async (path, user, body) => { const r = await fetch('http://127.0.0.1:' + srv.address().port + path, { method: 'POST', headers: { 'content-type': 'application/json', ...(user ? { 'x-user': user } : {}) }, body: JSON.stringify(body) });
+    const txt = await r.text(); return { status: r.status, j: JSON.parse(txt || '{}'), raw: txt, cc: r.headers.get('cache-control') }; };
+  return { store, K, post, close: () => srv.close(), tick: (ms) => { clock += ms; }, now: () => clock };
+}
+let idn = 0; const idem = () => 'idem' + String(++idn).padStart(8, '0');
+const punch = (X, user, b = {}) => X.post('/api/att/punch', user, { branchId: 'b1', employeeId: 'e1', pin: '483920', idem: idem(), ...b });
+
+test('البصمة: 401 بلا دخول، 400 لحقول غير متوقعة أو بلا رقم، 403 لفرع آخر، 409 مطفأ أو بلا مفتاح، 200 للصحيح بوقت الخادم وختمه', async () => {
+  const X = await boot();
+  assert.equal((await punch(X, '')).status, 401);
+  assert.equal((await punch(X, 'kio@x.test', { type: 'in' })).status, 400, 'النوع لا يأتي من الطلب');
+  assert.equal((await punch(X, 'kio@x.test', { at: '2026-01-01T00:00:00Z' })).status, 400, 'الوقت لا يأتي من الطلب');
+  assert.equal((await punch(X, 'kio@x.test', { pin: undefined })).status, 400, 'البطاقة وحدها لا تكفي — الرقم إلزامي');
+  assert.equal((await punch(X, 'kio@x.test', { pin: '4839' })).status, 400, '6 أرقام');
+  assert.equal((await punch(X, 'kio2@x.test')).status, 403, 'كشك فرع آخر');
+  assert.equal((await punch(X, 'view@x.test')).status, 403, 'للعرض فقط');
+  assert.equal((await X.post('/api/att/punch', 'kio@x.test', { branchId: 'b2', employeeId: 'e9', pin: '483920', idem: idem() })).status, 403);
+  const r = await punch(X, 'kio@x.test'); assert.equal(r.status, 200); assert.equal(r.cc, 'no-store');
+  assert.equal(r.j.ev.type, 'in'); assert.equal(r.j.ev.at, new Date(T0).toISOString(), 'وقت الخادم');
+  const ev = [...X.store.D.entries()].find(([k]) => k.startsWith('att_ev/'))[1];
+  assert.equal(ev.via, 'pin'); assert.equal(ev.by, 'kio@x.test'); assert.equal(ev.status, 'active'); assert.equal(ev.seal, attSeal(ev, X.K), 'الختم يطابق المحتوى');
+  assert.ok(!/salt|"h"|483920/.test(r.raw), 'لا رقم ولا تجزئة في الرد');
+  X.close();
+  const Y = await boot({ mode: null }); assert.equal((await punch(Y, 'kio@x.test')).status, 409, 'الفرع غير مفعّل ⇒ 409'); Y.close();
+  const Z = await boot({ secret: 'short' }); assert.equal((await punch(Z, 'kio@x.test')).status, 409, 'بلا مفتاح ⇒ 409'); Z.close();
+});
+
+test('الخادم يحدد النوع، ودقيقتان، ومفتاح منع التكرار يعيد الحدث نفسه بلا حدث جديد، والدخول المفتوح القديم يسأل', async () => {
+  const X = await boot(); const n = () => [...X.store.D.keys()].filter(k => k.startsWith('att_ev/')).length;
+  const k1 = idem(); const a = await punch(X, 'kio@x.test', { idem: k1 }); assert.equal(a.j.ev.type, 'in');
+  const dup = await punch(X, 'kio@x.test', { idem: k1 }); assert.equal(dup.status, 200); assert.equal(dup.j.dup, true); assert.equal(dup.j.ev.id, a.j.ev.id); assert.equal(n(), 1);
+  X.tick(60e3); const g = await punch(X, 'kio@x.test'); assert.equal(g.status, 409); assert.equal(g.j.gap, true); assert.equal(n(), 1);
+  X.tick(61e3); const b = await punch(X, 'kio@x.test'); assert.equal(b.j.ev.type, 'out');
+  X.tick(3 * 60e3); assert.equal((await punch(X, 'kio@x.test')).j.ev.type, 'in');
+  X.tick(13 * 3600e3); const q = await punch(X, 'kio@x.test'); assert.equal(q.status, 200); assert.equal(q.j.ask, true); assert.equal(n(), 3, 'السؤال لا يسجّل');
+  const c = await punch(X, 'kio@x.test', { choice: 'new' }); assert.equal(c.j.ev.type, 'in', 'وردية جديدة');
+  // جهازان في اللحظة نفسها لموظف واحد ⇒ حدث واحد (المعاملة على att_last)
+  X.tick(20 * 3600e3); const [p1, p2] = await Promise.all([punch(X, 'kio@x.test', { employeeId: 'e2', pin: '572913' }), punch(X, 'bm@x.test', { employeeId: 'e2', pin: '572913' })]);
+  assert.deepEqual([p1.status, p2.status].sort(), [200, 409]);
+  X.close();
+});
+
+test('التخمين: رد موحّد، قفل بعد 3 مع تنبيه للمدير والمركز، وحد الحساب يحجب قبل scrypt ولو بالرقم الصحيح', async () => {
+  const X = await boot();
+  const bad = await punch(X, 'kio@x.test', { pin: '000001' }); assert.equal(bad.status, 403); assert.equal(bad.j.error, ATT_DENY);
+  const ghost = await punch(X, 'kio@x.test', { employeeId: 'zz', pin: '000001' }); assert.equal(ghost.j.error, ATT_DENY, 'موظف غير موجود ⇒ الرد نفسه');
+  await punch(X, 'kio@x.test', { pin: '000002' }); await punch(X, 'kio@x.test', { pin: '000003' });
+  const lk = await punch(X, 'kio@x.test'); assert.equal(lk.status, 423, 'مقفل ولو بالرقم الصحيح');
+  assert.ok(X.store.L.some(x => x.c === 'att_log' && x.alert && x.kind === 'lock'), 'تنبيه القفل في att_log');
+  assert.ok(X.store.L.some(x => x.c === 'audit_log' && /قفل مؤقت/.test(x.title)), 'وسجل التدقيق');
+  const al = await X.post('/api/att/alerts', 'bm@x.test', { branchId: 'b1' }); assert.equal(al.status, 200); assert.ok(al.j.rows.some(r => r.kind === 'lock'));
+  assert.equal((await X.post('/api/att/alerts', 'ho@x.test', { branchId: 'b1' })).status, 200, 'المركز');
+  assert.equal((await X.post('/api/att/alerts', 'cash@x.test', { branchId: 'b1' })).status, 403);
+  assert.equal((await X.post('/api/att/alerts', 'bm2@x.test', { branchId: 'b1' })).status, 403, 'مدير فرع آخر');
+  // فك القفل: الافتراضي أدوار vo (سؤال مفتوح) — الكاشير والكشك لا
+  assert.equal((await X.post('/api/att/unlock', 'cash@x.test', { branchId: 'b1', employeeId: 'e1' })).status, 403);
+  assert.equal((await X.post('/api/att/unlock', 'kio@x.test', { branchId: 'b1', employeeId: 'e1' })).status, 403);
+  assert.equal((await X.post('/api/att/unlock', 'bm@x.test', { branchId: 'b1', employeeId: 'e1' })).status, 200);
+  assert.equal((await punch(X, 'kio@x.test')).status, 200);
+  // حد الحساب: 8 خاطئة في الساعة (على موظفين مختلفين) ⇒ حجب ساعة قبل أي scrypt
+  X.tick(5 * 60e3); const ids = ['x1', 'x2', 'x3', 'x4', 'x5', 'x6', 'x7', 'x8'];
+  for (const e of ids) assert.equal((await punch(X, 'cash@x.test', { employeeId: e, pin: '999991' })).status, 403);
+  const cap = await punch(X, 'cash@x.test', { employeeId: 'e2', pin: '572913' }); assert.equal(cap.status, 429, 'الحساب محجوب ولو بالرقم الصحيح');
+  assert.ok(X.store.L.some(x => x.c === 'att_log' && x.kind === 'cap'));
+  X.close();
+  const Y = await boot({ org: { ...ORG, attSrv: { unlockRoles: ['head_office'] } } });
+  assert.equal((await Y.post('/api/att/unlock', 'bm@x.test', { branchId: 'b1', employeeId: 'e1' })).status, 403, 'الضبط يحصر فك القفل');
+  assert.equal((await Y.post('/api/att/unlock', 'ho@x.test', { branchId: 'b1', employeeId: 'e1' })).status, 200);
+  Y.close();
+});
+
+test('البطاقة مع الرقم: سر بـ crypto يُعرض مرة، والبطاقة بلا رقمها الصحيح مرفوضة، وبطاقة قديمة تتوقف', async () => {
+  const X = await boot();
+  assert.equal((await X.post('/api/att/badge', 'cash@x.test', { branchId: 'b1', employeeId: 'e1' })).status, 403);
+  const b = await X.post('/api/att/badge', 'bm@x.test', { branchId: 'b1', employeeId: 'e1' }); assert.equal(b.status, 200);
+  const m = b.j.payload.match(/^ATT2:e1:([A-Za-z0-9_-]{32})$/); assert.ok(m, 'سر 24 بايت base64url');
+  assert.ok(!JSON.stringify([...X.store.D.values()]).includes(m[1]), 'السر لا يُخزَّن');
+  assert.equal((await punch(X, 'kio@x.test', { badge: m[1], pin: '000009' })).status, 403, 'بطاقة بلا رقمها');
+  const ok = await punch(X, 'kio@x.test', { badge: m[1] }); assert.equal(ok.status, 200);
+  assert.equal([...X.store.D.values()].find(v => v && v.id === ok.j.ev.id).via, 'badge');
+  const b2 = await X.post('/api/att/badge', 'bm@x.test', { branchId: 'b1', employeeId: 'e1' }); assert.notEqual(b2.j.payload, b.j.payload);
+  X.tick(5 * 60e3); assert.equal((await punch(X, 'kio@x.test', { badge: m[1] })).status, 403, 'البطاقة السابقة ملغاة');
+  X.close();
+});
+
+test('ضبط الأرقام عبر الخادم: لمدير الفرع والمركز، لا للكاشير ولا الكشك، ولا يُعاد الرقم أو تجزئته في أي رد', async () => {
+  const X = await boot({ pins: false });
+  assert.equal((await X.post('/api/att/pin', 'cash@x.test', { branchId: 'b1', employeeId: 'e1', pin: '483920' })).status, 403);
+  assert.equal((await X.post('/api/att/pin', 'kio@x.test', { branchId: 'b1', employeeId: 'e1', pin: '483920' })).status, 403);
+  assert.equal((await X.post('/api/att/pin', 'bm2@x.test', { branchId: 'b1', employeeId: 'e1', pin: '483920' })).status, 403, 'مدير فرع آخر');
+  assert.equal((await X.post('/api/att/pin', 'bm@x.test', { branchId: 'b1', employeeId: 'e1', pin: '123456' })).status, 422, 'بديهي');
+  assert.equal((await X.post('/api/att/pin', 'bm@x.test', { branchId: 'b1', employeeId: 'e9', pin: '483920' })).status, 404, 'موظف فرع آخر');
+  const s = await X.post('/api/att/pin', 'bm@x.test', { branchId: 'b1', employeeId: 'e1', pin: '483920' }); assert.equal(s.status, 200); assert.ok(!s.raw.includes('483920'));
+  const d = X.store.D.get('att_pins/' + attEmpKey('b1', 'e1')); assert.ok(d.salt && d.h && !JSON.stringify(d).includes('483920'), 'ملح + بصمة فقط');
+  const st = await X.post('/api/att/pins', 'bm@x.test', { branchId: 'b1' }); assert.equal(st.status, 200);
+  assert.deepEqual(st.j.rows.map(r => [r.employeeId, r.pin]), [['e1', true], ['e2', false]]); assert.ok(!/salt|"h"/.test(st.raw));
+  assert.equal((await punch(X, 'kio@x.test')).status, 200);
+  X.close();
+});
+
+test('التصحيح (ش5): إدخال يدوي وإلغاء لمدير الفرع والإدارة بسبب إلزامي، يحترم تجميد الشهر، ويظهر «يدوي»', async () => {
+  const X = await boot();
+  const at = new Date(T0 - 3600e3).toISOString(), body = (o = {}) => ({ branchId: 'b1', employeeId: 'e1', type: 'in', at, reason: 'نسي البصمة', idem: idem(), ...o });
+  assert.equal((await X.post('/api/att/fix', 'cash@x.test', body())).status, 403, 'الكاشير لا يصحح');
+  assert.equal((await X.post('/api/att/fix', 'kio@x.test', body())).status, 403);
+  assert.equal((await X.post('/api/att/fix', 'bm2@x.test', body())).status, 403, 'مدير فرع آخر');
+  assert.equal((await X.post('/api/att/fix', 'bm@x.test', body({ reason: '' }))).status, 400, 'السبب إلزامي');
+  assert.equal((await X.post('/api/att/fix', 'bm@x.test', body({ at: new Date(T0 + 3600e3).toISOString() }))).status, 400, 'لا مستقبل');
+  assert.equal((await X.post('/api/att/fix', 'bm@x.test', body({ at: new Date(T0 - 3 * 86400e3).toISOString() }))).status, 409, 'قبل التفعيل للقراءة فقط');
+  const f = await X.post('/api/att/fix', 'bm@x.test', body()); assert.equal(f.status, 200);
+  const ev = X.store.D.get('att_ev/' + f.j.ev.id); assert.equal(ev.via, 'manual'); assert.equal(ev.reason, 'نسي البصمة'); assert.equal(ev.by, 'bm@x.test');
+  assert.equal(X.store.D.get('att_last/' + attEmpKey('b1', 'e1')).id, f.j.ev.id, 'آخر حدث يُعاد حسابه');
+  assert.equal((await X.post('/api/att/void', 'cash@x.test', { id: f.j.ev.id, reason: 'خطأ إدخال' })).status, 403);
+  assert.equal((await X.post('/api/att/void', 'bm@x.test', { id: f.j.ev.id, reason: '' })).status, 400);
+  assert.equal((await X.post('/api/att/void', 'ho@x.test', { id: f.j.ev.id, reason: 'خطأ إدخال' })).status, 200, 'الإدارة');
+  const v = X.store.D.get('att_ev/' + f.j.ev.id); assert.equal(v.status, 'void'); assert.equal(v.voidReason, 'خطأ إدخال'); assert.ok(v.id, 'لا حذف');
+  assert.equal((await X.post('/api/att/void', 'bm@x.test', { id: f.j.ev.id, reason: 'مرة ثانية' })).status, 409);
+  assert.deepEqual(X.store.D.get('att_last/' + attEmpKey('b1', 'e1')), { type: '', atMs: 0, id: '' });
+  assert.ok(X.store.L.filter(x => x.c === 'audit_log').length >= 2, 'التصحيح والإلغاء في سجل التدقيق');
+  X.close();
+  const ym = A.attSrvDay(T0).slice(0, 7);
+  const Y = await boot({ core: { ledgerEntries: [{ month: ym, kind: 'salary_payout' }] } });
+  const fz = await Y.post('/api/att/fix', 'bm@x.test', body()); assert.equal(fz.status, 423, 'شهر صُرفت رواتبه'); assert.match(fz.j.error, /صُرفت/);
+  Y.close();
+});
+
+test('التفعيل (مسؤول النظام بالخطوتين): الإصدار الإلزامي وأرقام كل الموظفين وحذف التجزئات القديمة، ثم لقطة التاريخ؛ والإطفاء بتأكيد', async () => {
+  const hist = [{ id: 'h1', branchId: 'b1', employeeId: 'e1', type: 'in', at: '2026-12-01T05:00:00.000Z' }];
+  const X = await boot({ mode: null, pins: false, branches: { b1: { attendanceEvents: hist, hrPins: [{ employeeId: 'e1', branchId: 'b1', pinHash: 'p2$x$y' }] } } });
+  assert.equal((await X.post('/api/att/mode', 'adm@x.test', { branchId: 'b1', on: true })).status, 403, 'بلا خطوتين');
+  assert.equal((await X.post('/api/att/mode', 'bm@x.test|mfa', { branchId: 'b1', on: true })).status, 403);
+  const m1 = await X.post('/api/att/mode', 'adm@x.test|mfa', { branchId: 'b1', on: true }); assert.equal(m1.status, 409); assert.deepEqual(m1.j.missing, ['e1', 'e2']);
+  for (const [e, p] of [['e1', '483920'], ['e2', '572913']]) await X.post('/api/att/pin', 'bm@x.test', { branchId: 'b1', employeeId: e, pin: p });
+  const m2 = await X.post('/api/att/mode', 'adm@x.test|mfa', { branchId: 'b1', on: true }); assert.equal(m2.status, 409); assert.equal(m2.j.legacy, 1, 'تجزئة قديمة مقروءة');
+  X.close();
+  const Y = await boot({ mode: null, branches: { b1: { attendanceEvents: hist, hrPins: [{ employeeId: 'e1', branchId: 'b1', pinHash: '' }] } } });
+  const ok = await Y.post('/api/att/mode', 'adm@x.test|mfa', { branchId: 'b1', on: true }); assert.equal(ok.status, 200); assert.equal(ok.j.preN, 1);
+  const md = Y.store.D.get('platform/attmode'); assert.deepEqual(md.on, ['b1']); assert.equal(md.br.b1.at, T0);
+  assert.equal(Y.store.D.get('att_pre/b1').fp, A.attPreFp(hist[0]));
+  assert.equal((await Y.post('/api/att/mode', 'adm@x.test|mfa', { branchId: 'b1', on: false })).status, 409, 'الإطفاء يحتاج تأكيدًا');
+  assert.equal((await Y.post('/api/att/mode', 'adm@x.test|mfa', { branchId: 'b1', on: false, ack: true })).status, 200);
+  assert.deepEqual(Y.store.D.get('platform/attmode').on, []);
+  Y.close();
+});
+
+test('الإصدار الإلزامي الأقدم يمنع التفعيل', async () => {
+  const X = await boot({ mode: null });
+  X.store.release = async () => ({ minCv: A.ATT_MIN_CV - 1 });
+  const r = await X.post('/api/att/mode', 'adm@x.test|mfa', { branchId: 'b1', on: true }); assert.equal(r.status, 409); assert.equal(r.j.needCv, A.ATT_MIN_CV);
+  X.close();
+});
+
+test('الكشك: لا يملك إلا قائمة الموظفين والبصمة (لا أرقام ولا تصحيح ولا تنبيهات ولا تفعيل)، والقائمة بلا أي تجزئة', async () => {
+  const X = await boot();
+  const r = await X.post('/api/att/roster', 'kio@x.test', { branchId: 'b1' }); assert.equal(r.status, 200);
+  assert.deepEqual(r.j.emps.map(e => e.id), ['e1', 'e2']); assert.ok(!/salt|pinHash|"h"/.test(r.raw));
+  assert.equal((await X.post('/api/att/roster', 'kio@x.test', { branchId: 'b2' })).status, 403);
+  for (const [p, b] of [['/api/att/pins', { branchId: 'b1' }], ['/api/att/alerts', { branchId: 'b1' }], ['/api/att/mode', { branchId: 'b1', on: false }], ['/api/att/void', { id: 'av_' + '0'.repeat(20), reason: 'xxx' }]])
+    assert.equal((await X.post(p, 'kio@x.test', b)).status, 403, p);
+  X.close();
+});
+
+// ===== ش6: حدث مدسوس في ملف فرع مفعّل لا يغيّر أي مخرج =====
+test('ش6: الإضافي والغياب والتأخر والدرجة وساعات العمالة وتخطيط العمالة لا تتغير بحدث مدسوس في ملف فرع مفعّل (بعد التفعيل، بتاريخ رجعي، أو بتعديل حدث قديم)', () => {
+  const enableAt = Date.parse('2026-11-10T00:00:00Z');
+  const tpl = { id: 't1', name: 'صباحي', startTime: '08:00', endTime: '16:00' };
+  const org = { employees: [{ id: 'e1', name: 'موظف أ', branchId: 'b1', isActive: true, basicSalary: 4000 }, { id: 'e2', name: 'موظف ب', branchId: 'b2', isActive: true, basicSalary: 4000 }],
+    branches: [{ id: 'b1', name: 'ف1' }, { id: 'b2', name: 'ف2' }], hrPolicies: { workHoursPerDay: 8, weeklyOffDays: [] } };
+  const ev = (id, b, e, type, at) => ({ id, branchId: b, branchName: b, employeeId: e, employeeName: e, type, at, via: 'pin' });
+  const hist = [ev('h1', 'b1', 'e1', 'in', '2026-11-02T05:00:00.000Z'), ev('h2', 'b1', 'e1', 'out', '2026-11-02T15:00:00.000Z')];
+  const srvEvs = [{ id: 'av_1', branchId: 'b1', employeeId: 'e1', employeeName: 'موظف أ', type: 'in', at: '2026-11-11T05:10:00.000Z', atMs: Date.parse('2026-11-11T05:10:00.000Z'), via: 'pin', by: 'k@x.test', status: 'active' },
+    { id: 'av_2', branchId: 'b1', employeeId: 'e1', employeeName: 'موظف أ', type: 'out', at: '2026-11-11T16:00:00.000Z', atMs: Date.parse('2026-11-11T16:00:00.000Z'), via: 'manual', reason: 'نسي', by: 'bm@x.test', status: 'active' },
+    { id: 'av_3', branchId: 'b1', employeeId: 'e1', employeeName: 'موظف أ', type: 'in', at: '2026-11-12T05:00:00.000Z', atMs: Date.parse('2026-11-12T05:00:00.000Z'), via: 'pin', by: 'k@x.test', status: 'void' }];
+  const ctl = [ev('c1', 'b2', 'e2', 'in', '2026-11-11T05:00:00.000Z'), ev('c2', 'b2', 'e2', 'out', '2026-11-11T14:00:00.000Z')];
+  const shifts = ['2026-11-02', '2026-11-09', '2026-11-16'].flatMap(w => ['e1', 'e2'].map(e => ({ id: 'sa' + w + e, empId: e, weekStart: w, shiftIds: ['t1', 't1', 't1', 't1', 't1', '', ''], branchId: e === 'e1' ? 'b1' : 'b2' })));
+  const snap = A.attPreSnap(hist, 'b1', enableAt);
+  E.attSrvSetForTest({ on: ['b1'], br: { b1: { at: enableAt } } }, { b1: srvEvs }, { b1: snap.fp });
+  const outputs = (brFile1, brFile2) => {
+    const brMap = { b1: E.attJoin('b1', { attendanceEvents: brFile1, shiftAssignments: shifts.filter(s => s.branchId === 'b1') }), b2: E.attJoin('b2', { attendanceEvents: brFile2, shiftAssignments: shifts.filter(s => s.branchId === 'b2') }) };
+    const ops = { ...E.composeOps({ shiftTemplates: [tpl] }, brMap), shiftTemplates: [tpl] };
+    return JSON.stringify(org.employees.map(e => ({
+      ot: E.otFromAttendance(org, ops, e, '2026-11'), det: E.hrAttendanceDetail(org, ops, e, '2026-11-01', '2026-11-30'), st: E.hrEmpStats(org, ops, e, '2026-11-01', '2026-11-30'),
+      score: E.hrScoreFor(org, ops, e, '2026-11'), days: [...E.attEmpDays(ops.attendanceEvents, e.id).keys()].sort() })).concat([E.staffingPlan(org, ops, { branchId: 'b1' })]));
+  };
+  const base = outputs(hist, ctl);
+  const b1 = JSON.parse(base)[0];
+  assert.deepEqual(b1.days, ['2026-11-02', '2026-11-11'], 'التاريخ «قبل التحقق» + أحداث الخادم غير الملغاة');
+  assert.equal(b1.ot.manual, 1, '«يدوي» في الإضافي');
+  const inj = [
+    ['بعد التفعيل', [...hist, ev('x1', 'b1', 'e1', 'in', '2026-11-13T05:00:00.000Z'), ev('x2', 'b1', 'e1', 'out', '2026-11-13T20:00:00.000Z')]],
+    ['بتاريخ رجعي', [...hist, ev('x3', 'b1', 'e1', 'in', '2026-11-05T05:00:00.000Z'), ev('x4', 'b1', 'e1', 'out', '2026-11-05T20:00:00.000Z')]],
+    ['نسخة من حدث قديم بمعرّف جديد', [...hist, { ...hist[1], id: 'h2b', at: '2026-11-03T15:00:00.000Z' }, { ...hist[0], id: 'h1b', at: '2026-11-03T05:00:00.000Z' }]]];
+  for (const [why, L] of inj) assert.equal(outputs(L, ctl), base, why);
+  // تعديل حدث تاريخي أو حذفه في الملف: يخرج من الأرقام (لا يُقبل المعدَّل) ويُكشف للمراجعة — اللقطة بصمات لا نسخ (حد حجم المستند)
+  const pre = { at: enableAt, fp: A.attFpSet(snap.fp) };
+  assert.equal(A.attPreGone(hist, pre), 0);
+  assert.equal(A.attPreGone([hist[0], { ...hist[1], at: '2026-11-02T21:00:00.000Z' }], pre), 1, 'المعدَّل مكشوف');
+  assert.equal(A.attPreGone([hist[0]], pre), 1, 'المحذوف مكشوف');
+  assert.equal(outputs([hist[0], { ...hist[1], at: '2026-11-02T21:00:00.000Z' }], ctl), outputs([hist[0]], ctl), 'الوقت المعدَّل لا يدخل الأرقام (كالمحذوف)');
+  // الضبط: الفرع غير المفعّل يتأثر (الاختبار حساس)، وغياب اللقطة ⇒ فشل مغلق (لا تاريخ) لا قبول ما لا يُتحقق منه
+  assert.notEqual(outputs(hist, [...ctl, ev('y1', 'b2', 'e2', 'in', '2026-11-12T05:00:00.000Z')]), base, 'غير المفعّل كما اليوم');
+  E.attSrvSetForTest({ on: ['b1'], br: { b1: { at: enableAt } } }, { b1: srvEvs }, { b1: null });
+  assert.deepEqual(JSON.parse(outputs(hist, ctl))[0].days, ['2026-11-11']);
+  E.attSrvSetForTest(null, {}, {});
+  const plain = JSON.parse(outputs(hist, ctl))[0]; assert.deepEqual(plain.days, ['2026-11-02'], 'بلا وضع: ملف الفرع كما هو حرفيًا');
+});
+
+test('الكتابة: أي حفظ يغيّر حضور فرع مفعّل يُرفض، والنسخ إلى ops_rec يستبعد الفرع المفعّل، ومؤشرات المرحلة 1 تتجاهل أحداث الخادم', () => {
+  const on = new Map([['b1', { at: 1 }]]);
+  const L = { attendanceEvents: [{ id: 'a', branchId: 'b1', employeeId: 'e1', type: 'in', at: 'x' }, { id: 'b', branchId: 'b2', employeeId: 'e2', type: 'in', at: 'y' }] };
+  assert.deepEqual(A.attSrvBlock(L, { attendanceEvents: [...L.attendanceEvents, { id: 'c', branchId: 'b1', employeeId: 'e1', type: 'out', at: 'z' }] }, on), ['b1']);
+  assert.deepEqual(A.attSrvBlock(L, { attendanceEvents: L.attendanceEvents.slice(1) }, on), ['b1'], 'الحذف أيضًا');
+  assert.deepEqual(A.attSrvBlock(L, { attendanceEvents: [...L.attendanceEvents, { id: 'd', branchId: 'b2', employeeId: 'e2', type: 'out', at: 'w' }] }, on), [], 'غير المفعّل كما اليوم');
+  assert.deepEqual(A.attSrvBlock(L, { ...L }, new Map()), []);
+  E.attSrvSetForTest({ on: ['b1'], br: { b1: { at: 1 } } }, {}, {});
+  assert.deepEqual(E.attSrvPlain(L).attendanceEvents.map(x => x.id), ['b']);
+  const r = E.attWatchScan([{ id: 'av_1', branchId: 'b1', employeeId: 'e1', type: 'in', at: '2026-11-11T05:10:00.000Z', srv: true }], [], { month: '2026-11' });
+  assert.equal(r.rows.length, 0); assert.equal(r.total, 0);
+  E.attSrvSetForTest(null, {}, {});
+});
+
+test('كل قارئ للحضور يقرأ ops.attendanceEvents المضمومة (لا ملف الفرع الخام) — مفصل واحد يغطي الواجهات', () => {
+  for (const f of ['mods/hr/Workforce.jsx', 'mods/hr/ShiftEngine.jsx', 'mods/hr/PointsLedger.jsx', 'mods/hr/HrMaster.jsx', 'mods/admin/SystemMaintenance.jsx', 'mods/hr/OvertimeSheet.jsx', 'mods/hr/HrDashboard.jsx']) {
+    const s = fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+    const raw = s.split('\n').filter(l => /brRead\(|rms8_br_|brKey\(/.test(l));
+    assert.ok(raw.every(l => !/attendance/i.test(l)), f + ' لا يقرأ حضور ملف الفرع مباشرة (قراءاته الخام للتشخيص فقط)');
+    assert.ok(!/\.attendanceEvents/.test(s) || /(ops|o|O)\.attendanceEvents/.test(s), f);
+  }
+});
