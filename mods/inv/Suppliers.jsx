@@ -5,10 +5,11 @@ import { coaCtlCodes, aiSvcCtl } from '../../App.jsx';   // v56.234 حسابات
 import { ui3On } from '../../App.jsx';   // v56.229: «طباعة وتصدير» بدل «التقارير» في مُتوازن (لا يلتبس بقائمة التقارير في الشريط)
 import { poNeedsAppr, wfOn, wfState, wfCanAct, wfApprove } from '../../App.jsx';   // v49.5 مسارات الاعتماد
 import { deptOn, deptList, DEPT_SHARED } from '../../App.jsx';   // v56.27 E4
-import { docNoOn, docNoPer, docNoNext } from '../../je-core.js';   // v56.144 سياسة الترقيم
+import { docNoOn, docNoPer, docNoNext, docCodesOn } from '../../je-core.js';   // v56.144 سياسة الترقيم
 import { whtPayBlock } from '../../App.jsx';   // v56.47 (E7) المورد غير المقيم يُسدَّد بسند الصرف فقط
 import { rcmSupOf, rcmApply, rcmRate, rcmInvAcc } from '../../App.jsx';
-import { aiInvOn, aiInvCheck, aiInvEdited, AI_INV_ROLES, AI_INV_FIELD_AR, aiHeaders } from '../../App.jsx';   // v56.55 (البند F) قراءة فاتورة المورد كمقترح
+import { aiInvOn, aiInvCheck, aiInvEdited, AI_INV_ROLES, AI_INV_FIELD_AR, aiHeaders } from '../../App.jsx';
+import { qrReadOn, zatcaQrParse } from '../../App.jsx';   // v56.345 قراءة رمز QR الضريبي على الجهاز   // v56.55 (البند F) قراءة فاتورة المورد كمقترح
 import { aiSvcCheck, aiSvcAccList, aiSvcLinesEdited, whtSupOf } from '../../App.jsx';
 import { invRemCtx, invOpenRem, invLegacyBlockMsg, supPayStale, closingPayStale } from '../../App.jsx';
 import { payVoidOn, payVoidCheck, payVoidApply, payDateCheck, jeOwner } from '../../App.jsx';   // v56.116 إلغاء دفعة مورد وتعديلها (معطّل افتراضيًا)   // v56.67 (قرار المجلس 9) المتبقي الموحّد
@@ -28,6 +29,8 @@ import { BudAlertBox } from './BudAlertBox.jsx';   // v56.211 BU-05
 import { apNeedsAppr, apDraftDup, apApprOn } from '../../App.jsx';   // v56.173 (SP-02)
 import { apDraftOn, sdList, sdNoTaken, sdMake, sdPosted } from '../../App.jsx';   // v56.232 مسودة فاتورة المورد ثم الترحيل
 import { ApDrafts } from './ApDrafts.jsx';   // v56.173
+import { pmPoVar, pmMatch, pmArchived, pmArchWhy, pmArchApply, pmBulkInvWhy } from '../../po-merge-core.js';
+import { pmOn, pmWarnOn, pmCandidates, pmCheck, pmInvLink, pmPoIds, pmApply, pmHold, pmReject, pmNoPoState, pmNoPoMsg } from '../../po-merge-core.js';   // v56.328 دمج أوامر الشراء في فاتورة واحدة (معطّل افتراضيًا)
 import { poGrnsNotBilled, poRecvNotBilled } from '../../ui-shell.js';   // v56.93 قائمة «مستلم لم يُفوتر» بتعريف مؤشر «مستلَم غير مفوتر» نفسه (عرض فقط)
 import { PoApp } from '../shell/PoApp.jsx';   // v56.90 الدفعة 1 — لا يُرسم إلا مع shell
 import { ExplainRow, L as shvL } from '../shell/ShellV2.jsx';   // v56.87 «واجهة العمل v2» (shell-proto-87) — لا يُرسم إلا مع shell
@@ -373,7 +376,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     const v = Math.round((k.net + k.vat) * 100) / 100;
     const br = org.branches.find(b => b.id === f.branchId);
     // v33.2: الرقم الآلي لا يتكرر حتى بعد حذف فواتير؛ ورقم المورد المكرر يُرفض قبل الحفظ
-    const autoNo = () => { const pre = 'INV-' + today().replace(/-/g, '').slice(2) + '-'; let n = (ops.invoices || []).length + 1;
+    const autoNo = () => { const pre = (docCodesOn(org) ? 'BILL-' : 'INV-') + today().replace(/-/g, '').slice(2) + '-'; let n = (ops.invoices || []).length + 1;
       while ((ops.invoices || []).some(i => i.invoiceNo === pre + String(n).padStart(3, '0')) || sdList(ops).some(x => x.invoiceNo === pre + String(n).padStart(3, '0'))) n++; return pre + String(n).padStart(3, '0'); };   // v56.232: ولا رقم مسودة معادة
     const typedNo = (f.invoiceNo || '').trim();
     const orig = f.replaces ? (ops.invoices || []).find(x => x.id === f.replaces) : null;
@@ -382,6 +385,8 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     if (typedNo) { const o = invNoTaken(sp.id, typedNo); if (o && (!orig || o.id !== orig.id)) return say('فاتورة مكررة: رقم ' + typedNo + ' للمورد «' + sp.name + '» مسجّل بتاريخ ' + (o.date || '') + ' بمبلغ ' + money(o.amount) + ' — لم يُحفظ', 'no'); }
     const twin = (ops.invoices || []).find(i => !i.creditNote && (!orig || i.id !== orig.id) && i.supplierId === sp.id && (i.date || '') === (f.date || today()) && Math.abs((i.amount || 0) - v) < 0.01);
     if (twin && !window.confirm('تنبيه: يوجد فاتورة للمورد نفسه بنفس التاريخ والمبلغ (' + money(v) + ') برقم ' + (twin.invoiceNo || '') + '.\nهل هذه فاتورة مختلفة فعلًا؟')) return;
+    // v56.328 (طلب المالك): تنبيه الفاتورة اليدوية — لا أمر شراء مستلم، أو استلامات غير مفوترة يجب تحويلها بدل فاتورة جديدة (تنبيه لا منع؛ org.purchaseCfg.noPoWarn)
+    if (pmWarnOn(org) && !f.replaces && !f.poId) { const st = pmNoPoState(ops.purchaseOrders, sp.id); if (st.kind && !window.confirm('تنبيه: ' + pmNoPoMsg(st, sp.name) + '\n\nمتابعة تسجيل الفاتورة؟')) return; }
     const py = payOf(f, Math.round((k.fcNet + k.fcVat) * 100) / 100, v, k.fxR, f.date || today(), sp.id); if (py.err) return say(py.err, 'no');
     if (needVat(sp.id, k.vat) && aiVatPending(f) && !f.vatOk) return say('أكّد أن الرقم الضريبي المقروء يخص هذا المورد قبل حفظه في بطاقته', 'no');   // v56.55 (F)
     if (!(await ensureVat(sp.id, k.vat, f.vatNo))) return;
@@ -402,11 +407,11 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     const rec = { id: invId, supplierId: sp.id, supplierName: sp.name, branchId: f.branchId || (tw && tw.branchId) || '', branchName: br ? br.name : 'المركز الرئيسي', invoiceNo: no,
       amount: v, vatAmt: k.vat, taxable: k.vat > 0, paidAmount: py.paidAmount, pm: py.pm, ...(py.payments.length ? { payments: py.payments } : {}), date: rDate, dueDate: f.dueDate || rDate, createdAt: nowISO(), lines, ...(wid ? { whId: wid } : {}), ...(docId ? { docId } : {}),
       ...(isFx(f.cur) ? { cur: f.cur, fxRate: k.fxR, fcAmount: Math.round((k.fcNet + k.fcVat) * 100) / 100 } : {}),
-      ...(f.ai ? { aiRead: { at: f.ai.at, by: f.ai.by, applied: f.ai.applied, edited: aiInvEdited(f.ai.applied, f.ai.vals, f) } } : {}),   // v56.55 (F) أثر القراءة الذكية فقط
+      ...(f.ai ? { aiRead: { at: f.ai.at, by: f.ai.by, applied: f.ai.applied, edited: aiInvEdited(f.ai.applied, f.ai.vals, f), ...(f.ai.src === 'qr' ? { src: 'qr' } : {}) } } : {}),   // v56.55 (F) أثر القراءة الذكية فقط
       // v56.234 (المراجعة): المنشئ يُحفظ ففصل المهام في السداد يعمل؛ التعديل يُبقي المنشئ الأصلي وصورة المستند
       by: (orig && orig.by) || me.name, byId: (orig && orig.byId) || me.id || '', ...(orig ? { editedBy: me.name, editedAt: nowISO() } : {}),
       ...(!docId && orig && orig.docId ? { docId: orig.docId } : {}) };
-    const aiTxt = rec.aiRead ? ' · قراءة ذكية (مقترح): طُبّق ' + (rec.aiRead.applied.join('، ') || '—') + ' · عُدّل بعدها ' + (rec.aiRead.edited.join('، ') || '—') : '';
+    const aiTxt = rec.aiRead ? ' · ' + (rec.aiRead.src === 'qr' ? 'قراءة رمز QR' : 'قراءة ذكية') + ' (مقترح): طُبّق ' + (rec.aiRead.applied.join('، ') || '—') + ' · عُدّل بعدها ' + (rec.aiRead.edited.join('، ') || '—') : '';
     const brMoves = moves.filter(m => m.branchId), mainMoves = moves.filter(m => !m.branchId);
     if (orig) rec.replaces = orig.id;
     const dropOld = (arr) => orig ? (arr || []).filter(x => x.id !== orig.id && x.invoiceId !== orig.id) : (arr || []);
@@ -665,20 +670,53 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
   const archiveImg = async (img, meta) => { if (!img) return null; const key = bfKey(meta.branchId || 'hq'); const d = (await cloud.get(key, { items: [] })) || { items: [] };
     const rec = { id: uid('fl'), title: meta.title, category: 'receipt', branchId: meta.branchId || '', fileUrl: img.url, fileType: 'image', fileName: img.name || 'invoice.jpg', fileSizeKb: Math.round(img.url.length * 0.75 / 1024), uploadDate: today(), uploadedBy: me.name, amount: meta.amount || 0, referenceNo: meta.ref || '', notes: 'فاتورة مورد', source: 'supplier-invoice', uploadedAt: nowISO() };
     const ok = await cloud.set(key, { ...d, items: [rec, ...(d.items || [])] }); if (!ok) { say('تعذّر حفظ صورة الفاتورة في الأرشيف — حُفظت الفاتورة بدونها', 'no'); return null; } return rec.id; };
-  const ImgField = ({ img, onImg }) => (
-    <div className="row" style={{ gap: 8, alignItems: 'center', margin: '6px 0' }} data-imgfield>
-      <label className="btn sm gh" style={{ cursor: 'pointer' }}>📎 صورة فاتورة المورد (اختياري)<input type="file" accept="image/*" style={{ display: 'none' }} aria-label="صورة فاتورة المورد"
-        onChange={async e => { const fl = e.target.files && e.target.files[0]; e.target.value = ''; if (!fl) return; if (!fl.type.startsWith('image/')) return say('صورة فقط', 'no'); try { onImg({ url: await compressImg(fl), name: fl.name }); } catch { say('تعذّرت معالجة الصورة', 'no'); } }} /></label>
-      {img && <><img src={img.url} alt="" style={{ height: 40, borderRadius: 6, border: '1px solid var(--line)' }} /><button className="btn sm gh" onClick={() => onImg(null)} title="إزالة الصورة"><X size={12} /></button></>}
+  // v56.345 — مستند فاتورة المورد: صورة أو PDF من الماسح الضوئي (الطابعة أو الماسح المستقل أو تطبيق المسح في الجوال) أو كاميرا الجوال أو السحب والإفلات.
+  // يُحوَّل على الجهاز إلى صور صفحات (حتى 3): الأولى للأرشيف كما كانت، والصفحات للقراءة الذكية عند طلبها. رمز QR الضريبي يُبحث عنه على الجهاز إن فُعّل qrRead.
+  // رقم تسلسل لكل اختيار ملف: نتيجة اختيار أقدم (أبطأ معالجةً) لا تغلب الأحدث، وإغلاق النموذج أثناء المعالجة يُسقطها
+  const pickSeq = useRef(0);
+  const formOpen = !!(newInv || svc || cv || recv);
+  useEffect(() => { if (!formOpen) pickSeq.current++; }, [formOpen]);   // إغلاق النماذج كلها ⇒ تُسقط أي معالجة جارية (لا تصل لنموذج يُفتح بعدها)
+  const docPick = async (files, onImg, wantQr) => {
+    if (!files || !files.length) return;
+    const my = ++pickSeq.current;
+    try {
+      const S = await import('./scan-read.js');
+      const { pages, total, skipped = 0 } = await S.filesToPages(files);
+      const { url, ai } = S.pagesToImages(pages, aiInvOn(org) && AI_INV_ROLES.includes(me.role));
+      const tryQr = !!wantQr && qrReadOn(org); let qr = null;
+      if (tryQr) for (const c of pages) { if (my !== pickSeq.current) return; qr = await S.findQr(c); if (qr) break; }
+      if (my !== pickSeq.current) return;
+      const fl = files[0];
+      onImg({ url, name: String((fl && fl.name) || 'invoice').replace(/\.[A-Za-z0-9]{1,5}$/, '') + '.jpg', ai, pages: pages.length, total, qrTried: tryQr, qr });
+      const pgTxt = (n) => n === 1 ? 'صفحة واحدة' : n === 2 ? 'صفحتان' : n + ' صفحات';
+      if (total > pages.length || pages.length > 1) say('قُرئت ' + pgTxt(pages.length) + (total > pages.length + skipped ? ' من ' + total : '') + (skipped ? ' (تُجوزت ' + pgTxt(skipped) + ' فارغة)' : '') + ' — الصفحة الأولى تُحفظ في الأرشيف', 'ok');
+    } catch (e) { if (my === pickSeq.current) say('تعذّرت معالجة الملف: ' + ((e && e.message) || 'صيغة غير مدعومة'), 'no'); }
+  };
+  const ImgField = ({ img, onImg, qr }) => (
+    <div className="row" style={{ gap: 8, alignItems: 'center', margin: '6px 0', flexWrap: 'wrap' }} data-imgfield
+      onDragOver={e => { e.preventDefault(); }} onDrop={e => { e.preventDefault(); docPick(e.dataTransfer && e.dataTransfer.files, onImg, qr); }}>
+      <label className="btn sm gh" style={{ cursor: 'pointer' }} data-docfile>📎 فاتورة المورد: صورة أو PDF من الماسح (اختياري)<input type="file" accept="image/*,application/pdf,.pdf" multiple style={{ display: 'none' }} aria-label="صورة فاتورة المورد"
+        onChange={e => { const fl = e.target.files ? [...e.target.files] : []; e.target.value = ''; docPick(fl, onImg, qr); }} /></label>
+      <label className="btn sm gh" style={{ cursor: 'pointer' }} data-doccam>📷 تصوير بالكاميرا<input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} aria-label="تصوير الفاتورة بالكاميرا"
+        onChange={e => { const fl = e.target.files ? [...e.target.files] : []; e.target.value = ''; docPick(fl, onImg, qr); }} /></label>
+      {img && <><img src={img.url} alt="" style={{ height: 40, borderRadius: 6, border: '1px solid var(--line)' }} />{img.pages > 1 && <span className="badge b-dim" data-docpages>{img.pages} صفحات</span>}<button className="btn sm gh" onClick={() => { pickSeq.current++; onImg(null); }} title="إزالة الصورة"><X size={12} /></button></>}
+      {!img && <span className="hint" style={{ fontSize: 11 }}>أو اسحب الملف وأفلته هنا</span>}
     </div>);
+  // v56.345 — نتيجة رمز QR الضريبي: تمر بفحوص المقترح نفسها (aiInvCheck / aiSvcCheck) وتظهر في لوحة المقترح نفسها بعلامة «من رمز QR»
+  const qrProp = (img, check) => { if (!img || !img.qrTried) return null; const R = img.qr ? zatcaQrParse(img.qr) : null;
+    if (!R) return { qrMiss: img.qr ? 'bad' : 'none' };
+    const P = check(R); return { aiP: { ...P, pick: P.supplierId || '', raw: R, src: 'qr' }, qrMiss: '' }; };
+  const QrMiss = (f) => f && f.qrMiss ? <div className="hint" data-qrmiss={f.qrMiss} style={{ color: 'var(--faint)' }}>{f.qrMiss === 'bad' ? 'وُجد رمز QR لكنه ليس رمز فاتورة ضريبية سعودية' : 'لم يُعثر على رمز QR ضريبي في المستند'} — أدخل الفاتورة يدويًا{aiInvShow(f) ? ' أو استخدم القراءة الذكية' : ''}</div> : null;
   // v56.55 (البند F) — قراءة صورة فاتورة المورد بالذكاء الاصطناعي كمقترح: لا حفظ ولا ترحيل؛ الإنسان يطبّق ثم يحفظ بالمسار المعتاد وفحوصه
   const aiInvShow = (f) => !!(f && f.img && f.img.url) && aiInvOn(org) && AI_INV_ROLES.includes(me.role) && !!aiInvUrl();
+  // v56.345: صفحات المستند (حتى 3) بدقة أوضح إن وُجدت، وإلا صورة الأرشيف كما في v56.55
+  const aiImgBody = (img) => { const A = Array.isArray(img.ai) && img.ai.length ? img.ai : [img.url]; return A.length > 1 ? { image: A[0], more: A.slice(1) } : { image: A[0] }; };
   const aiInvCtx = (f, pick) => ({ suppliers: org.suppliers || [], invoices: ops.invoices || [], taxRate: Number((org.taxCfg || {}).rate) || 15, taxOn: !!(org.taxCfg || {}).enabled, today: today(), lockedThrough: ((org.periodLocks || {}).lockedThrough) || '', excludeId: (f && f.replaces) || '', ...(pick ? { pick } : {}) });
   const aiInvRead = async () => {
     const f0 = newInv; if (!aiInvShow(f0) || f0.aiBusy) return;
     setNewInv(x => x && ({ ...x, aiBusy: true }));
     try {
-      const r = await fetch(aiInvUrl(), { method: 'POST', headers: await aiHeaders(), body: JSON.stringify({ image: f0.img.url }) });
+      const r = await fetch(aiInvUrl(), { method: 'POST', headers: await aiHeaders(), body: JSON.stringify(aiImgBody(f0.img)) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || j.error) throw new Error(j.error || ('HTTP ' + r.status));
       const P = aiInvCheck(j.result, aiInvCtx(f0));
@@ -694,7 +732,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     if (F.vat != null && (org.taxCfg || {}).enabled) vals.taxable = F.vat > 0.004;
     // الرقم الضريبي المقروء لا يُملأ إلا لمورد مطابَق أو مختار صراحة من المرشّحين، وبطاقته بلا رقم
     if (sid && F.supplierVatNo && vatNoOk(F.supplierVatNo) && !vatNoOk(supVatOf(org, sid))) vals.vatNo = F.supplierVatNo;
-    return { ...f, ...vals, vatOk: false, aiP: null, ai: { at: nowISO(), by: me.name, applied: Object.keys(vals), vals, total: F.total } }; });
+    return { ...f, ...vals, vatOk: false, aiP: null, ai: { at: nowISO(), by: me.name, applied: Object.keys(vals), vals, total: F.total, ...(P.src === 'qr' ? { src: 'qr' } : {}) } }; });
   // الرقم الضريبي المقروء ما زال كما طُبّق ولمورده نفسه ⇒ يلزم تأكيد صريح قبل كتابته في بطاقة المورد
   const aiVatPending = (f) => !!(f && f.ai && f.ai.applied.includes('vatNo') && f.vatNo && String(f.vatNo) === String(f.ai.vals.vatNo) && f.supplierId === f.ai.vals.supplierId);
   // تغيير المورد بعد التطبيق يمسح الرقم الضريبي المقروء (لا يُكتب رقم مورد في بطاقة مورد آخر)
@@ -705,7 +743,8 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     const show = (v) => v == null || v === '' ? '—' : v;
     const rows = [['supplierName', F.supplierName], ['supplierVatNo', F.supplierVatNo], ['invoiceNo', F.invoiceNo], ['date', F.date], ['currency', F.currency], ['subtotal', F.subtotal != null ? money(F.subtotal) : null], ['vat', F.vat != null ? money(F.vat) : null], ['total', F.total != null ? money(F.total) : null]];
     return (<div className="card" style={{ padding: 10, margin: '8px 0', borderColor: 'var(--amber)' }} data-aipanel>
-      <div className="lbl" style={{ marginBottom: 6 }}><Sparkles size={13} /> مقترح من الذكاء الاصطناعي — راجع كل حقل قبل الحفظ</div>
+      {P.src === 'qr' ? <><div className="lbl" style={{ marginBottom: 6 }} data-qrsrc>▦ مقروء من رمز QR الضريبي على جهازك — راجع كل حقل قبل الحفظ</div><div className="hint" style={{ fontSize: 11 }}>رقم الفاتورة والبنود ليست في الرمز — أدخلها من الفاتورة. الصافي محسوب: الإجمالي − الضريبة.</div><div className="hint" data-qrnoproof style={{ fontSize: 11, color: 'var(--amber)' }}>الرمز لا يثبت صحة الفاتورة ولا توقيعها — طابقه مع الورقة.</div></>
+        : <div className="lbl" style={{ marginBottom: 6 }}><Sparkles size={13} /> مقترح من الذكاء الاصطناعي — راجع كل حقل قبل الحفظ</div>}
       <div className="grid g2" style={{ gap: 4, fontSize: 12 }}>{rows.map(([k, v]) => <div key={k} data-aifield={k}><span style={{ color: 'var(--faint)' }}>{AI_INV_FIELD_AR[k]}{pct(k)}: </span><b className={typeof v === 'string' && /^[\d.,-]+$/.test(v) ? 'num' : ''}>{show(v)}</b></div>)}</div>
       <div style={{ margin: '8px 0', fontSize: 12 }} data-aisupplier>{sp ? <><span className="badge b-mint">المورد: {sp.name} — مطابق بالرقم الضريبي</span><div className="hint" data-aisupcheck style={{ color: 'var(--amber)' }}>تحقق أن الفاتورة صادرة فعلًا من هذا المورد</div></>
         : P.supplierCandidates.length ? <Field label="المورد غير مطابق بالرقم الضريبي — اختر من المرشّحين بالاسم أو اتركه">
@@ -823,11 +862,17 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     const rows = gs.flatMap(g => g.lines.map((l, k) => ({ g: g.id, grn: g.grn, k, itemId: l.itemId, desc: l.desc, note: l.note || '', qty: (g.qc.lines[k] || {}).acc || 0, factor: Number(l.factor) || 1, poPrice: Number(l.price) || 0, price: String(Number(l.price) || 0), whId: g.whId, branchId: g.branchId })).filter(r => r.qty > 0));
     const due = (() => { const dd = new Date(today() + 'T12:00:00'); dd.setDate(dd.getDate() + (Number(sp0.terms) || 0)); return isoD(dd); })();
     setCv({ po: p2, rows, supInvNo: (gs.find(g => g.supInvNo) || {}).supInvNo || '', docId: (gs.find(g => g.docId) || {}).docId || '', date: today(), dueDate: due, taxable: !!(org.taxCfg || {}).enabled }); };
+  // v56.328 (طلب المالك): ضمّ أمر آخر للمورد نفسه إلى الفاتورة — صفوف استلاماته غير المفوترة (المستلمة فقط، قرار المالك) بالشكل نفسه لـ openCv مع رقم أمرها
+  const cvRowsOf = (p3) => grnsToBill(p3).flatMap(g => g.lines.map((l, k) => ({ g: g.id, grn: g.grn, k, po: p3.id, poNo: p3.poNo, itemId: l.itemId, desc: l.desc, note: l.note || '', qty: (g.qc.lines[k] || {}).acc || 0, factor: Number(l.factor) || 1, poPrice: Number(l.price) || 0, price: String(Number(l.price) || 0), whId: g.whId, branchId: g.branchId })).filter(r => r.qty > 0));
+  const cvToggle = (p3) => setCv(c => { const m = c.more || [];
+    return m.includes(p3.id) ? { ...c, more: m.filter(x => x !== p3.id), rows: c.rows.filter(r => r.po !== p3.id) } : { ...c, more: [...m, p3.id], rows: [...c.rows, ...cvRowsOf(p3)] }; });
   const cvCalc = (c) => { const r2 = (n) => Math.round(n * 100) / 100;
     const poNet = r2(sum(c.rows, r => r.qty * r.poPrice)), net = r2(sum(c.rows, r => r.qty * (Number(r.price) || 0)));
     const vat = (org.taxCfg || {}).enabled && c.taxable ? r2(net * ((Number((org.taxCfg || {}).rate) || 15) / 100)) : 0;
     const pct = poNet > 0 ? Math.round((net - poNet) / poNet * 10000) / 100 : 0;
-    return { poNet, net, vat, gross: r2(net + vat), pct, over: Math.abs(pct) > varTol + 1e-9 }; };
+    // v56.328: الفاتورة المدمجة — يُعلَّق الاعتماد أيضًا إن تجاوز فرق أمر واحد التسامح (لا يُخفيه فرق معاكس في أمر آخر)
+    const byPo = (c.more || []).length ? pmPoVar(c.rows, c.po.id) : null; const poOver = !!byPo && Object.values(byPo).some(o => Math.abs(o.pct) > varTol + 1e-9);
+    return { poNet, net, vat, gross: r2(net + vat), pct, over: Math.abs(pct) > varTol + 1e-9 || poOver, ...(byPo ? { byPo } : {}) }; };
   const invFromCv = (c, p2) => { const k = cvCalc(c);
     const lines = c.rows.map(r => { const it = items.find(x => x.id === r.itemId); const fac = r.factor || 1; const pr = Number(r.price) || 0;
       return { itemId: r.itemId || '', desc: r.desc, qty: Math.round(r.qty * fac * 1000) / 1000, unitCost: Math.round(pr / fac * 10000) / 10000, price: pr, poPrice: r.poPrice,
@@ -835,7 +880,12 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     return { id: uid('inv'), invoiceNo: c.supInvNo.trim(), supplierId: p2.supplierId, supplierName: p2.supplierName, amount: k.gross, vatAmt: k.vat, taxable: k.vat > 0,
       date: c.date, dueDate: c.dueDate || c.date, paidAmount: 0, branchId: c.rows[0].branchId || p2.branchId || '', poId: p2.id, poNo: p2.poNo, whId: c.rows[0].whId || '',
       grnRefs: [...new Set(c.rows.map(r => r.g))], grn: [...new Set(c.rows.map(r => r.grn))].join('، '), lines, poNet: k.poNet, varPct: k.pct, by: me.name, createdAt: nowISO() }; };
-  const postInv = async (p2, inv, extra) => { let billed = false;
+  // v56.328: فاتورة مدمجة من عدة أوامر (poIds) — الحارس والربط عبر كل الأوامر (po-merge-core.js)؛ الفاتورة لأمر واحد كما هي أدناه
+  const postInvMulti = async (inv, extra) => { let billed = false;
+    const ok = await commit(d => { const r = pmApply(d, inv); billed = r.billed; return r.next; }, extra && typeof extra === 'object' ? { ...extra, skip: () => billed } : extra);
+    if (billed) { say('لم تُسجَّل — أحد الاستلامات فُوتر من شاشة أخرى. حدّث الشاشة', 'no'); return false; }
+    return ok; };
+  const postInv = async (p2, inv, extra) => { if (pmPoIds(inv).length > 1) return postInvMulti(inv, extra); let billed = false;
     const ok = await commit(d => { billed = false; const P = (d.purchaseOrders || []).find(x => x.id === p2.id);   // v56.234 (المراجعة): استلام فُوتر من شاشة أخرى لا يُفوتر مرة ثانية (كان يقفل 2105 مرتين)
       if ((P && (P.grns || []).some(g => (inv.grnRefs || []).includes(g.id) && g.invoiceId && g.invoiceId !== inv.id)) || (d.invoices || []).some(x => x.id !== inv.id && (x.grnRefs || []).some(r => (inv.grnRefs || []).includes(r)))) { billed = true; return d; }
       return { ...d,
@@ -847,6 +897,8 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
   const saveCv = async () => {
     const c = cv; const p2 = (ops.purchaseOrders || []).find(x => x.id === c.po.id) || c.po;
     if (!canBill) return say('تحويل الاستلام غير المطابق إلى فاتورة للمحاسب ومدير النظام فقط', 'no');
+    const more = (c.more || []).map(id => (ops.purchaseOrders || []).find(x => x.id === id)).filter(Boolean);   // v56.328 أوامر مضمومة
+    if ((c.more || []).length) { if (!pmOn(org)) return say('دمج أوامر الشراء غير مفعّل', 'no'); const why = pmCheck(ops.purchaseOrders, [p2.id, ...c.more]); if (why) return say(why, 'no'); }
     if (!c.supInvNo.trim()) return say('أدخل رقم فاتورة المورد كما هو مطبوع', 'no');
     if (c.rows.some(r => !((Number(r.price) || 0) >= 0))) return say('سعر غير صالح', 'no');
     if (periodLocked(org, c.date)) return say(LOCK_MSG(c.date), 'no');
@@ -855,21 +907,25 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     const k = cvCalc(c);
     const pyC = payOf(c, k.gross, k.gross, 1, c.date, p2.supplierId); if (pyC.err) return say(pyC.err, 'no');
     if (!(await ensureVat(p2.supplierId, k.vat, c.vatNo))) return;
-    const inv = invFromCv(c, p2); inv.pm = pyC.pm; if (pyC.payments.length) { inv.payments = pyC.payments; inv.paidAmount = pyC.paidAmount; }
+    const inv = invFromCv(c, p2); if (more.length) Object.assign(inv, pmInvLink(p2, more)); inv.pm = pyC.pm; if (pyC.payments.length) { inv.payments = pyC.payments; inv.paidAmount = pyC.paidAmount; }
     const cDoc = c.img ? await archiveImg(c.img, { branchId: inv.branchId, title: 'فاتورة مورد ' + inv.invoiceNo + ' — ' + p2.supplierName, amount: inv.amount, ref: inv.invoiceNo }) : (c.docId || null); if (cDoc) inv.docId = cDoc;
     if (k.over) {
       // فوق التسامح: تنتظر اعتماد شخص آخر (توقيع تقديم موسوم بالتنبيه — القواعد تمنع مقدّمها من اعتمادها)
       let pv = { ...inv, varHold: true };
       const sg = await signoff('pinv', 'submit', pv, { branchId: '', alert: true }); if (!sg.ok) return say(sigFailMsg(sg, 'الفاتورة'), 'no'); if (sg.id) pv = { ...pv, sigSubmit: sg.id };
-      const ok = await commit(d => ({ ...d, purchaseOrders: (d.purchaseOrders || []).map(x => x.id === p2.id && !x.pinv ? { ...x, pinv: pv } : x) }),
+      let held = true;
+      const ok = more.length ? await commit(d => { const r = pmHold(d, pv); held = r.held; return r.next; },
+        { skip: () => !held, actionType: 'update', targetType: 'purchase_order', targetId: pv.poIds.join(','), need: 'post', title: 'فاتورة مورد مدمجة بفرق سعر يتجاوز التسامح — بانتظار الاعتماد', details: pv.poNo + ' · ' + inv.invoiceNo + ' · فرق ' + k.pct + '% (التسامح ' + varTol + '%)' })
+        : await commit(d => ({ ...d, purchaseOrders: (d.purchaseOrders || []).map(x => x.id === p2.id && !x.pinv ? { ...x, pinv: pv } : x) }),
         { actionType: 'update', targetType: 'purchase_order', targetId: p2.id, need: 'post', title: 'فاتورة مورد بفرق سعر يتجاوز التسامح — بانتظار الاعتماد', details: p2.poNo + ' · ' + inv.invoiceNo + ' · فرق ' + k.pct + '% (التسامح ' + varTol + '%)' });
+      if (!held) return say('لم تُرسل — أحد الأوامر عليه فاتورة معلّقة من شاشة أخرى. حدّث الشاشة', 'no');
       if (ok === false) return;
       setCv(null); return say('فرق السعر ' + k.pct + '% يتجاوز التسامح ' + varTol + '% — الفاتورة بانتظار اعتماد شخص آخر قبل قيدها', 'no');
     }
     // توقيع موثّق للتحويل — القواعد تقبله من المحاسب ومدير النظام فقط
     const sgc = await signoff('pinv', 'submit', inv, { branchId: '', alert: false }); if (!sgc.ok) return say(sigFailMsg(sgc, 'تحويل الفاتورة'), 'no'); if (sgc.id) inv.sigSubmit = sgc.id;
-    const ok = await postInv(p2, inv, { actionType: 'create', targetType: 'expense', targetId: inv.id, title: 'حوّل استلامات مفحوصة إلى فاتورة مورد',
-      details: p2.poNo + ' · ' + inv.invoiceNo + ' · ' + money(inv.amount) + (k.pct ? ' · فرق ' + k.pct + '% ضمن التسامح' : '') });
+    const ok = await postInv(p2, inv, { actionType: 'create', targetType: 'expense', targetId: inv.id, title: more.length ? 'دمج أوامر شراء في فاتورة مورد واحدة' : 'حوّل استلامات مفحوصة إلى فاتورة مورد',
+      details: (more.length ? inv.poNo : p2.poNo) + ' · ' + inv.invoiceNo + ' · ' + money(inv.amount) + (k.pct ? ' · فرق ' + k.pct + '% ضمن التسامح' : '') });
     if (ok === false) return;
     setCv(null); say('سُجّلت الفاتورة ' + inv.invoiceNo + ' بـ ' + money(inv.amount) + ' وأُنشئ قيدها ✓');
   };
@@ -882,10 +938,12 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     if (approve) {
       if (periodLocked(org, pv.date)) return say(LOCK_MSG(pv.date), 'no');
       const { varHold, ...inv } = pv; const rec = { ...inv, varApprovedBy: me.name, varApprovedAt: nowISO(), ...(sg.id ? { sigVar: sg.id } : {}) };
-      const ok = await postInv(p2, rec, { actionType: 'create', targetType: 'expense', targetId: rec.id, need: 'post', title: 'اعتمد فرق سعر فاتورة مورد', details: p2.poNo + ' · ' + rec.invoiceNo + ' · فرق ' + rec.varPct + '%' });
+      const ok = await postInv(p2, rec, { actionType: 'create', targetType: 'expense', targetId: rec.id, need: 'post', title: 'اعتمد فرق سعر فاتورة مورد', details: (rec.poNo || p2.poNo) + ' · ' + rec.invoiceNo + ' · فرق ' + rec.varPct + '%' });
       if (ok !== false) say('اعتُمد الفرق وسُجّلت الفاتورة ' + rec.invoiceNo + ' ✓');
     } else {
-      const ok = await commit(d => ({ ...d, purchaseOrders: (d.purchaseOrders || []).map(x => x.id === p2.id ? { ...x, pinv: undefined, pinvRejected: [...(x.pinvRejected || []), { no: pv.invoiceNo, note, by: me.name, at: nowISO() }] } : x) }),
+      const ok = pmPoIds(pv).length > 1 ? await commit(d => pmReject(d, pv, { no: pv.invoiceNo, note, by: me.name, at: nowISO() }),   // v56.328 فاتورة مدمجة: تُزال من كل أوامرها
+        { actionType: 'update', targetType: 'purchase_order', targetId: pmPoIds(pv).join(','), need: 'post', title: 'رفض فاتورة مورد مدمجة بفرق سعر', details: (pv.poNo || p2.poNo) + ' · ' + pv.invoiceNo + ' · ' + note })
+        : await commit(d => ({ ...d, purchaseOrders: (d.purchaseOrders || []).map(x => x.id === p2.id ? { ...x, pinv: undefined, pinvRejected: [...(x.pinvRejected || []), { no: pv.invoiceNo, note, by: me.name, at: nowISO() }] } : x) }),
         { actionType: 'update', targetType: 'purchase_order', targetId: p2.id, need: 'post', title: 'رفض فاتورة مورد بفرق سعر', details: p2.poNo + ' · ' + pv.invoiceNo + ' · ' + note });
       if (ok !== false) say('رُفضت الفاتورة — تعود الاستلامات بانتظار فاتورة صحيحة');
     }
@@ -931,7 +989,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
       amount: toS(k.gross), vatAmt: toS(k.vat), taxable: k.vat > 0, paidAmount: 0, date: f.date, dueDate: f.dueDate || f.date,
       expLines: ls.map(l => ({ desc: String(l.desc).trim(), accCode: l.accCode, net: toS(l.n), vat: toS(l.v), ...(isFx(f.cur) ? { fcNet: l.n } : {}) })), by: me.name, createdAt: nowISO(),
       ...(isFx(f.cur) ? { cur: f.cur, fxRate: fxR, fcAmount: k.gross } : {}),
-      ...(f.ai ? { aiRead: { at: f.ai.at, by: f.ai.by, applied: f.ai.applied, edited: aiSvcEdited(f) } } : {}) };   // v56.57 أثر القراءة الذكية فقط (البنود كلها ‹lines›)
+      ...(f.ai ? { aiRead: { at: f.ai.at, by: f.ai.by, applied: f.ai.applied, edited: aiSvcEdited(f), ...(f.ai.src === 'qr' ? { src: 'qr' } : {}) } } : {}) };   // v56.57 أثر القراءة الذكية فقط (البنود كلها ‹lines›)
     const sDoc = (await archiveImg(f.img, { branchId: f.branchId, title: 'فاتورة خدمات ' + rec.invoiceNo + ' — ' + sp.name, amount: rec.amount, ref: rec.invoiceNo })) || f.docId || null; if (sDoc) rec.docId = sDoc;
     // تقريب التحويل: الإجمالي بالريال = مجموع البنود + الضريبة (لا فرق تقريب في القيد)
     rec.amount = Math.round((sum(rec.expLines, l => l.net) + rec.vatAmt) * 100) / 100;
@@ -946,7 +1004,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     let sdGone = false;
     const ok = await commit(d => { sdGone = false; if (f.draftId && !sdLive(d, f.draftId)) { sdGone = true; return d; }
       return { ...d, invoices: [rec, ...(d.invoices || [])], ...sdPosted(d, f.draftId, { invoiceId: rec.id }, me, rec.createdAt) }; }, { skip: () => sdGone, actionType: 'create', targetType: 'expense', targetId: rec.id, title: 'سجّل فاتورة خدمات ومصروفات',
-      details: sp.name + ' · ' + rec.invoiceNo + ' · ' + ls.length + ' بند · ' + money(rec.amount) + (rec.aiRead ? ' · قراءة ذكية (مقترح): طُبّق ' + (rec.aiRead.applied.join('، ') || '—') + ' · عُدّل بعدها ' + (rec.aiRead.edited.join('، ') || '—') : '') });
+      details: sp.name + ' · ' + rec.invoiceNo + ' · ' + ls.length + ' بند · ' + money(rec.amount) + (rec.aiRead ? ' · ' + (rec.aiRead.src === 'qr' ? 'قراءة رمز QR' : 'قراءة ذكية') + ' (مقترح): طُبّق ' + (rec.aiRead.applied.join('، ') || '—') + ' · عُدّل بعدها ' + (rec.aiRead.edited.join('، ') || '—') : '') });
     if (sdGone) return say('تغيّرت حالة المسودة (رُحّلت أو حُذفت) — حدّث الشاشة', 'no');
     if (ok === false) return;
     setSvc(null); say('سُجّلت فاتورة الخدمات ' + rec.invoiceNo + ' وقُيّد كل بند على حسابه ✓');
@@ -960,7 +1018,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     const accounts = svcAiAccs; if (!accounts.length) return say('لا حسابات مصروفات أو أصول في الدليل تُقترح منها البنود', 'no');
     setSvc(x => x && ({ ...x, aiBusy: true }));
     try {
-      const r = await fetch(aiInvUrl(), { method: 'POST', headers: await aiHeaders(), body: JSON.stringify({ image: f0.img.url, kind: 'svc', accounts }) });
+      const r = await fetch(aiInvUrl(), { method: 'POST', headers: await aiHeaders(), body: JSON.stringify({ ...aiImgBody(f0.img), kind: 'svc', accounts }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || j.error) throw new Error(j.error || ('HTTP ' + r.status));
       const P = aiSvcCheck(j.result, aiSvcCtx());
@@ -983,7 +1041,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
       const x = { desc: l.desc || '', accCode: l.accCode || '', net: l.amount != null && l.amount > 0 ? String(l.amount) : '', taxable: taxOn && (l.taxable != null ? l.taxable : (F.vat != null ? F.vat > 0.004 : true)) };
       return { ...x, ai: { ...x, from: l.accCode ? l.accFrom : '' } }; });
     const applied = [...Object.keys(vals), ...(lines ? ['lines'] : [])];
-    setSvc(x => ({ ...x, ...vals, ...(lines ? { lines } : {}), vatOk: false, aiP: null, ai: { at: nowISO(), by: me.name, applied, vals: { ...vals, ...(lines ? { lines: lines.map(({ ai, ...l }) => l) } : {}) }, total: F.total, neg: F.lines.filter(l => l.neg).map(l => l.amount) } })); };
+    setSvc(x => ({ ...x, ...vals, ...(lines ? { lines } : {}), vatOk: false, aiP: null, ai: { at: nowISO(), by: me.name, applied, vals: { ...vals, ...(lines ? { lines: lines.map(({ ai, ...l }) => l) } : {}) }, total: F.total, neg: F.lines.filter(l => l.neg).map(l => l.amount), ...(P.src === 'qr' ? { src: 'qr' } : {}) } })); };
   const aiSvcEdited = (f) => { const A = (f.ai && f.ai.applied) || []; return [...aiInvEdited(A.filter(k => k !== 'lines'), f.ai.vals, f), ...(A.includes('lines') && aiSvcLinesEdited(f.ai.vals.lines, f.lines) ? ['lines'] : [])]; };
   const aiLineSug = (l) => !!(l && l.ai && l.desc === l.ai.desc && l.accCode === l.ai.accCode && l.net === l.ai.net && !!l.taxable === !!l.ai.taxable);
   // تغيير المورد بعد التطبيق: يُمسح الرقم الضريبي المقروء (v56.55)، وحساب «من آخر استخدام» للمورد السابق ما لم يُعدَّل
@@ -996,7 +1054,8 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     const show = (v) => v == null || v === '' ? '—' : v;
     const rows = [['supplierName', F.supplierName], ['supplierVatNo', F.supplierVatNo], ['invoiceNo', F.invoiceNo], ['date', F.date], ['currency', F.currency], ['subtotal', F.subtotal != null ? money(F.subtotal) : null], ['vat', F.vat != null ? money(F.vat) : null], ['total', F.total != null ? money(F.total) : null]];
     return (<div className="card" style={{ padding: 10, margin: '8px 0', borderColor: 'var(--amber)' }} data-aipanel data-aisvcpanel>
-      <div className="lbl" style={{ marginBottom: 6 }}><Sparkles size={13} /> مقترح من الذكاء الاصطناعي — راجع كل حقل قبل الحفظ</div>
+      {P.src === 'qr' ? <><div className="lbl" style={{ marginBottom: 6 }} data-qrsrc>▦ مقروء من رمز QR الضريبي على جهازك — راجع كل حقل قبل الحفظ</div><div className="hint" style={{ fontSize: 11 }}>رقم الفاتورة والبنود ليست في الرمز — أدخلها من الفاتورة. الصافي محسوب: الإجمالي − الضريبة.</div><div className="hint" data-qrnoproof style={{ fontSize: 11, color: 'var(--amber)' }}>الرمز لا يثبت صحة الفاتورة ولا توقيعها — طابقه مع الورقة.</div></>
+        : <div className="lbl" style={{ marginBottom: 6 }}><Sparkles size={13} /> مقترح من الذكاء الاصطناعي — راجع كل حقل قبل الحفظ</div>}
       <div className="grid g2" style={{ gap: 4, fontSize: 12 }}>{rows.map(([k, v]) => <div key={k} data-aifield={k}><span style={{ color: 'var(--faint)' }}>{AI_INV_FIELD_AR[k]}{pct(k)}: </span><b className={typeof v === 'string' && /^[\d.,-]+$/.test(v) ? 'num' : ''}>{show(v)}</b></div>)}</div>
       <div style={{ margin: '8px 0', fontSize: 12 }} data-aisupplier>{sp ? <><span className="badge b-mint">المورد: {sp.name} — مطابق بالرقم الضريبي</span><div className="hint" data-aisupcheck style={{ color: 'var(--amber)' }}>تحقق أن الفاتورة صادرة فعلًا من هذا المورد</div></>
         : P.supplierCandidates.length ? <Field label="المورد غير مطابق بالرقم الضريبي — اختر من المرشّحين بالاسم أو اتركه">
@@ -1185,7 +1244,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
 
   // v44.0 — قائمة «مستلم لم يُفوتر» للمحاسب داخل المحاسبة (قرار المالك): الاستلامات غير المطابقة وفواتير فرق السعر فقط
   const cvModalEl = cv && (() => { const k = cvCalc(cv); return (
-        <Modal title={'تحويل لفاتورة — ' + cv.po.poNo + ' · ' + cv.po.supplierName} icon={FileText} onClose={() => setCv(null)} wide
+        <Modal title={'تحويل لفاتورة — ' + [cv.po.poNo, ...(cv.more || []).map(id => ((ops.purchaseOrders || []).find(x => x.id === id) || {}).poNo || id)].join('، ') + ' · ' + cv.po.supplierName} icon={FileText} onClose={() => setCv(null)} wide
           foot={<><button className="btn gh" onClick={() => setCv(null)}>إلغاء</button><button className="btn pri" data-cvsave onClick={saveCv}><Check size={14} />{k.over ? 'إرسال للاعتماد' : 'تسجيل الفاتورة'}</button></>}>
           <div className="grid g3">
             <Field label="رقم فاتورة المورد (كما هو مطبوع)"><input className="inp" value={cv.supInvNo} onChange={e => setCv(c => ({ ...c, supInvNo: e.target.value }))} />
@@ -1194,16 +1253,24 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
             <Field label="تاريخ الاستحقاق"><input type="date" className="inp" value={cv.dueDate} onChange={e => setCv(c => ({ ...c, dueDate: e.target.value }))} /></Field>
           </div>
           {!!(org.taxCfg || {}).enabled && <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', margin: '4px 0 8px' }}><input type="checkbox" checked={!!cv.taxable} onChange={e => setCv(c => ({ ...c, taxable: e.target.checked }))} />خاضعة لضريبة القيمة المضافة</label>}
+          {pmOn(org) && (() => { const C = pmCandidates(ops.purchaseOrders, cv.po); if (!C.ok.length && !C.other.length) return null;   /* v56.328 دمج أوامر المورد نفسه */
+            return <div className="note" data-pmerge style={{ margin: '4px 0 8px' }}><b>فاتورة المورد تشمل أوامر شراء أخرى؟</b> اختر الأوامر التي تغطيها هذه الفاتورة — تُضاف كمياتها المستلمة فقط، والباقي غير المستلم يبقى مطلوبًا من المورد.
+              {(C.ok.length > 1 || cv.pmq) && <input className="inp" data-pmerge-q style={{ marginTop: 6, maxWidth: 420 }} aria-label="بحث في أوامر المورد" placeholder="ابحث برقم أمر الشراء أو رقم فاتورة المورد أو أي رقم مرجعي" value={cv.pmq || ''} onChange={e => setCv(c => ({ ...c, pmq: e.target.value }))} />}
+              {cv.pmq && !C.ok.some(p3 => pmMatch(p3, cv.pmq)) && <div className="hint" data-pmerge-none style={{ marginTop: 4 }}>لا أمر مطابق لهذا الرقم بين أوامر المورد غير المفوترة في الفرع نفسه.</div>}
+              <div className="row" style={{ gap: 12, flexWrap: 'wrap', marginTop: 6 }}>{C.ok.filter(p3 => (cv.more || []).includes(p3.id) || pmMatch(p3, cv.pmq)).map(p3 => <label key={p3.id} className="row" style={{ gap: 6, fontSize: 12.5, cursor: 'pointer', minHeight: 32 }} data-pmerge-po={p3.poNo}>
+                <input type="checkbox" checked={(cv.more || []).includes(p3.id)} onChange={() => cvToggle(p3)} /><span className="num">{p3.poNo}</span> <span style={{ color: 'var(--faint)' }}>({grnsToBill(p3).map(g => g.grn + (g.supInvNo ? ' · فاتورة ' + g.supInvNo : '')).join('، ')})</span></label>)}</div>
+              {C.other.length > 0 && <div className="hint" style={{ marginTop: 4 }}>لا تُضم: {C.other.map(o => o.po.poNo + ' — ' + o.why).join(' · ')}</div>}</div>; })()}
           <div className="tw"><table className="tb">
             <thead><tr><th>الاستلام</th><th>البند</th><th style={{ textAlign: 'end' }}>المقبول</th><th style={{ textAlign: 'end' }}>سعر الأمر</th><th style={{ textAlign: 'end' }}>سعر فاتورة المورد</th><th style={{ textAlign: 'end' }}>الصافي</th></tr></thead>
-            <tbody>{cv.rows.map((r, i) => <tr key={i}><td className="num" style={{ fontSize: 10.5 }}>{r.grn}</td><td>{r.desc}{r.note ? <div style={{ fontSize: 10.5, color: 'var(--faint)' }}>📝 {r.note}</div> : null}</td><td className="num" style={{ textAlign: 'end' }}>{r.qty}</td><td className="num" style={{ textAlign: 'end' }}>{money(r.poPrice)}</td>
+            <tbody>{cv.rows.map((r, i) => <tr key={i}><td className="num" style={{ fontSize: 10.5 }}>{(cv.more || []).length ? (r.poNo || cv.po.poNo) + ' · ' : ''}{r.grn}</td><td>{r.desc}{r.note ? <div style={{ fontSize: 10.5, color: 'var(--faint)' }}>📝 {r.note}</div> : null}</td><td className="num" style={{ textAlign: 'end' }}>{r.qty}</td><td className="num" style={{ textAlign: 'end' }}>{money(r.poPrice)}</td>
               <td style={{ textAlign: 'end' }}><input className="inp n" style={{ width: 100 }} inputMode="decimal" aria-label={'سعر الفاتورة ' + (i + 1)} value={r.price} onChange={e => setCv(c => ({ ...c, rows: c.rows.map((x, j) => j === i ? { ...x, price: e.target.value.replace(/[^\d.]/g, '') } : x) }))} /></td>
               <td className="num" style={{ textAlign: 'end' }}>{money(r.qty * (Number(r.price) || 0))}</td></tr>)}</tbody>
           </table></div>
           <div className="mono-b" style={{ margin: '8px 0' }}><span style={{ fontSize: 12 }}>قيمة الأمر للمقبول <span className="num">{money(k.poNet)}</span> · الفاتورة <span className="num">{money(k.net)}</span>{k.vat ? <> + ض <span className="num">{money(k.vat)}</span></> : null}</span><span className="num" style={{ fontWeight: 700 }}>{money(k.gross)}</span></div>
           {VatNoField({ supplierId: cv.po.supplierId, vat: k.vat, value: cv.vatNo, onChange: v => setCv(c => ({ ...c, vatNo: v })) })}
           {PayBox(cv, setCv, k.gross, 'SAR')}
-          {cv.docId ? <div className="hint">📎 صورة فاتورة المورد مرفقة من الاستلام</div> : ImgField({ img: cv.img, onImg: (img) => setCv(c => ({ ...c, img })) })}
+          {cv.docId ? <div className="hint">📎 صورة فاتورة المورد مرفقة من الاستلام</div> : ImgField({ img: cv.img, onImg: (img) => setCv(c => c && ({ ...c, img })) })}
+          {k.byPo && <div className="hint" data-var-po>فرق كل أمر: {Object.entries(k.byPo).map(([id, o]) => (((ops.purchaseOrders || []).find(x => x.id === id) || {}).poNo || id) + ' ' + o.pct + '%').join(' · ')} — يُرسل للاعتماد إن تجاوز أي منها التسامح.</div>}
           <div className={k.over ? 'note warn' : 'note'} data-var={k.pct}>فرق السعر <b className="num">{k.pct}%</b> — التسامح <span className="num">{varTol}%</span>. {k.over ? 'يتجاوز التسامح: تُرسل الفاتورة لاعتماد شخص آخر ولا تُقيَّد قبله.' : 'ضمن التسامح: تُقيَّد مباشرة.'} {pcfg.perpetualFrom ? 'القيد: من ح/ بضاعة مستلمة لم تُفوتر (بسعر الأمر) ± فروق أسعار الشراء، وضريبة المدخلات، إلى ح/ المورد.' : 'القيد: من ح/ المشتريات وضريبة المدخلات إلى ح/ المورد.'}</div>
         </Modal>); })();
   if (billOnly) {
@@ -1223,7 +1290,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
           <thead><tr><th>الأمر</th><th>المورد</th><th>الاستلامات</th><th style={{ textAlign: 'end' }}>القيمة بسعر الأمر</th><th /></tr></thead>
           <tbody>{rowsB.map(p2 => { const gs = grnsToBill(p2); const gd = poGrnsNotBilled(p2); const v = poRecvNotBilled(p2); return (   /* v56.93: gs للتحويل فقط، وgd/v للعرض (= المؤشر) */
             <tr key={p2.id} data-unbilled-row={p2.poNo} data-pinv={p2.pinv ? '1' : undefined}><td className="num" style={{ fontSize: 11.5 }}>{p2.poNo}</td><td style={{ fontSize: 12.5 }}>{p2.supplierName}</td>
-              <td style={{ fontSize: 11 }}>{gd.map(g => g.grn + (g.supInvNo ? ' · ' + g.supInvNo : '')).join('، ')}{p2.pinv && <div><span className="badge b-rose">فاتورة {p2.pinv.invoiceNo} بانتظار اعتماد الفرق ({p2.pinv.varPct}%)</span></div>}</td>
+              <td style={{ fontSize: 11 }}>{gd.map(g => g.grn + (g.supInvNo ? ' · ' + g.supInvNo : '')).join('، ')}{p2.pinv && <div><span className="badge b-rose">فاتورة {p2.pinv.invoiceNo} بانتظار اعتماد الفرق ({p2.pinv.varPct}%)</span>{pmPoIds(p2.pinv).length > 1 && <span className="badge b-dim" data-pinv-multi style={{ marginInlineStart: 4 }}>فاتورة مدمجة: {p2.pinv.poNo}</span>}</div>}</td>
               <td className="num" style={{ textAlign: 'end' }}>{money(v)}</td>
               <td><div className="row" style={{ gap: 5 }}>{canBill && gs.length > 0 && !p2.pinv && <button className="btn sm pri" data-cv onClick={() => openCv(p2)}>تحويل لفاتورة</button>}
                 {canApprovePo && p2.pinv && <><button className="btn sm pri" onClick={() => decidePinv(p2, true)}>اعتماد الفرق</button><button className="btn sm gh" onClick={() => decidePinv(p2, false)}>رفض الفاتورة</button></>}</div></td></tr>); })}
@@ -1302,6 +1369,21 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
       canPay && (p2.lines || []).some(l => (Number(l.received) || 0) > (Number(l.returned) || 0)) && { k: 'ret', ar: 'مرتجع', en: 'Return', on: () => retOpen(p2) },
       { k: 'print', ar: 'طباعة', en: 'Print', icon: Printer, on: () => printPO(p2) },
     ]; };
+  // v56.333 (طلب المالك 2026-12-16): التحديد المتعدد في قائمة أوامر الشراء — مع مفتاح الدمج فقط (purchaseCfg.mergeInv)
+  const bulkInv = (sel) => { const P = [...sel].sort((a, b) => String(a.poNo || '').localeCompare(String(b.poNo || ''), 'en', { numeric: true })); const pos0 = ops.purchaseOrders || [];
+    const why = pmBulkInvWhy(pos0, P.map(p => p.id)); if (why) { say(why, 'no'); return false; }
+    const base = pos0.find(x => x.id === P[0].id), others = P.slice(1).map(p => pos0.find(x => x.id === p.id));
+    openCv(base); if (others.length) setCv(c => (c ? { ...c, more: others.map(o => o.id), rows: [...c.rows, ...others.flatMap(cvRowsOf)] } : c)); };
+  const bulkArch = async (sel, on) => { const ids = sel.map(p => p.id); const pos0 = ops.purchaseOrders || [];
+    if (on) { const bad = ids.map(id => pmArchWhy(pos0.find(x => x.id === id))).filter(Boolean); if (bad.length === ids.length) { say(bad[0], 'no'); return false; } }
+    let done = []; const r = await commit(d => { const R = pmArchApply(d, ids, on, me.name, nowISO()); done = R.done; return R.next; },
+      { actionType: 'update', targetType: 'purchase_order', targetId: ids.join(','), title: on ? 'أرشف أوامر شراء (إخفاء من القائمة فقط)' : 'ألغى أرشفة أوامر شراء', details: ids.map(id => (pos0.find(x => x.id === id) || {}).poNo).filter(Boolean).join('، ') });
+    if (r === false) return false;
+    const skip = ids.length - done.length; say((on ? 'أُرشف: ' : 'أُعيد للقائمة: ') + (done.join('، ') || '—') + (skip ? ' — تُرك ' + skip + (on ? ' غير منتهٍ' : '') : '') + ' ✓'); };
+  const poBulk = pmOn(org) ? (sel) => { const arch = sel.every(pmArchived), canArch = canPay || canBill;
+    return [canBill && !arch && { k: 'inv', pri: true, ar: sel.length > 1 ? 'فاتورة واحدة من المحدد' : 'تحويل لفاتورة', en: sel.length > 1 ? 'One bill from selection' : 'Convert to bill', icon: FileText, on: bulkInv },
+      canArch && !arch && { k: 'arch', ar: 'أرشفة (إخفاء من القائمة)', en: 'Archive (hide from list)', on: (r) => { bulkArch(r, true); } },
+      canArch && sel.some(pmArchived) && { k: 'unarch', ar: 'إلغاء الأرشفة', en: 'Unarchive', on: (r) => { bulkArch(r.filter(pmArchived), false); } }]; } : null;
   const poInfo = (p2) => { const invs = (ops.invoices || []).filter(i => !i.creditNote && (i.id === p2.invoiceId || (p2.invoiceIds || []).includes(i.id) || i.poId === p2.id));
     return { invs: invs.map(x => x.invoiceNo).filter(Boolean), invN: invs.length, toBill: grnsToBill(p2).length, retAmt: (p2.returnIds || []).length ? -sum((ops.invoices || []).filter(x => (p2.returnIds || []).includes(x.id)), x => x.amount) : 0, wh: whOn(org) ? whName(org, poWhOf(org, p2)) : '' }; };
 
@@ -1492,7 +1574,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
         onNew={() => setPoF({ supplierId: suppliers[0]?.id || '', branchId: '', whId: MAIN_WH, note: '', lines: [{ desc: '', itemId: '', qty: '', price: '' }] })}
         onPrices={() => setShowPrices(v => !v)} pricesOn={showPrices} onCfg={canCfg ? () => setCfgF(true) : null} notices={poNotices ? <div className="card">{poNotices}</div> : null}
         noticeSum={{ sug: canPay && autoCfgOf(org).poSuggest ? (() => { try { return poSuggestions(org, ops).length; } catch { return 0; } })() : 0, reqs: canPay ? reqsPending.length : 0, rcv: canPay ? (ops.poReceipts || []).filter(r => r.status === 'pending').length : 0 }}
-        canAudit={!!((ROLES[me.role] || {}).admin || roleHasTab(me, 'audit'))} />}
+        canAudit={!!((ROLES[me.role] || {}).admin || roleHasTab(me, 'audit'))} bulk={poBulk} archOn={pmOn(org)} />}
       {tab === 'po' && !shell && (
         <div className="card">
           <div className="card-h">
@@ -1527,7 +1609,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
                         : p2.status === 'partial' ? <span className="badge b-amber">جزئي</span>
                         : <span className="badge b-sky">بانتظار التوريد</span>}</td>
                       <td>{(p2.grns || []).filter(g => g.status === 'qc').map(g => <div key={g.id}><span className="badge b-amber" style={{ marginBottom: 3 }} data-qcbadge>بانتظار الفحص · {g.grn}</span></div>)}
-                        {p2.pinv && <div><span className="badge b-rose" style={{ marginBottom: 3 }} title={'فرق ' + p2.pinv.varPct + '% عن سعر الأمر'}>فاتورة {p2.pinv.invoiceNo} بانتظار اعتماد الفرق ({p2.pinv.varPct}%)</span></div>}
+                        {p2.pinv && <div><span className="badge b-rose" style={{ marginBottom: 3 }} title={'فرق ' + p2.pinv.varPct + '% عن سعر الأمر'}>فاتورة {p2.pinv.invoiceNo} بانتظار اعتماد الفرق ({p2.pinv.varPct}%)</span>{pmPoIds(p2.pinv).length > 1 && <span className="badge b-dim" data-pinv-multi style={{ marginInlineStart: 4 }}>فاتورة مدمجة: {p2.pinv.poNo}</span>}</div>}
                         {grnsToBill(p2).length > 0 && <div><span className="badge b-sky" style={{ marginBottom: 3 }}>مفحوص لم يُفوتر · {grnsToBill(p2).length}</span></div>}
                         {(p2.returnIds || []).length > 0 && <div><span className="badge b-amber" style={{ marginBottom: 3 }}>مرتجع · {money(-sum((ops.invoices || []).filter(x => (p2.returnIds || []).includes(x.id)), x => x.amount))}</span></div>}{inv ? <span className="badge b-mint">مفوترة · {invs.filter(x => !x.creditNote).map(x => x.invoiceNo).join('، ')}</span> : <span className="badge b-dim">لم تُفوتر</span>}{p2.priceAlert ? <div><span className="badge b-rose" style={{ marginTop: 3 }}>⚠ سعر مرتفع في {p2.priceAlert} بند</span></div> : null}</td>
                       <td><div className="row" style={{ gap: 5, flexWrap: 'wrap' }}>
@@ -1566,6 +1648,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
               {aiSug(newInv, 'supplierId')}
               {(() => { const L = !newInv.poId && !newInv.copyOf && lastInvOf(newInv.supplierId); if (!L || (newInv.lines || []).some(l => l.itemId)) return null;
                 return <button type="button" className="btn sm gh" data-replast style={{ marginTop: 4, fontSize: 11 }} onClick={() => setNewInv(f => ({ ...invToForm(L), img: f.img }))}>⧉ تكرار آخر فاتورة لهذا المورد ({L.invoiceNo} · {money(L.amount)})</button>; })()}
+              {pmWarnOn(org) && !newInv.replaces && !newInv.poId && (() => { const st = pmNoPoState(ops.purchaseOrders, newInv.supplierId); return st.kind ? <div className="note warn" data-nopo={st.kind} style={{ marginTop: 4 }}>{pmNoPoMsg(st, (suppliers.find(x => x.id === newInv.supplierId) || {}).name)}</div> : null; })()}
               {newInv.copyOf && <div className="hint" data-copyhint>نسخة من فاتورة سابقة — راجع الكميات والأسعار والتاريخ قبل الحفظ</div>}
             </Field>
             <Field label="رقم الفاتورة (اختياري — يُولَّد تلقائياً)">
@@ -1619,7 +1702,8 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
               <input type="checkbox" aria-label="تأكيد الرقم الضريبي المقروء" checked={!!newInv.vatOk} onChange={e => setNewInv(f => ({ ...f, vatOk: e.target.checked }))} />أؤكد أن هذا الرقم الضريبي يخص هذا المورد</label>}
             {newInv.ai && newInv.ai.total != null && !isFx(newInv.cur) && Math.abs((k.net + k.vat) - newInv.ai.total) > 0.05 && <div className="hint" style={{ color: 'var(--amber)' }} data-aitotal>إجمالي الفاتورة المقروء <span className="num">{money(newInv.ai.total)}</span> لا يساوي إجمالي البنود المدخلة <span className="num">{money(k.net + k.vat)}</span> — راجع البنود</div>}
           </>); })()}
-          {ImgField({ img: (newInv.img), onImg: ((img) => setNewInv(f => ({ ...f, img }))) })}
+          {ImgField({ img: (newInv.img), qr: true, onImg: ((img) => setNewInv(f => f && ({ ...f, img, aiP: null, qrMiss: '', ...(qrProp(img, (R) => aiInvCheck(R, aiInvCtx(f))) || {}) }))) })}
+          {QrMiss(newInv)}
           {aiInvShow(newInv) && <div className="row" style={{ gap: 6, margin: '4px 0' }}><button type="button" className="btn sm" data-airead disabled={!!newInv.aiBusy} onClick={aiInvRead}><Sparkles size={13} />{newInv.aiBusy ? 'جارٍ قراءة الفاتورة…' : 'قراءة الفاتورة بالذكاء الاصطناعي'}</button><span className="hint">مقترح فقط — لا يُحفظ شيء تلقائيًا</span></div>}
           {newInv.aiP && AiPanel(newInv)}
           {(() => { const k = invCalc(newInv); return <BudAlertBox org={org} ops={ops} me={me} exclId={newInv.replaces}
@@ -1755,7 +1839,8 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
           {svc.ai && svc.ai.total != null && !isFx(svc.cur) && Math.abs(k.gross - svc.ai.total) > 0.05 && <div className="hint" style={{ color: 'var(--amber)' }} data-aitotal>إجمالي الفاتورة المقروء <span className="num">{money(svc.ai.total)}</span> لا يساوي إجمالي البنود المدخلة <span className="num">{money(k.gross)}</span> — راجع البنود</div>}
           {svc.ai && (svc.ai.neg || []).length > 0 && <div className="hint" style={{ color: 'var(--amber)' }} data-aineghint>{svc.ai.neg.map(a => 'بند خصم مقروء (−' + money(Math.abs(a)) + ') لم يُطبَّق — أدخله يدويًا إن لزم').join(' · ')}</div>}
           {svc.ai && nonRes(svc.supplierId) && <div className="hint" data-ainonres style={{ color: 'var(--amber)' }}>المورد مصنّف غير مقيم — الاحتساب العكسي والاستقطاع لا يُملآن من القراءة: راجعهما كالمعتاد</div>}
-          {ImgField({ img: svc.img, onImg: (img) => setSvc(f => ({ ...f, img })) })}
+          {ImgField({ img: svc.img, qr: true, onImg: (img) => setSvc(f => f && ({ ...f, img, aiP: null, qrMiss: '', ...(qrProp(img, (R) => aiSvcCheck(R, aiSvcCtx())) || {}) })) })}
+          {QrMiss(svc)}
           {aiInvShow(svc) && <div className="row" style={{ gap: 6, margin: '4px 0' }}><button type="button" className="btn sm" data-airead disabled={!!svc.aiBusy} onClick={aiSvcRead}><Sparkles size={13} />{svc.aiBusy ? 'جارٍ قراءة الفاتورة…' : 'قراءة الفاتورة بالذكاء الاصطناعي'}</button><span className="hint">مقترح فقط — لا يُحفظ شيء تلقائيًا</span></div>}
           {svc.aiP && AiSvcPanel(svc)}
           {rcmSupOf(org, svc.supplierId) && (() => { const use = svc.rcmOn !== false; const g = isFx(svc.cur) ? Math.round(k.gross * (Number(svc.rate) || 0) * 100) / 100 : k.gross; return (<div className="note" style={{ margin: '6px 0' }} data-svc-rcm>
@@ -1787,7 +1872,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
               <input type="checkbox" checked={recv.taxable !== false} onChange={e => setRecv(r => ({ ...r, taxable: e.target.checked }))} />الفاتورة خاضعة لضريبة القيمة المضافة
             </label>}</>}
           </div>
-          {ImgField({ img: recv.img, onImg: (img) => setRecv(r => ({ ...r, img })) })}
+          {ImgField({ img: recv.img, onImg: (img) => setRecv(r => r && ({ ...r, img })) })}
           {recv.po.lines.map((l, i) => {
             const rem = remOfLine(l);
             return (
