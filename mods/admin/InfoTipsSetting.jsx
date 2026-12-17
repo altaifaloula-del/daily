@@ -278,7 +278,7 @@ export function CurSymSwitch({ org, commitOrg, say, isAdm, audit }) {
     } finally { setBusy(false); }
   };
   return (<div className="aps-it" data-cursym-item><div className="aps-row" data-cursym-row>
-    <div className="aps-tx"><b id="cursym-t">{CUR_SYM_AR}</b><small>{CUR_SYM_HELP}</small>
+    <div className="aps-tx"><b id="cursym-t">{CUR_SYM_AR}</b><small data-nocur>{CUR_SYM_HELP}</small>
       <span className="aps-def">الافتراضي: مُطفأ · مثال: <span data-nocur>1,250.00 ر.س</span> ← 1,250.00 {SAR_SIGN}</span></div>
     <label className="aps-sw" title={CUR_SYM_AR}><input type="checkbox" role="switch" aria-labelledby="cursym-t" checked={on} disabled={!isAdm || busy} onChange={flip} data-cursym-toggle /></label>
   </div></div>);

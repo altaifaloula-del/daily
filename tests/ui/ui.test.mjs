@@ -13030,6 +13030,7 @@ test('v56.342 رمز الريال: بالإنجليزية SAR ⇒ ⃁ دون ت�
   assert.equal(await p.evaluate(() => window.curOrg.uiCfg.curSym), true);
   const lg = await p.evaluate(() => window.__orgLog.at(-1)); assert.equal(lg.targetId, 'uiCfg.curSym'); assert.equal(lg.title, 'رمز الريال السعودي ورموز العملات بجانب المبالغ: مُطفأ ← مُفعّل');
   assert.match(await pn.locator('[data-cursym-item]').innerText(), /1,250\.00 ر\.س ← 1,250\.00 ⃁/, 'المثال يبقى «قبل ← بعد» (data-nocur)');
+  assert.match(await pn.locator('[data-cursym-item] small').innerText(), /بدل «ر\.س»/, 'الشرح يبقى «ر.س» حرفيًا');
   await pn.locator('[data-cursym-item]').scrollIntoViewIfNeeded(); await p.screenshot({ path: path.join(curShots(), 'settings-1440.png') });
   assert.deepEqual(errs, []); await ctx.close();
   // قائمة عملة فاتورة المورد: مطفأ ⇒ الرموز الحرفية كما كانت؛ مفعّل ⇒ الرمز والاسم + الين
