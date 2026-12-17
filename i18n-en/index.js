@@ -163,6 +163,8 @@ import * as P110 from './b103-bank-links.js';   // v56.317 (كان v56.290 ثم 
 parts.push(P110);
 import * as P121 from './b104-so-flow.js';   // v56.300 أوامر البيع والتسليم (b104/P121)
 parts.push(P121);
+import * as P155 from './b145-doc-codes.js';   // v56.338 الرموز الموحّدة MISC / BILL / INV (b145/P155)
+parts.push(P155);
 import * as P130 from './b105-att-watch.js';   // v56.337 مؤشرات الحضور قبل اعتماد الرواتب (R1 المرحلة 1) (b105/P130)
 parts.push(P130);
 import * as P131 from './b106-att-srv.js';   // v56.341 الحضور المتحقق منه في الخادم (R1 المرحلة 2) (b106/P131)

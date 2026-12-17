@@ -29,8 +29,8 @@ export const jeCtlOn = (org) => !!(org && org.jeCtl && org.jeCtl.on === true);
 export const docNoRe = (p) => new RegExp('^' + p + '-(\\d{4})(?:-(\\d{2}))?-(\\d{4,9})$');
 export const docNoFmt = (p, key, n) => p + '-' + key + '-' + String(n).padStart(key.length > 4 ? 4 : 6, '0');
 /** يرقّم ids المرحّلة بلا رقم في list، بترتيب التاريخ، بعد أعلى رقم لدورة كل منها. يُستدعى داخل الحفظ على أحدث نسخة */
-export function docStamp(list, ids, p = 'JV', field = 'jeNo', per = 'y', any = false) {
-  const re = docNoRe(p), top = {}, L = list || [], want = new Set(ids || []), m = per === 'm';
+export function docStamp(list, ids, p = 'JV', field = 'jeNo', per = 'y', any = false, alias = '') {
+  const re = docNoRe(alias ? '(?:' + p + '|' + alias + ')' : p), top = {}, L = list || [], want = new Set(ids || []), m = per === 'm';
   L.forEach(j => { const x = re.exec(String((j && j[field]) || '')); if (x && !!x[2] === m) { const k = x[1] + (x[2] ? '-' + x[2] : ''); top[k] = Math.max(top[k] || 0, +x[3]); } });
   const go = L.filter(j => j && want.has(j.id) && (any || j.status === 'posted') && !j[field] && /^\d{4}-\d{2}-/.test(String(j.date || ''))).sort((a, b) => String(a.date).localeCompare(String(b.date)));
   if (!go.length) return L;
@@ -39,7 +39,7 @@ export function docStamp(list, ids, p = 'JV', field = 'jeNo', per = 'y', any = f
 }
 export const jeNoPer = (org) => org && org.jeCtl && org.jeCtl.per === 'm' ? 'm' : 'y';
 /** يضيف recs إلى أول القائمة ويرقّم المرحّل منها */
-export const jeStamp = (list, recs, per) => docStamp([...recs, ...(list || [])], recs.map(r => r.id), 'JV', 'jeNo', per).slice(0, recs.length);
+export const jeStamp = (list, recs, per, org) => docStamp([...recs, ...(list || [])], recs.map(r => r.id), jePre(org), 'jeNo', per, false, jeAlias(org)).slice(0, recs.length);
 /** JE-04: معرّفات القيود المعلّقة المرتبطة (تصحيح = عكس + مصحّح) تُعتمد أو تُرفض أو تُحذف معًا. يدعم القديم بلا حقل pair */
 export function jePairIds(list, j) {
   const L = (list || []).filter(x => x && x.status === 'pending'), ids = new Set([j.id]);
@@ -57,14 +57,27 @@ export function jeRevErr(reason, date, orig) {
 /* v56.144 — تعميم سياسة الترقيم (قرار المالك 2026-12-09): org.docNo = { on, per } معطّل افتراضيًا.
    السندات RV/PV/OV/TV، وقيد فاتورة المورد BILL، وأمر الشراء PO، والقيد اليدوي JV: رمز-السنة(-الشهر)-تسلسل.
    نقطة البيع: رقم فاتورة متسلسل مستمر لكل جهاز من عدّاد الفواتير (ICV) INV-فرع-جهاز-00000001، ويبقى رقم الطلب اليومي. */
-export const docNoOn = (org) => !!(org && org.docNo && org.docNo.on === true);
-export const docNoPer = (org) => org && org.docNo && org.docNo.per === 'm' ? 'm' : 'y';
+export const docNoOn = (org) => !!(org && org.docNo && (org.docNo.on === true || org.docNo.codes === true));   // v56.338: الرموز الموحّدة تشمل سياسة الترقيم
+/* v56.338 (قرار المالك 2026-12-16): مع الرموز الموحّدة الدورة شهرية افتراضيًا لغير المبيعات «لمتابعة كل شهر بشهره» (يبقى اختيار «سنوية» صريحًا ممكنًا)؛ المبيعات سنوية دائمًا (siStamp). */
+export const docNoPer = (org) => org && org.docNo && (org.docNo.per === 'm' || (org.docNo.codes === true && org.docNo.per !== 'y')) ? 'm' : 'y';
 /** الرقم التالي لمستند واحد بتاريخ date */
 export function docNoNext(list, field, p, date, per) {
   const k = String(date || '').slice(0, per === 'm' ? 7 : 4), re = docNoRe(p); let top = 0;
   (list || []).forEach(x => { const g = re.exec(String((x && x[field]) || '')); if (g && g[1] + (g[2] ? '-' + g[2] : '') === k) top = Math.max(top, +g[3]); });
   return docNoFmt(p, k, top + 1);
 }
+/* v56.338 — رموز موحّدة (طلب المالك 2026-12-16: «MISC للقيود، BILL للمشتريات، INV للمبيعات»)، org.docNo.codes معطّل افتراضيًا.
+   للمستندات الجديدة فقط: القيد اليدوي MISC-سنة-تسلسل (يكمل عدّ JV في الدورة نفسها فلا يبدأ من 1 في منتصف السنة)،
+   وقيد فاتورة المورد BILL-سنة-تسلسل ولو كانت سياسة الترقيم مطفأة، والرقم الآلي لفاتورة المورد بلا رقم BILL-يوم-تسلسل بدل INV-،
+   وفاتورة المبيعات INV-سنة-تسلسل بعدّاد الفواتير نفسه (فيكمل من آخر «فاتورة-سنة-…»). القديم لا يُعاد ترقيمه، وسلسلة فاتورة (ICV/PIH) لا تتغير.
+   قرار المالك اللاحق: مرتجع المبيعات RINV والإشعار المدين DINV (سنوي مع المبيعات)، ومرتجع المشتريات RBILL، والتحويل المخزني TRF، وغير المبيعات شهري. */
+export const docCodesOn = (org) => !!(org && org.docNo && org.docNo.codes === true);
+export const jePre = (org) => docCodesOn(org) ? 'MISC' : 'JV';
+export const jeAlias = (org) => docCodesOn(org) ? 'JV' : '';
+/** ترقيم القيد اليدوي مفعّل؟ (سياسة الترقيم أو رقابة القيود أو الرموز الموحّدة) */
+export const jeNumOn = (org) => docNoOn(org) || jeCtlOn(org);
+/** دورة ترقيم القيد اليدوي */
+export const jeNumPer = (org) => docNoOn(org) ? docNoPer(org) : jeNoPer(org);
 export const posInvNo = (bi, dev, icv) => 'INV-' + bi + '-' + dev + '-' + String(icv).padStart(8, '0');
 export const posCrnNo = (bi, dev, icv) => 'CRN-' + bi + '-' + dev + '-' + String(icv).padStart(8, '0');
 /* v56.145 — دفعة الاستعمال (ضمن org.jeCtl.on): استيراد سطور من Excel (JE-12)، وفحص القيود عالية المخاطر (JE-13). */
@@ -104,3 +117,41 @@ export function jeRisk(list) {
     return { j, total: t, flags: f }; }).filter(x => x.flags.length).sort((a, b) => b.flags.length - a.flags.length || b.total - a.total);
 }
 export const jeDraftKey = (me) => 'mizan:jeDraft:' + ((me && (me.id || me.name)) || '');
+/* v56.338 — قرار المالك 2026-12-16: «كل شيء يحتاج ترقيم تسلسلي اقترح له رمز حتى المدفوعات» — يُستدعى مركزيًا عند الحفظ (على أحدث نسخة) مع الرموز الموحّدة.
+   السجل الجديد فقط (معرّف لم يكن في القائمة قبل الحفظ) في المجموعات أدناه يأخذ رمزه الحالي (الحروف قبل أول «-») بصيغة رمز-سنة-شهر-تسلسل
+   إن لم يكن بها، ودفعة المورد الجديدة PAY-سنة-شهر-تسلسل، وتحصيل فاتورة المبيعات الجديد RCPT-سنة-تسلسل (سنوي كالمبيعات).
+   لا يُمس سجل قديم ولا سجل موقَّع (توقيعه على محتواه)، ولا يُعاد استعمال رقم. */
+export const CODE_COLS = ['whTransfers', 'purchaseReqs', 'invWd', 'eclDocs', 'impairDocs', 'prepaids', 'priorFixes', 'reserveDocs', 'zakatDocs', 'rfqs'];
+const codedRe = /^[A-Z]{2,6}-\d{4}(-\d{2})?-\d{4,9}$/;
+const isSigned = (x) => Object.keys(x || {}).some(k => /^sig/.test(k));
+const dateOf = (x, td) => (/^\d{4}-\d{2}-\d{2}/.test(String((x && x.date) || '')) ? String(x.date) : td);
+/** يرقّم الجديد في مجموعة واحدة؛ يرجع القائمة نفسها إن لم يتغير شيء */
+export function codesStampList(prevList, list, per, td) {
+  if (!Array.isArray(list)) return list;
+  const had = new Set((prevList || []).map(x => x && x.id)); let L = list, ch = false;
+  list.forEach((x, i) => { if (!x || had.has(x.id) || isSigned(x) || codedRe.test(String(x.no || ''))) return;
+    const p = (/^([A-Z]{2,6})-/.exec(String(x.no || '')) || [])[1]; if (!p) return;
+    const no = docNoNext(L, 'no', p, dateOf(x, td), per); if (!ch) { L = list.slice(); ch = true; } L[i] = { ...x, no }; });
+  return L;
+}
+/** يرقّم الدفعات/التحصيلات الجديدة داخل المستندات (arr = 'payments' أو 'receipts') */
+export function codesStampSub(prevList, list, arr, p, per, td) {
+  if (!Array.isArray(list)) return list;
+  const old = new Set(); (prevList || []).forEach(d => ((d && d[arr]) || []).forEach(y => y && y.id != null && old.add(d.id + '|' + y.id)));
+  const flat = () => { const a = []; (L || []).forEach(d => ((d && d[arr]) || []).forEach(y => a.push(y))); return a; };
+  let L = list, ch = false;
+  list.forEach((d, i) => { const ys = (d && d[arr]) || []; if (!ys.length) return; let ys2 = ys, c2 = false;
+    ys.forEach((y, j) => { if (!y || y.no || y.id === 'legacy' || old.has(d.id + '|' + y.id) || !(Number(y.amount) || 0)) return;
+      const no = docNoNext(flat(), 'no', p, dateOf(y, dateOf(d, td)), per); if (!c2) { ys2 = ys.slice(); c2 = true; } ys2[j] = { ...y, no };
+      if (!ch) { L = list.slice(); ch = true; } L[i] = { ...d, [arr]: ys2 }; });
+  });
+  return L;
+}
+/** الطبقة المركزية: prev/next = ملف العمليات قبل الحفظ وبعده. بلا الرموز: next نفسه حرفيًا */
+export function codesStamp(prev, next, org, td) {
+  if (!docCodesOn(org) || !next) return next; const per = docNoPer(org); let r = next;
+  CODE_COLS.forEach(k => { if (Array.isArray(r[k]) && r[k] !== (prev || {})[k]) { const s = codesStampList((prev || {})[k], r[k], per, td); if (s !== r[k]) r = { ...r, [k]: s }; } });
+  if (Array.isArray(r.invoices) && r.invoices !== (prev || {}).invoices) { const s = codesStampSub((prev || {}).invoices, r.invoices, 'payments', 'PAY', per, td); if (s !== r.invoices) r = { ...r, invoices: s }; }
+  if (Array.isArray(r.salesInvoices) && r.salesInvoices !== (prev || {}).salesInvoices) { const s = codesStampSub((prev || {}).salesInvoices, r.salesInvoices, 'receipts', 'RCPT', 'y', td); if (s !== r.salesInvoices) r = { ...r, salesInvoices: s }; }
+  return r;
+}
