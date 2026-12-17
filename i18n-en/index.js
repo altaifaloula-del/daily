@@ -167,6 +167,8 @@ import * as P130 from './b105-att-watch.js';   // v56.337 مؤشرات الحض�
 parts.push(P130);
 import * as P141 from './b131-po-merge.js';   // v56.328 دمج عدة أوامر شراء لنفس المورد في فاتورة واحدة + تنبيه الفاتورة بلا أمر شراء مستلم
 parts.push(P141);
+import * as P160 from './b146-zatca-monitor.js';   // v56.343 متابعة الفواتير المرسلة إلى «فاتورة» (b146/P160)
+parts.push(P160);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;
