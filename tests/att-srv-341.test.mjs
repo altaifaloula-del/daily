@@ -58,8 +58,9 @@ test('انجراف: الأدوار والثوابت مطابقة للتطبيق 
   const vo = rules.match(/h == 'attendanceEvents' \?[^\n]*'vo': \[([^\]]*)\]/)[1].split(',').map(x => x.trim().replace(/'/g, '')).sort();
   assert.deepEqual(vo, [...A.ATT_VO_ROLES].sort());
   const v = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version.split('.').map(Number);
-  // v56.345: الإصدار الإلزامي للكشك ثابت على v56.341 (إصدار هذه الدفعة) ولا يتجاوز إصدار الحزمة — كان يساوي إصدار الحزمة فيكسر كل رفع لاحق للإصدار
-  assert.equal(A.ATT_MIN_CV, 56 * 10000 + 341 * 100); assert.ok(A.ATT_MIN_CV <= v[0] * 10000 + v[1] * 100);
+  // الحد الأدنى ثابت عند إصدار المرحلة 2 (v56.341)، ولا يتجاوز إصدار الحزمة الحالي (لا ينكسر مع كل رفع إصدار لاحق)
+  assert.equal(A.ATT_MIN_CV, 56 * 10000 + 341 * 100);
+  assert.ok(A.ATT_MIN_CV <= v[0] * 10000 + v[1] * 100, 'الإصدار الإلزامي لا يسبق إصدار الحزمة');
   assert.ok(E.ROLES.kiosk && E.ROLES.kiosk.scope === 'own' && E.ROLES.kiosk.tabs.length === 0, 'دور الكشك بلا تبويبات');
 });
 
