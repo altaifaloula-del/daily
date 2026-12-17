@@ -17,6 +17,7 @@ export function BranchForm({ b, org, say, onSave, onClose }) {
         <Field label="مدير الفرع"><input className="inp" value={f.managerName} onChange={e => set('managerName', e.target.value)} /></Field>
         <Field label="جوال الفرع"><input className="inp n" value={f.phone} onChange={e => set('phone', e.target.value)} /></Field>
         <Num label="العهدة التشغيلية الافتراضية" value={f.defaultFloat} onChange={v => set('defaultFloat', v)} />
+        <Field label="رمز الفرع في فواتير نقاط البيع"><input className="inp n" data-br-poscode dir="ltr" maxLength={6} value={f.posCode || ''} onChange={e => set('posCode', e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} placeholder={b.name ? 'مثل B01' : 'يتولد تلقائيًا (B01، B02…)'} /></Field>   {/* v56.344 */}
         <Field label="وقت نهاية الوردية"><input type="time" className="inp" value={f.shiftEndTime} onChange={e => set('shiftEndTime', e.target.value)} /></Field>
       </div>
       <Field label="مجال نشاط الفرع"><DomainChips org={org} value={f.domains} onChange={v => set('domains', v)} hint="بلا اختيار = يرى أصناف ومنتجات كل المجالات" /></Field>

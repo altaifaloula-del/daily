@@ -36,7 +36,7 @@ import { impOn } from '../../App.jsx';
 import { jeGridLines, jeRisk, JE_RISK, jeDraftKey } from '../../je-core.js';   // v56.145 دفعة الاستعمال
 import { cloud as jeCloud, bfKey as jeBfKey } from '../../storage';
 import { compressImage } from '../../App.jsx';
-import { jeLinesErr, jeEditRace, jeCtlOn, jeStamp, docStamp, jeNoPer, docNoOn, docNoPer, jePairIds, jeRevErr } from '../../je-core.js';
+import { jeLinesErr, jeEditRace, jeCtlOn, jeStamp, docStamp, jeNoPer, docNoOn, docNoPer, jePairIds, jeRevErr, jeNumOn, jeNumPer, jePre, jeAlias, docCodesOn } from '../../je-core.js';
 import { coaV2On, cfParts, coaCtlCodes, finLiabRecon } from '../../App.jsx';
 import { CoaReqs } from './CoaReqs.jsx';
 import { TbPlus } from './TbPlus.jsx';   // v56.147 العرض الموسّع للميزان
@@ -86,7 +86,8 @@ import { AcctSkel } from '../ui/AcctSkel.jsx';   // v56.132 هيكل التحم�
 import { lnCcPL, ccAggOf, jeEffLines, jeRevLines } from '../../App.jsx';   // v56.98 مركز التكلفة لكل سطر (المرحلة 1)
 import { jePartnerIndex, JE_LINE_PARTNER, jeLinePartnerOk } from '../../App.jsx';   // v56.215 عمود «الشريك» بعد اسم الحساب (يتبع org.jeMemo.on)
 import { jeMemoOf, jeDesc, lnCc, memoFix, memoClean, piiMask, ccShiftOf, CC_HQ } from '../../App.jsx';   // v56.98 واجهة المرحلة 1 (org.jeMemo، معطّل افتراضيًا)   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
-import { sodOn } from '../admin/SodCtlCard.jsx';   // v56.130 ضابط تاريخ القيد
+import { sodOn } from '../admin/SodCtlCard.jsx';
+import { DocNoCard } from '../admin/DocNoCard.jsx';   // v56.344   // v56.130 ضابط تاريخ القيد
 import { AcctPick } from '../ui/AcctPick.jsx';
 import { PartyPick } from '../ui/PartyPick.jsx';   // v56.286 البحث بالاسم في قوائم الموردين والعملاء (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك 2026-12-15، يُطفأ بـ false)
 import { acctPickOn, acctMatch } from '../../acct-pick.js';   // v56.223 بحث دليل الحسابات   // v56.223 البحث برقم الحساب أو اسمه (org.uiCfg.acctPick، مطفأ افتراضيًا)
@@ -1485,7 +1486,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     { actionType: patch === null ? 'delete' : 'update', targetType: 'journal_entry', targetId: t.id, need: 'post', title: patch === null ? 'حذف قيدًا دوريًا' : 'عدّل قيدًا دوريًا', details: t.title }); };
   const jmSaving = useRef(false);
   const jmPlan = jm?.distribution ? distributeJournal(jm.distribution.from, jm.distribution.to, jm.lines) : null;
-  const jeCtl = jeCtlOn(org), jeNum = jeCtl || docNoOn(org), jePer = docNoOn(org) ? docNoPer(org) : jeNoPer(org), stamp = (d, rs) => jeNum ? jeStamp(d.journalManual, rs, jePer) : rs;   // v56.144   // v56.142
+  const jeCtl = jeCtlOn(org), jeNum = jeNumOn(org), jePer = jeNumPer(org), stamp = (d, rs) => jeNum ? jeStamp(d.journalManual, rs, jePer, org) : rs;   // v56.338: MISC عند الرموز الموحّدة   // v56.144   // v56.142
   const saveJm = async () => {
     if (jmSaving.current) return;
     if (!jm.distribution && periodLocked(org, jm && jm.date)) return say(LOCK_MSG(jm.date), 'no');
@@ -1580,7 +1581,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   const canDecideJe = (j) => jeWfOn ? wfCanAct(org, 'je', j, jeApprovalAmount(j), me).ok || (canApproveJe(me, j) && !wfRequired(org, 'je', jeApprovalAmount(j)).length) : canApproveJe(me, j);
   const decideJe = async (j, ok) => {
     const P = jePairIds(ops.journalManual, j), inP = (x) => P.has(x.id) && x.status === 'pending';   // v56.142 (JE-04)
-    const numP = (d) => ok && jeNum ? { ...d, journalManual: docStamp(d.journalManual, [...P], 'JV', 'jeNo', jePer) } : d;   // v56.143: الرقم عند الترحيل
+    const numP = (d) => ok && jeNum ? { ...d, journalManual: docStamp(d.journalManual, [...P], jePre(org), 'jeNo', jePer, false, jeAlias(org)) } : d;   // v56.143: الرقم عند الترحيل
     const W = ok && jeWfOn && wfRequired(org, 'je', jeApprovalAmount(j)).length ? wfCanAct(org, 'je', j, jeApprovalAmount(j), me) : null;
     const checkDeferred = (record, data) => {
       if (record.deferredRevenue && !(org.customAccounts || []).some(account =>
@@ -1978,7 +1979,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     vat: ['الضريبة (ق.م)', Receipt], vatreg: ['سجلات الضريبة المفصلة', FileText], suprep: ['مشتريات الموردين بطرق الدفع', Truck], einv: ['الفوترة (زاتكا)', QrCode], zakat: ['الزكاة وضريبة الدخل', Landmark],
     bank: ['التسوية البنكية', Landmark], chq: ['الشيكات', Receipt], ast: ['الأصول والإهلاك', Building2], astl: ['تسوية التطبيقات', Truck],
     mclose: ['حزمة الإقفال', ClipboardCheck], ctrl: ['الضوابط والتدقيق', ShieldCheck], lock: ['الإقفال الشهري', Lock], yend: ['إقفال السنة', CalendarDays],
-    export: ['تصدير للمحاسب', Download], mizan: ['استيراد البيانات التاريخية', Upload]
+    export: ['تصدير للمحاسب', Download], mizan: ['استيراد البيانات التاريخية', Upload], docno: ['ترقيم المستندات', Settings]   // v56.344
   };
   const shellRec = shell && view === 'jm';   // الشاشة بالواجهة الجديدة (بقية الأقسام كما هي تحت الشريط العلوي)
   const canAudit = !!((ROLES[me?.role] || {}).admin || roleHasTab(me, 'audit'));
@@ -1987,7 +1988,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
   return (
     <div className={shell ? 'grid shv-root' : 'grid'} style={{ gap: 14 }} {...(shell ? { 'data-shv-root': 'acct' } : {})}>
       {shell && <AcctTopMenu cur={view} onPick={(v) => { setView(v); if (v === 'apage') setApSel(null); if (v === 'arage') setArSel(null); }} onHome={() => setTab && setTab('home')} nav={shellNav} end={shellNav && shellNav.end}
-        groups={ACCT_GROUPS.map(g => ({ id: g.id, ar: g.ar, items: [...(g.id === 'daily' && viewOK('jm') ? [{ k: 'jm', ar: 'القيود اليدوية' }] : []), ...g.items.filter(v => viewOK(v) && (v !== 'mizan' || canPost)).map(v => ({ k: v, ar: ACCT_IT[v][0] }))] })).filter(g => g.items.length)}
+        groups={ACCT_GROUPS.map(g => ({ id: g.id, ar: g.ar, items: [...(g.id === 'daily' && viewOK('jm') ? [{ k: 'jm', ar: 'القيود اليدوية' }] : []), ...g.items.filter(v => viewOK(v) && (v !== 'mizan' || canPost) && (v !== 'docno' || !!(ROLES[(me || {}).role] || {}).admin)).map(v => ({ k: v, ar: ACCT_IT[v][0] }))] })).filter(g => g.items.length)}
         prints={[viewOK('jr') && { k: 'jr', ar: 'دفتر اليومية', en: 'Journal', on: printJR }, viewOK('tb') && { k: 'tb', ar: 'ميزان المراجعة', en: 'Trial balance', on: printTB }, viewOK('fs') && { k: 'fs', ar: 'القوائم المالية', en: 'Financial statements', on: printFS },
           viewOK('cc') && { k: 'cc', ar: 'مراكز التكلفة والربحية', en: 'Cost centers & profitability', on: printCC }, viewOK('ast') && { k: 'ast', ar: 'سجل الأصول والإهلاك', en: 'Asset & depreciation register', on: printAST }, viewOK('vat') && { k: 'vat', ar: 'الإقرار الضريبي', en: 'VAT return', on: printVAT }]} />}
       {/* شريط التطبيق — v9.4: اسم المحاسبة + قائمة تقاريره + إعداداته (مع shell: شريط القوائم العلوي بدله) */}
@@ -2046,7 +2047,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
         // v50.2 (المرحلة 06 — G2 معتمد): خمس مجموعات حسب دورة العمل — ACCT_GROUPS في App.jsx (كل الأقسام موجودة، لا حذف)
         const GI = { daily: ClipboardCheck, books: FileText, reports: FileBarChart, close: Lock, setup: Download };
         const GROUPS = ACCT_GROUPS.map(g => ({ ...g, ar: TX(g.ar), icon: GI[g.id] || FileText }));
-        const ok = (v) => viewOK(v) && (v !== 'mizan' || canPost);
+        const ok = (v) => viewOK(v) && (v !== 'mizan' || canPost) && (v !== 'docno' || !!(ROLES[(me || {}).role] || {}).admin);
         const manualBtn = canPost && ACCT_SECTIONS.some(s => viewOK(s.v)) && <>
           {pendJe.length > 0 && <button className="btn sm" style={{ marginInlineStart: 'auto', color: 'var(--amber)' }} onClick={() => setJePend(true)}><ClipboardCheck size={14} />قيود بانتظار الاعتماد ({pendJe.length})</button>}
           {revDue.length > 0 && canPost && <button className="btn sm" data-revdue style={{ color: 'var(--amber)' }} onClick={runRev}><RotateCcw size={14} />إنشاء القيود العكسية المستحقة ({revDue.length})</button>}
@@ -2055,7 +2056,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
           <button className="btn sm" style={pendJe.length || recDue.length ? undefined : { marginInlineStart: 'auto' }} onClick={newJm}><Plus size={14} />قيد يدوي / افتتاحي</button>
           {jeCtl && (canAudit || canPost) && <button className="btn sm gh" data-jerisk onClick={() => setRiskOpen(true)}>القيود عالية المخاطر</button>}
           {(ROLES[me?.role] || {}).admin && <button className="btn sm gh" data-jectl onClick={flipJeCtl} title="رقم ثابت للقيد، وبيان إلزامي، وسبب وتاريخ للعكس">ضوابط القيود: {jeCtl ? 'مفعّلة' : 'معطّلة'}</button>}
-          {(ROLES[me?.role] || {}).admin && jeCtl && !docNoOn(org) && <button className="btn sm gh" data-jeper onClick={flipJePer} title="يبدأ التسلسل من 1 كل سنة أو كل شهر">ترقيم القيود: {jeNoPer(org) === 'm' ? 'شهري' : 'سنوي'}</button>}</>;
+          {(ROLES[me?.role] || {}).admin && jeCtl && !docNoOn(org) && !docCodesOn(org) && <button className="btn sm gh" data-jeper onClick={flipJePer} title="يبدأ التسلسل من 1 كل سنة أو كل شهر">ترقيم القيود: {jeNoPer(org) === 'm' ? 'شهري' : 'سنوي'}</button>}</>;
         const modeSw = (
           <div className="acct-mode" role="group" aria-label="طريقة عرض الأقسام">
             <button className={acctNavMode === 'dd' ? 'on' : ''} onClick={() => switchAcctNav('menu')} title="شريط قوائم"><ChevronDown size={14} /><span>قوائم</span></button>
@@ -4185,6 +4186,8 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
         </div>
       )}
 
+      {view === 'docno' && viewOK('docno') && (ROLES[(me || {}).role] || {}).admin && <DocNoCard org={org} me={me} commitOrg={commitOrg} say={say} />}   {/* v56.344 اختصار ترقيم المستندات */}
+      {view === 'docno' && !(ROLES[(me || {}).role] || {}).admin && <div className="card note" data-docno-noadmin>ترقيم المستندات يضبطه المدير العام أو مدير النظام.</div>}
       {view === 'mizan' && viewOK('mizan') && <MizanMerge org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} A={A} />}
       {view === 'bank' && (
         <div className="grid" style={{ gap: 12 }}>

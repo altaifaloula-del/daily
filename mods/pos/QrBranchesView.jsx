@@ -4,6 +4,7 @@ import { QrCode, Plus, Check, X, RefreshCw, Printer, Download } from 'lucide-rea
 import { BranchForm, Modal, escH, newBranchDraft, openDocWin, qrAvg, qrF1, qrFs, qrOverall, qrRateUrl, qrSvg } from '../../App.jsx';
 import { tbCss, tenantBrand } from '../../App.jsx';   // v56.0 ألوان مستندات المنشأة
 
+import { brCodeNext } from '../../je-core.js';   // v56.344
 export function QrBranchesView({ org, brs, fb, pub, canPublish, canAddBranch, commitOrg, say }) {
   const [busyId, setBusyId] = useState('');
   const [show, setShow] = useState(null);
@@ -58,7 +59,7 @@ export function QrBranchesView({ org, brs, fb, pub, canPublish, canAddBranch, co
   // إضافة فرع للمنصة (نفس حفظ شاشة «الفروع والمستخدمون» وسجل تدقيقها) ثم تفعيل استقبال تقييماته مباشرة
   const addBranch = async (b) => {
     if (!String(b.name || '').trim()) return say('أدخل اسم الفرع', 'no');
-    const ok = await commitOrg(d => ({ ...d, branches: [...(d.branches || []), b] }), {   // v56.73: صف ربط حسابات الفرع يكتبه commitOrg في الحفظ نفسه حين يُفعَّل (مع رموز قيود التاريخ)
+    const ok = await commitOrg(d => ({ ...d, branches: [...(d.branches || []), b.posCode ? b : { ...b, posCode: brCodeNext(d.branches) }] }), {   // v56.344 رمز الفرع تلقائيًا   // v56.73: صف ربط حسابات الفرع يكتبه commitOrg في الحفظ نفسه حين يُفعَّل (مع رموز قيود التاريخ)
       actionType: 'create', targetType: 'branch', targetId: b.id, branchName: b.name,
       title: 'أضاف فرعاً جديداً', details: `${b.name} — ${b.city || ''} (من وحدة تقييم العملاء)`
     });

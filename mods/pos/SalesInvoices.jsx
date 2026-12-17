@@ -222,7 +222,7 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, commitOrg, say, pul
   const kOver = r2(sum(invs.filter(x => x.dueDate && x.dueDate < today()), x => siRem(ops, x)));
   const FLT = { all: () => true, open: x => x.kind !== 'credit' && siRem(ops, x) > 0, credit: x => x.kind === 'invoice' && x.terms === 'credit', cash: x => x.kind === 'invoice' && x.terms !== 'credit', cn: x => x.kind === 'credit', dn: x => x.kind === 'debit' };
   const shown = siSorted(list).reverse().filter(x => (FLT[flt] || FLT.all)(x)
-    && (!q.trim() || [x.no, (x.buyer || {}).name, (x.buyer || {}).vat].some(v => v && String(v).includes(q.trim()))));
+    && (!q.trim() || [x.no, (x.buyer || {}).name, (x.buyer || {}).vat].some(v => v && String(v).toLowerCase().includes(q.trim().toLowerCase()))));
   const trace = list.find(x => x.id === traceId);
   const related = trace ? siSorted(list.filter(x =>
     x.id !== trace.id && (x.id === trace.refId || x.id === trace.convFrom || x.id === trace.convTo ||

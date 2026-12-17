@@ -59,7 +59,7 @@ export const ENGINE_EXPORTS = ['SO_ADV_ACC', 'soAdvOn', 'soAdvCalc', 'soAdvRate'
   // v56.56 — قرارات المالك 2026-11-27 على نقطة البيع
   'posChainGapsDay', 'tabSplitEqual', 'tabPartTotals', 'tabPayWhole', 'posConflicts', 'POS_CONFLICT_ROLES', 'posConflictResolve', 'posConflictBulkKeep', 'AI_CENTRAL_ROLES', 'aiCentralOk', 'tabConflictMark', 'posConflictBlock', 'tabCouponMove', 'EQ_LINE_NAME', 'posDiscOf', 'posItemLines', 'posRetEqItems', 'posRetItemLines', 'EQ_CP_USE', 'tabEqCpRelease', 'tabEqCpAllVoid', 'tabEqCpMark', 'posConflictOn', 'posConflictLate', 'pcrWrite', 'pcrLoad', 'pcrCached', 'pcfRec', 'pcfWrite', 'pcfPut', 'pcfLoad', 'pcfCached', 'pcfMissing', 'pcfGate', 'pcfNeedRes', 'tabPartVoid', 'tabPaidParts', 'tabReOpen', 'tabRemainFree', 'tabRemainPay', 'tabCpHeldCarry', 'tabPartHasCp', 'PCF_READ_MSG', 'saleRetUse', 'posSwUrlOk', 'POS_SW_WARM_MAX', 'posShellOff', 'posSwShellList',
   // v56.55 — البند F: قراءة فاتورة المورد بالذكاء الاصطناعي كمقترح
-  'AI_INV_ROLES', 'AI_INV_FIELDS', 'aiInvOn', 'aiInvCheck', 'aiInvSim', 'aiInvEdited', 'purKey', 'vatNoOk',
+  'AI_INV_ROLES', 'AI_INV_FIELDS', 'aiInvOn', 'aiInvCheck', 'aiInvSim', 'aiInvEdited', 'qrReadOn', 'zatcaQrParse', 'AI_INV_MAX_PAGES', 'purKey', 'vatNoOk',
   // v56.57 — قراءة فاتورة الخدمات والمصروفات كمقترح
   'AI_SVC_MAX_ACCS', 'aiSvcAccList', 'aiSvcLastAcc', 'aiSvcCheck', 'aiSvcLinesEdited',
   // v56.61 — كشوف البنوك (BANK-H-04..08) وفهرس كشوف الجهات (PERF-H-02) ومساعدات التنفيذ القديم في اختبار التطابق
@@ -87,6 +87,8 @@ export const ENGINE_EXPORTS = ['SO_ADV_ACC', 'soAdvOn', 'soAdvCalc', 'soAdvRate'
   'CLOUD_ERR_AR', 'cloudErrCode', 'cloudSaveErrMsg', 'opsrBusy', 'eosState', 'fiRaw', 'fiRepostDate', 'fiPayVoidRows', 'fiPayVoidBlock', 'FI_PAYVOID_LBL',
   'FI_CASH_HINT', 'FI_ADJ_HINT', 'FI_PAID_MSG', 'FI_PARTIAL_MSG', 'FI_REC_MSG', 'fiAdvPaid', 'fiAdjMonth', 'fiAdjItem', 'fiFreeId', 'fiCashAcc', 'fiRecDate', 'fiRecMsg', 'fiIsRealloc', 'fiPayMonthIds', 'fiPayMonthBlock', 'fiPayMonthVoid', 'fiReallocApply', 'fiAddNew', 'opstFixPlan', 'opstFixExec', 'mizanPlan',
   // v56.83 — المرحلة 3 الأولوية 5: سجلات الموارد البشرية المحمية ops_rec (نسخ موازٍ) + يوم الحضور المحلي + رقابة حذف الحضور والنقاط
+  'ATT_WATCH_IND', 'ATT_WATCH_SUS', 'ATT_WATCH_UNC', 'ATT_WATCH_INFO', 'ATT_WATCH_AR', 'ATT_WATCH_SEED_MS', 'attWatchOn', 'attWatchSkew', 'attTsMs', 'attWatchScan', 'attWatchVerdict', 'attWatchFailIds', 'attWatchHrHist', 'attWatchReasons', 'attWatchSetOrg',   // v56.337 R1 المرحلة 1: مؤشرات الحضور
+  'attSrvApi', 'ATT_OFFLINE_MSG', 'attJoin', 'attSrvSetForTest', 'attSrvPlain', 'hrScoreFor', 'attEvFetch', 'attEvSub', 'attEvQuery', 'attSrvStrip', 'brAttDoc', 'attPastHidOf', 'attHold', 'attSrvOn', 'ATT_HOLD_EV_MSG',   // v56.341 R1 المرحلة 2: الحضور عبر الخادم (الجولة 4: منشئ الاستعلام والقراءة بعد الإطفاء)
   'OPSH_KINDS', 'OPSH_POLICY', 'OPSH_AR', 'OPSH_SPECS', 'OPSH_VOID_ROLES', 'OPSH_DATE', 'opshOn', 'opshHook', 'opshPlan', 'opshMirror', 'opshQueue', 'opshState', 'opshCompareAll', 'opshToggleOrg', 'attDay', 'attMonth',
   'HRD_KINDS', 'HRD_KIND_AR', 'HRD_WHY_AR', 'HRD_FIX_AR', 'HRD_REASON_MSG', 'hrdMonthOf', 'hrMonthFrozen', 'hrdMsg', 'hrDelHeld', 'hrDelHeldFn', 'hrDelBlock', 'hrDelMsg', 'nowISO',
   'HRD_MARK_MSG', 'hrdMonthsOf', 'hrMarkWant', 'syncHrMarks', 'attMs', 'attMin', 'attToday', 'attIndex', 'attEvsOn', 'attEmpDays', 'attShiftDay', 'attSpan', 'attNextType', 'ATT_MAX_MS', 'OPSH_GEO_M', 'opshAttData', 'ATT_REVIEW_MS', 'attKioskPlan', 'attLongOuts', 'HRD_EDIT', 'hrCentralOf', 'hrMarkBackfillPlan', 'hrMarkBackfillApply', 'hrMarkSame', 'FI_VOID_KEY', 'fiVoidLbl', 'hrEmpStats', 'hrAttendanceDetail',
@@ -111,7 +113,7 @@ export async function buildEngine() {
   const out = path.join(cache, 'engine-' + tag + '.mjs');
   await build({ entryPoints: [entry], bundle: true, platform: 'node', format: 'esm', outfile: out, logLevel: 'error',
     loader: { '.js': 'jsx' }, define: { 'import.meta.env': '{}' }, jsx: 'automatic',
-    external: ['react', 'react-dom', 'react-dom/*', 'lucide-react', 'recharts', 'firebase/*'] });
+    external: ['react', 'react-dom', 'react-dom/*', 'lucide-react', 'recharts', 'firebase/*', 'pdfjs-dist/*', 'jsqr'] });   // v56.345: مكتبتا المسح (الواجهة فقط)
   try { return await import(out); }
   finally { for (const f of [entry, out]) { try { fs.unlinkSync(f); } catch { } } }
 }
