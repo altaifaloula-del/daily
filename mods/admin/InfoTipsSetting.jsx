@@ -15,6 +15,12 @@ import { brandV2On, uiV3On, UI3_KEY } from '../../brand-v2.js';   // v56.212 + v
 import { lmOn, lmState, lmQ } from '../../App.jsx';   // v56.235 حماية جوالات الولاء م2
 import { curSymOn, curSymSet, CUR_SYM_AR, CUR_SYM_HELP, SAR_SIGN } from '../../cur-sym.js';   // v56.342
 
+/* v56.356 — بلاغ المالك «زر التفعيل لم يستجب ولا رسالة»: أي استثناء أثناء الحفظ كان يضيع بصمت (try/finally بلا catch) — الآن رسالة بالسبب */
+/* مهلة: حفظ معلّق (شبكة الجوال) لا يترك المفتاح بلا استجابة — بعد 25 ثانية رسالة؛ الحفظ قد يكتمل لاحقًا فيظهر المفتاح مُفعّلًا */
+export const apsTimed = (p, ms = 25000) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('انتهت مهلة الحفظ (الاتصال بطيء) — قد يكتمل الحفظ خلال لحظات')), ms))]);
+export const apsSaveErr = (e) => 'لم يُحفظ: ' + String((e && (e.message || e.code)) || e || 'خطأ غير معروف').slice(0, 160) + ' — أعد تحميل الصفحة وحاول مرة أخرى';
+
+
 export const INFOTIPS_AR = 'شرح الأقسام خلف زر «i»';
 export const INFOTIPS_HELP = 'فقرات الشرح الطويلة في كل التطبيقات تُطوى في زر «i» صغير يُظهر الشرح عند الضغط. التحذيرات وأخطاء التحقق والشارات وما يمس المال أو البيانات تبقى ظاهرة دائمًا، والمطبوعات وملفات Excel لا تتغير.';
 
@@ -30,7 +36,7 @@ export async function infoTipsFlip({ commitOrg, say, isAdm, audit }, on) {
 /** بند المفتاح (نمط بنود «إعدادات التطبيق»: العنوان والشرح والافتراضي ومفتاح role=switch بهدف لمس 44px) */
 export function InfoTipsSwitch({ org, commitOrg, say, isAdm, audit, card }) {
   const on = infoTipsOn(org); const [busy, setBusy] = useState(false);
-  const flip = async () => { if (!isAdm || busy) return; setBusy(true); try { await infoTipsFlip({ commitOrg, say, isAdm, audit }, on); } finally { setBusy(false); } };
+  const flip = async () => { if (!isAdm || busy) return; setBusy(true); try { await infoTipsFlip({ commitOrg, say, isAdm, audit }, on); } catch (e) { if (say) say(apsSaveErr(e), 'no'); } finally { setBusy(false); } };
   const row = (<div className="aps-row" data-infotips-row>
     <div className="aps-tx"><b id="itip-set-t">{INFOTIPS_AR}</b><small>{INFOTIPS_HELP}</small>
       <span className="aps-def">الافتراضي: مُطفأ · مفتاح واحد لكل التطبيقات <InfoTip title={INFOTIPS_AR}>مثال: هذا الشرح يظهر هكذا عند التفعيل — اضغط «i» أو Enter أو Space لفتحه، وEsc أو النقر خارجه لإغلاقه.</InfoTip></span></div>
@@ -56,7 +62,7 @@ export async function keepTabFlip({ commitOrg, say, isAdm, audit }, on) {
 }
 export function KeepTabSwitch({ org, commitOrg, say, isAdm, audit, card }) {
   const on = keepTabOn(org); const [busy, setBusy] = useState(false);
-  const flip = async () => { if (!isAdm || busy) return; setBusy(true); try { await keepTabFlip({ commitOrg, say, isAdm, audit }, on); } finally { setBusy(false); } };
+  const flip = async () => { if (!isAdm || busy) return; setBusy(true); try { await keepTabFlip({ commitOrg, say, isAdm, audit }, on); } catch (e) { if (say) say(apsSaveErr(e), 'no'); } finally { setBusy(false); } };
   const row = (<div className="aps-row" data-keeptab-row>
     <div className="aps-tx"><b id={'keeptab-set-t' + (card ? '-c' : '')}>{KEEPTAB_AR}</b><small>{KEEPTAB_HELP}</small>
       <span className="aps-def">الافتراضي: مُطفأ</span></div>
@@ -81,7 +87,7 @@ export async function motionFlip({ commitOrg, say, isAdm, audit }, on) {
 }
 export function MotionSwitch({ org, commitOrg, say, isAdm, audit, card }) {
   const on = motionOn(org); const [busy, setBusy] = useState(false);
-  const flip = async () => { if (!isAdm || busy) return; setBusy(true); try { await motionFlip({ commitOrg, say, isAdm, audit }, on); } finally { setBusy(false); } };
+  const flip = async () => { if (!isAdm || busy) return; setBusy(true); try { await motionFlip({ commitOrg, say, isAdm, audit }, on); } catch (e) { if (say) say(apsSaveErr(e), 'no'); } finally { setBusy(false); } };
   const tid = 'motion-set-t' + (card ? '-c' : '');
   const row = (<div className="aps-row" data-motion-row>
     <div className="aps-tx"><b id={tid}>{MOTION_AR}</b><small>{MOTION_HELP}</small>
@@ -142,7 +148,7 @@ export function AcctPickSwitch({ org, commitOrg, say, isAdm, audit }) {
       const log = { actionType: 'settings', targetType: 'system_settings', targetId: 'uiCfg.acctPick', title: ACCT_PICK_AR + ': ' + (on ? 'مُفعّل ← مُطفأ' : 'مُطفأ ← مُفعّل') };
       const ok = await commitOrg(o => acctPickSet(o, !on), audit ? audit(log) : log);
       if (ok && say) say(on ? 'أُطفئ البحث في الحسابات — القوائم كما كانت' : 'فُعّل البحث في الحسابات ✓');
-    } finally { setBusy(false); }
+    } catch (e) { if (say) say(apsSaveErr(e), 'no'); } finally { setBusy(false); }
   };
   return (<div className="aps-it" data-acctpick-item><div className="aps-row" data-acctpick-row>
     <div className="aps-tx"><b id="acctpick-t">{ACCT_PICK_AR}</b><small>{ACCT_PICK_HELP}</small>
@@ -160,7 +166,7 @@ export function PartyPickSwitch({ org, commitOrg, say, isAdm, audit }) {
       const log = { actionType: 'settings', targetType: 'system_settings', targetId: 'uiCfg.partyPick', title: PARTY_PICK_AR + ': ' + (on ? 'مُفعّل ← مُطفأ' : 'مُطفأ ← مُفعّل') };
       const ok = await commitOrg(o => partyPickSet(o, !on), audit ? audit(log) : log);
       if (ok && say) say(on ? 'أُطفئ البحث بالاسم — القوائم كما كانت' : 'فُعّل البحث بالاسم في قوائم الموردين والعملاء ✓');
-    } finally { setBusy(false); }
+    } catch (e) { if (say) say(apsSaveErr(e), 'no'); } finally { setBusy(false); }
   };
   return (<div className="aps-it" data-partypick-item><div className="aps-row" data-partypick-row>
     <div className="aps-tx"><b id="partypick-t">{PARTY_PICK_AR}</b><small>{PARTY_PICK_HELP}</small>
@@ -178,7 +184,7 @@ export function ActLogSwitch({ org, commitOrg, say, isAdm, audit }) {
       const log = { actionType: 'settings', targetType: 'system_settings', targetId: 'actLog.sales', title: ACT_LOG_AR + ': ' + (on ? 'مُفعّل ← مُطفأ' : 'مُطفأ ← مُفعّل') };
       const ok = await commitOrg(o => actLogSet(o, !on), audit ? audit(log) : log);
       if (ok && say) say(on ? 'أُطفئ سجل النشاط — الشاشات كما كانت' : 'فُعّل سجل النشاط ✓');
-    } finally { setBusy(false); }
+    } catch (e) { if (say) say(apsSaveErr(e), 'no'); } finally { setBusy(false); }
   };
   return (<div className="aps-it" data-actlog-item><div className="aps-row" data-actlog-setrow>
     <div className="aps-tx"><b id="actlog-t">{ACT_LOG_AR}</b><small>{ACT_LOG_HELP}</small>
@@ -196,7 +202,7 @@ export function AttGeoSwitch({ org, commitOrg, say, isAdm, audit }) {
       const log = { actionType: 'settings', targetType: 'system_settings', targetId: 'uiCfg.attGeo', title: ATT_GEO_AR + ': ' + (on ? 'مُفعّل ← مُطفأ' : 'مُطفأ ← مُفعّل') };
       const ok = await commitOrg(o => attGeoSet(o, !on), audit ? audit(log) : log);
       if (ok && say) say(on ? 'أُطفئ إشعار الموقع — الحضور كما كان' : 'فُعّل إشعار الموقع وموافقة الموظف ✓');
-    } finally { setBusy(false); }
+    } catch (e) { if (say) say(apsSaveErr(e), 'no'); } finally { setBusy(false); }
   };
   return (<div className="aps-it" data-attgeo-item><div className="aps-row" data-attgeo-row>
     <div className="aps-tx"><b id="attgeo-t">{ATT_GEO_AR}</b><small>{ATT_GEO_HELP}</small>
@@ -214,7 +220,7 @@ export function BdayConsentSwitch({ org, commitOrg, say, isAdm, audit }) {
       const log = { actionType: 'settings', targetType: 'system_settings', targetId: 'uiCfg.bdayConsent', title: BDAY_AR + ': ' + (on ? 'مُفعّل ← مُطفأ' : 'مُطفأ ← مُفعّل') };
       const ok = await commitOrg(o => bdayConsentSet(o, !on), audit ? audit(log) : log);
       if (ok && say) say(on ? 'أُطفئت موافقة تاريخ الميلاد — كما كان' : 'فُعّلت موافقة العميل على تاريخ الميلاد ✓');
-    } finally { setBusy(false); }
+    } catch (e) { if (say) say(apsSaveErr(e), 'no'); } finally { setBusy(false); }
   };
   return (<div className="aps-it" data-bdayc-item><div className="aps-row" data-bdayc-row>
     <div className="aps-tx"><b id="bdayc-t">{BDAY_AR}</b><small>{BDAY_HELP}</small>
@@ -234,7 +240,7 @@ export function LoyGuardSwitch({ org, commitOrg, say, isAdm, audit }) {
       const log = { actionType: 'settings', targetType: 'system_settings', targetId: 'uiCfg.loyGuard', title: LOY_GUARD_AR + ': ' + (on ? 'مُفعّل ← مُطفأ' : 'مُطفأ ← مُفعّل') };
       const ok = await commitOrg(o => ({ ...(o || {}), uiCfg: { ...((o && o.uiCfg && typeof o.uiCfg === 'object' && !Array.isArray(o.uiCfg)) ? o.uiCfg : {}), loyGuard: !on } }), audit ? audit(log) : log);
       if (ok && say) say(on ? 'أُطفئ منع الاستبدال دون اتصال — كما كان' : 'فُعّل منع استبدال النقاط دون اتصال ✓');
-    } finally { setBusy(false); }
+    } catch (e) { if (say) say(apsSaveErr(e), 'no'); } finally { setBusy(false); }
   };
   return (<div className="aps-it" data-loyguard-item><div className="aps-row" data-loyguard-row>
     <div className="aps-tx"><b id="loyguard-t">{LOY_GUARD_AR}</b><small>{LOY_GUARD_HELP}</small>
@@ -255,7 +261,7 @@ export function LoyMemSwitch({ org, commitOrg, say, isAdm, audit }) {
       const log = { actionType: 'settings', targetType: 'system_settings', targetId: 'loyMem.on', title: LOY_MEM_AR + ': ' + (on ? 'مُفعّل ← مُطفأ' : 'مُطفأ ← مُفعّل') };
       const ok = await commitOrg(o => ({ ...(o || {}), loyMem: { ...((o && o.loyMem && typeof o.loyMem === 'object' && !Array.isArray(o.loyMem)) ? o.loyMem : {}), on: !on } }), audit ? audit(log) : log);
       if (ok && say) say(on ? 'أُطفئت الكتابة المزدوجة — الدفتر الحالي وحده كما كان' : 'فُعّلت الكتابة المزدوجة لمستندات العملاء المحمية ✓');
-    } finally { setBusy(false); }
+    } catch (e) { if (say) say(apsSaveErr(e), 'no'); } finally { setBusy(false); }
   };
   return (<div className="aps-it" data-loymem-item><div className="aps-row" data-loymem-row>
     <div className="aps-tx"><b id="loymem-t">{LOY_MEM_AR}</b><small>{LOY_MEM_HELP}</small>
@@ -273,13 +279,13 @@ export function CurSymSwitch({ org, commitOrg, say, isAdm, audit }) {
     if (!isAdm || busy) return; setBusy(true);
     try {
       const log = { actionType: 'settings', targetType: 'system_settings', targetId: 'uiCfg.curSym', title: CUR_SYM_AR + ': ' + (on ? 'مُفعّل ← مُطفأ' : 'مُطفأ ← مُفعّل') };
-      const ok = await commitOrg(o => curSymSet(o, !on), audit ? audit(log) : log);
+      const ok = await apsTimed(commitOrg(o => curSymSet(o, !on), audit ? audit(log) : log));
       if (ok && say) say(on ? 'أُطفئ رمز الريال — عادت «ر.س» كما كانت' : 'فُعّل رمز الريال ورموز العملات ✓');
-    } finally { setBusy(false); }
+    } catch (e) { if (say) say(apsSaveErr(e), 'no'); } finally { setBusy(false); }
   };
   return (<div className="aps-it" data-cursym-item><div className="aps-row" data-cursym-row>
     <div className="aps-tx"><b id="cursym-t">{CUR_SYM_AR}</b><small data-nocur>{CUR_SYM_HELP}</small>
-      <span className="aps-def">الافتراضي: مُطفأ · مثال: <span data-nocur>1,250.00 ر.س</span> ← 1,250.00 {SAR_SIGN}</span></div>
+      <span className="aps-def">الافتراضي: مُطفأ · مثال: <span data-nocur>1,250.00 ر.س</span> ← 1,250.00 {SAR_SIGN}</span>{busy && <span className="aps-def" role="status" data-cursym-busy>جارٍ الحفظ…</span>}</div>
     <label className="aps-sw" title={CUR_SYM_AR}><input type="checkbox" role="switch" aria-labelledby="cursym-t" checked={on} disabled={!isAdm || busy} onChange={flip} data-cursym-toggle /></label>
   </div></div>);
 }
