@@ -44,6 +44,7 @@ import { landedOn } from '../../App.jsx';   // v56.131 التكاليف الإض
 import { LandedModal } from './LandedCost.jsx';
 import { PartyPick } from '../ui/PartyPick.jsx';   // v56.286 البحث بالاسم في قوائم الموردين (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك 2026-12-15، يُطفأ بـ false)
 import { AcctPick } from '../ui/AcctPick.jsx';   // v56.223 البحث برقم الحساب أو اسمه (org.uiCfg.acctPick، مطفأ افتراضيًا)
+import { curSymOn, fxCurList, curOptLabel } from '../../cur-sym.js';   // v56.342
 const CashVouchersLazy = React.lazy(() => import('../acct/CashVouchers.jsx').then(m => ({ default: m.CashVouchers })));   // v56.95 نافذة سند الصرف القائمة نفسها — تُحمَّل عند طلبها فقط
 
 export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, setTab: goTab, billOnly, shell, pulse }) {
@@ -639,7 +640,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
   const inspectOn = !!pcfg.inspect;
   // v43.9 — تعدد العملات لفواتير الموردين (purchaseCfg.fx، مُطفأ افتراضيًا): المبالغ تُدخل بعملة الفاتورة وسعر صرفها يدويًا، وتُحفظ بالريال للدفاتر
   const fxOn = !!pcfg.fx;
-  const CURS = ['SAR', 'USD', 'EUR', 'GBP', 'AED', 'KWD', 'BHD', 'QAR', 'OMR', 'EGP', 'JOD', 'TRY', 'CNY', 'INR'];
+  const curOn = curSymOn(org); const CURS = fxCurList(curOn);   // v56.342: مفتاح رمز العملات (مطفأ ⇒ القائمة نفسها حرفيًا) — مفعّل ⇒ الرمز والاسم العربي + الين والفرنك والكندي والأسترالي
   const isFx = (c) => !!c && c !== 'SAR';
   const fxPaidFc = (i) => sum(Array.isArray(i.payments) ? i.payments : [], p => Number(p.fc) || 0);
   const fxRemFc = (i) => Math.max(0, Math.round(((Number(i.fcAmount) || 0) - fxPaidFc(i)) * 100) / 100);
@@ -1659,7 +1660,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
           </div>
           <div className="grid g3">
             {whOn(org) && <Field label="المستودع المستلِم (للأصناف المخزنية)"><select className="sel" value={newInv.whId || MAIN_WH} onChange={e => setNewInv(f => ({ ...f, whId: e.target.value }))}>{whOf(org).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></Field>}
-            {fxOn && <Field label="العملة"><select className="sel" aria-label="عملة الفاتورة" value={newInv.cur || 'SAR'} onChange={e => { const c = e.target.value; setNewInv(f => ({ ...f, cur: c, rate: isFx(c) ? (f.rate || lastRate(c)) : '' })); }}>{CURS.map(c => <option key={c} value={c}>{c}</option>)}</select></Field>}
+            {fxOn && <Field label="العملة"><select className="sel" aria-label="عملة الفاتورة" value={newInv.cur || 'SAR'} onChange={e => { const c = e.target.value; setNewInv(f => ({ ...f, cur: c, rate: isFx(c) ? (f.rate || lastRate(c)) : '' })); }}>{CURS.map(c => <option key={c} value={c}>{curOptLabel(c, curOn)}</option>)}</select></Field>}
             {fxOn && isFx(newInv.cur) && <Field label={'سعر الصرف (ر.س لكل ' + newInv.cur + ')'}><input className="inp n" inputMode="decimal" aria-label="سعر الصرف" value={newInv.rate || ''} onChange={e => setNewInv(f => ({ ...f, rate: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>}
             <Field label="تاريخ الفاتورة"><input type="date" className="inp" value={newInv.date} onChange={e => setNewInv(f => ({ ...f, date: e.target.value }))} />{aiSug(newInv, 'date')}</Field>
             <Field label="تاريخ الاستحقاق"><input type="date" className="inp" value={newInv.dueDate} onChange={e => setNewInv(f => ({ ...f, dueDate: e.target.value }))} /></Field>
@@ -1815,7 +1816,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
             <Field label="الفرع / مركز التكلفة"><select className="sel" value={svc.branchId} onChange={e => setSvc(f => ({ ...f, branchId: e.target.value }))}><option value="">المركز الرئيسي</option>{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
             <Field label="تاريخ الفاتورة"><input type="date" className="inp" value={svc.date} onChange={e => setSvc(f => ({ ...f, date: e.target.value }))} />{aiSug(svc, 'date')}</Field>
             <Field label="تاريخ الاستحقاق"><input type="date" className="inp" value={svc.dueDate} onChange={e => setSvc(f => ({ ...f, dueDate: e.target.value }))} /></Field>
-            {fxOn && <Field label="العملة"><select className="sel" aria-label="عملة الفاتورة" value={svc.cur || 'SAR'} onChange={e => { const c = e.target.value; setSvc(f => ({ ...f, cur: c, rate: isFx(c) ? (f.rate || lastRate(c)) : '' })); }}>{CURS.map(c => <option key={c} value={c}>{c}</option>)}</select></Field>}
+            {fxOn && <Field label="العملة"><select className="sel" aria-label="عملة الفاتورة" value={svc.cur || 'SAR'} onChange={e => { const c = e.target.value; setSvc(f => ({ ...f, cur: c, rate: isFx(c) ? (f.rate || lastRate(c)) : '' })); }}>{CURS.map(c => <option key={c} value={c}>{curOptLabel(c, curOn)}</option>)}</select></Field>}
             {fxOn && isFx(svc.cur) && <Field label={'سعر الصرف (ر.س لكل ' + svc.cur + ')'}><input className="inp n" inputMode="decimal" aria-label="سعر الصرف" value={svc.rate || ''} onChange={e => setSvc(f => ({ ...f, rate: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>}
           </div>
           {svc.lines.map((l, i) => (

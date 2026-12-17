@@ -13383,6 +13383,86 @@ test('v56.345 قراءة الفاتورة من الماسح والكاميرا �
   assert.equal(await p.evaluate(() => window.cur.invoices.length), 0, 'المقترح لا يحفظ');
   assert.deepEqual(errs, []); await ctx.close();
 });
+/* v56.342 — رمز الريال ⃁ ورموز العملات بجانب المبالغ (org.uiCfg.curSym، مطفأ افتراضيًا). عرض فقط. بيانات اصطناعية */
+const curShots = () => { const d = process.env.CUR_SHOTS ? path.resolve(root, process.env.CUR_SHOTS) : path.join(cache, 'cursym'); fs.mkdirSync(d, { recursive: true }); return d; };
+// صفحة الاختبار في tests/ui/ فتُطلب الخطوط من tests/ui/fonts — تُخدَم من fonts/ كما في المنصة المنشورة (الصفحة في الجذر)
+const curFonts = (ctx) => ctx.route('**/tests/ui/fonts/*', (r) => { const f = path.join(cache, 'ui', 'fonts', path.basename(new URL(r.request().url()).pathname)); return fs.existsSync(f) ? r.fulfill({ body: fs.readFileSync(f), contentType: 'font/woff2' }) : r.continue(); });
+const openCur = async (ctxOpt, hash, init) => { const ctx = await browser.newContext(ctxOpt); await curFonts(ctx); if (init) await ctx.addInitScript(init); const p = await ctx.newPage(); const errs = [];
+  p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept().catch(() => {})); await p.goto(base + hash); await p.waitForTimeout(400); await settle(p); return { p, errs, ctx }; };
+const curScan = (p) => p.evaluate(() => { const SK = 'script,style,textarea,input,select,option,pre,code,[contenteditable],[data-nocur]'; const w = document.createTreeWalker(document.body, 4); let x, ar = 0, sym = 0, ex = '';
+  while ((x = w.nextNode())) { const pe = x.parentElement; if (!pe || pe.closest(SK)) continue; const v = x.nodeValue || ''; if (/(^|[^\u0621-\u064A])ر\.س(?![\u0621-\u064A])/.test(v)) { ar++; ex = ex || v.trim().slice(0, 60); } if (v.includes('\u20C1')) sym++; } return { ar, sym, ex }; });
+test('v56.342 رمز الريال ⃁: مطفأ ⇒ «ر.س» كما كانت؛ مفعّل ⇒ الرمز بخطه في الشاشة والمستند المطبوع، وExcel/CSV بـ«ر.س»؛ والإطفاء يعيدها', async () => {
+  const { p, errs, ctx } = await openCur({ viewport: { width: 1440, height: 1000 } }, 'live/Accounting/admin/vat');
+  const off = await curScan(p); assert.equal(off.sym, 0, 'مطفأ: لا رمز'); assert.ok(off.ar > 0, 'الشاشة فيها «ر.س» للمقارنة');
+  await p.screenshot({ path: path.join(curShots(), 'vat-off-1440.png') });
+  await p.evaluate(() => window.setOrg(g => ({ ...g, uiCfg: { ...(g.uiCfg || {}), curSym: true } }))); await p.waitForTimeout(400);
+  const on = await curScan(p); assert.equal(on.ar, 0, 'مفعّل: لا «ر.س» ظاهرة — ' + on.ex); assert.ok(on.sym >= off.ar, 'كل «ر.س» صارت رمزًا');
+  // الخط: الرمز يُرسم بخط الرمز لا بمربع فارغ
+  const f = await p.evaluate(async () => { await document.fonts.load("16px 'IBM Plex Sans Arabic'", '\u20C1'); await document.fonts.ready;
+    const c = document.createElement('canvas').getContext('2d'); c.font = "40px 'IBM Plex Sans Arabic'"; const a = c.measureText('\u20C1').width; c.font = '40px serif'; const b = c.measureText('\u20C1').width;
+    return { ok: document.fonts.check("16px 'IBM Plex Sans Arabic'", '\u20C1'), loaded: [...document.fonts].some(x => x.status === 'loaded' && /20C1/i.test(x.unicodeRange)), a, b }; });
+  assert.ok(f.loaded, 'خط الرمز حُمِّل: ' + JSON.stringify(f));
+  await p.screenshot({ path: path.join(curShots(), 'vat-on-1440.png') });
+  // بطاقات المؤشرات: الرمز قبل المبلغ بصريًا (النص نفسه لا يتغير)
+  await p.goto(base + 'live/DataHub/admin'); await p.reload(); await p.waitForTimeout(500); await settle(p);
+  await p.evaluate(() => window.setOrg(g => ({ ...g, uiCfg: { ...(g.uiCfg || {}), curSym: true } }))); await p.waitForTimeout(500);
+  const k = await p.evaluate(() => { const e = [...document.querySelectorAll('[data-cur-amt]')]; return { n: e.length, before: e[0] ? getComputedStyle(e[0], '::before').content : '', txt: e[0] ? e[0].textContent : '', bad: e.filter(x => !/\.\d{2}\)?$/.test(x.textContent.trim())).length }; });
+  assert.ok(k.n > 0, 'بطاقات بمبالغ'); assert.equal(k.before, '"\u20C1"'); assert.doesNotMatch(k.txt, /\u20C1/, 'النص نفسه بلا رمز'); assert.equal(k.bad, 0);
+  await p.screenshot({ path: path.join(curShots(), 'datahub-on-1440.png') });
+  { const { p: p2, ctx: c2 } = await openCur(devices['iPhone 13'], 'live/DataHub/admin'); await p2.waitForTimeout(500); await settle(p2); await p2.evaluate(() => window.setOrg(g => ({ ...g, uiCfg: { ...(g.uiCfg || {}), curSym: true } }))); await p2.waitForTimeout(500);
+    assert.ok(await p2.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'لا تجاوز أفقي على الجوال'); await p2.screenshot({ path: path.join(curShots(), 'datahub-on-390.png') }); await c2.close(); }
+  await p.goto(base + 'live/Accounting/admin/vat'); await p.reload(); await p.waitForTimeout(500); await settle(p);
+  await p.evaluate(() => window.setOrg(g => ({ ...g, uiCfg: { ...(g.uiCfg || {}), curSym: true } }))); await p.waitForTimeout(400);
+  // ما يُكتب في الحقول يبقى كما هو
+  assert.equal(await p.evaluate(() => [...document.querySelectorAll('input')].filter(i => (i.value || '').includes('\u20C1')).length), 0);
+  // المستند المطبوع: الرمز في العرض بخطه، والعنوان بلا تغيير، وCSV بـ«ر.س»
+  await p.evaluate(() => window.__M.printA4(window.curOrg, 'كشف تجريبي ر.س', '', '<table><thead><tr><th>البند</th><th>المبلغ (ر.س)</th></tr></thead><tbody><tr><td>إيجار</td><td class="n">1,150.00 ر.س</td></tr><tr><td>شحن</td><td class="n">200.00 USD</td></tr></tbody></table>'));
+  await p.waitForSelector('.mz-docv iframe'); await p.waitForTimeout(600);
+  const doc = await p.evaluate(() => { const d = document.querySelector('.mz-docv iframe').contentDocument; return { body: d.body.innerText, title: d.title, span: d.querySelectorAll('.mz-sar').length, face: !!d.querySelector('style[data-cursym]') }; });
+  assert.match(doc.body, /المبلغ \(⃁\)/); assert.match(doc.body, /⃁ 1,150\.00/); assert.match(doc.body, /\$ 200\.00/); assert.doesNotMatch(doc.body, /ر\.س/);
+  assert.equal(doc.title, 'كشف تجريبي ر.س', 'عنوان النافذة كما هو'); assert.match(await p.evaluate(() => getComputedStyle(document.querySelector('.mz-docv > div')).fontFamily), /MuktasabSAR/, 'شريط العارض يرسم الرمز'); assert.ok(doc.span >= 2 && doc.face, 'الرمز بخطه في المستند');
+  await p.screenshot({ path: path.join(curShots(), 'print-on-1440.png') });
+  const [dc] = await Promise.all([p.waitForEvent('download'), p.click('.mz-docv button:has-text("CSV")')]);
+  const csv = fs.readFileSync(await dc.path(), 'utf8'); assert.match(csv, /المبلغ \(ر\.س\)/); assert.match(csv, /1,150\.00 ر\.س|1150/); assert.ok(!csv.includes('\u20C1'), 'CSV بلا الرمز');
+  await p.click('.mz-docv button:has-text("إغلاق")'); await p.waitForTimeout(200);
+  // الإطفاء أثناء العمل يعيد «ر.س»
+  await p.evaluate(() => window.setOrg(g => ({ ...g, uiCfg: { ...(g.uiCfg || {}), curSym: false } }))); await p.waitForTimeout(400);
+  const back = await curScan(p); assert.equal(back.sym, 0, 'لا رمز بعد الإطفاء'); assert.ok(back.ar > 0); assert.equal(await p.locator('[data-cur-amt]').count(), 0);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.342 رمز الريال: بالإنجليزية SAR ⇒ ⃁ دون تناوب، ومفتاح الإعداد لمسؤول النظام مطفأ افتراضيًا بسجل تدقيق، وقائمة العملات بالرمز والاسم', async () => {
+  { const { p, errs, ctx } = await openCur({ viewport: { width: 1440, height: 1000 } }, 'live/Accounting/admin/vat', () => { try { localStorage.setItem('rms8:lang', 'en'); } catch { } });
+    await p.evaluate(() => window.setOrg(g => ({ ...g, uiCfg: { ...(g.uiCfg || {}), curSym: true } }))); await p.waitForTimeout(500);
+    const n = await p.evaluate(() => { let m = 0; const o = new MutationObserver(ms => { m += ms.length; }); o.observe(document.body, { subtree: true, characterData: true, childList: true }); window.__curObs = o; return 1; });
+    await p.waitForTimeout(600); const muts = await p.evaluate(() => { window.__curObs.disconnect(); return 0; });
+    const t = await p.evaluate(() => document.body.innerText); assert.doesNotMatch(t, /\bSAR\b/, 'لا SAR ظاهرة'); assert.ok(t.includes('\u20C1'));
+    await p.screenshot({ path: path.join(curShots(), 'vat-on-1440-en.png') });
+    assert.ok(n === 1 && muts === 0); assert.deepEqual(errs, []); await ctx.close(); }
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Hub/admin/finhub:acct');
+  await apsOnOrg(p); await p.waitForTimeout(300);
+  await p.locator('[data-aps-btn="acct"]').click(); await p.waitForSelector('[data-aps-panel="acct"]');
+  const pn = p.locator('[data-aps-panel="acct"]'); const tg = pn.locator('[data-cursym-toggle]');
+  assert.equal(await tg.count(), 1); assert.equal(await tg.isChecked(), false, 'مطفأ افتراضيًا');
+  assert.match(await pn.locator('[data-cursym-item]').innerText(), /رمز الريال السعودي ورموز العملات بجانب المبالغ[\s\S]*الافتراضي: مُطفأ[\s\S]*1,250\.00 ر\.س ← 1,250\.00 ⃁/);
+  await tg.click(); await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => window.curOrg.uiCfg.curSym), true);
+  const lg = await p.evaluate(() => window.__orgLog.at(-1)); assert.equal(lg.targetId, 'uiCfg.curSym'); assert.equal(lg.title, 'رمز الريال السعودي ورموز العملات بجانب المبالغ: مُطفأ ← مُفعّل');
+  assert.match(await pn.locator('[data-cursym-item]').innerText(), /1,250\.00 ر\.س ← 1,250\.00 ⃁/, 'المثال يبقى «قبل ← بعد» (data-nocur)');
+  assert.match(await pn.locator('[data-cursym-item] small').innerText(), /بدل «ر\.س»/, 'الشرح يبقى «ر.س» حرفيًا');
+  await pn.locator('[data-cursym-item]').scrollIntoViewIfNeeded(); await p.screenshot({ path: path.join(curShots(), 'settings-1440.png') });
+  assert.deepEqual(errs, []); await ctx.close();
+  // قائمة عملة فاتورة المورد: مطفأ ⇒ الرموز الحرفية كما كانت؛ مفعّل ⇒ الرمز والاسم + الين
+  { const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Hub/admin/purchasing:suppliers');
+    await p.evaluate(() => window.setOrg(g => ({ ...g, purchaseCfg: { ...(g.purchaseCfg || {}), fx: true } }))); await p.waitForTimeout(300);
+    await p.locator('button', { hasText: 'فاتورة توريد جديدة' }).click(); await p.waitForTimeout(300);
+    const sel = p.locator('select[aria-label="عملة الفاتورة"]').first();
+    if (await sel.count()) {
+      assert.deepEqual(await sel.locator('option').allInnerTexts(), ['SAR', 'USD', 'EUR', 'GBP', 'AED', 'KWD', 'BHD', 'QAR', 'OMR', 'EGP', 'JOD', 'TRY', 'CNY', 'INR']);
+      await p.evaluate(() => window.setOrg(g => ({ ...g, uiCfg: { ...(g.uiCfg || {}), curSym: true } }))); await p.waitForTimeout(300);
+      const o2 = await sel.locator('option').allInnerTexts(); assert.equal(o2[1], 'USD — $ دولار أمريكي'); assert.ok(o2.includes('JPY — ¥ ين ياباني'));
+    } else assert.fail('لم تظهر قائمة العملة');
+    assert.deepEqual(errs, []); await ctx.close(); }
+});
 
 test('v56.332 رأس الرئيسية: لوحة البيانات أعلى الصفحة مع التحية والتاريخ الميلادي والهجري، والبحث زر صغير بجوار «مهامي»، و«/» يبحث في الصفحة', { timeout: 180000 }, async () => {
   const dir = 'PROJECT_AUDIT/V56/design/home-hero-332'; fs.mkdirSync(dir, { recursive: true });

@@ -1,3 +1,4 @@
+import { sarFaceCss, AMT_CSS } from './cur-sym.js';   // v56.342
 /* تنسيقات المنصة */
 export const CSS = `
 @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap');
@@ -5,6 +6,8 @@ export const CSS = `
 /* v32.4 — خط الأرقام: Inter للأرقام وعلاماتها فقط (unicode-range) — الحروف تبقى بخطوطها العربية في كل مكان */
 @font-face{font-family:'MizanNum';src:url('./fonts/inter-latin.woff2') format('woff2');font-weight:100 900;font-style:normal;font-display:swap;
   unicode-range:U+0030-0039,U+0025,U+0024,U+002B-002E,U+002F,U+003A,U+00D7,U+2212,U+2013}
+/* v56.342 — رمز الريال ⃁ (U+20C1): خطوط البرنامج لا تحويه بعد، فيُضم خط صغير فيه الرمز وحده إلى عائلاتها (unicode-range) — لا يُحمَّل إلا إن ظهر الرمز (org.uiCfg.curSym) */
+${sarFaceCss((f) => './' + f)}${AMT_CSS}
 
 :root{
   /* ===== نظام التصميم الموحّد — الرموز (Design Tokens) ===== */
