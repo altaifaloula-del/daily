@@ -2,6 +2,7 @@
 import React, { useState, useMemo } from 'react';
 import { Wallet, FileBarChart, ChevronDown, Printer, Check, Landmark, Banknote, Signature, Plus, TrendingDown, ShieldCheck, AlertTriangle, Users, PenLine, Receipt, Download } from 'lucide-react';
 import { ui3On } from '../../App.jsx';   // v56.229: «طباعة وتصدير» بدل «التقارير» في مُتوازن (لا يلتبس بقائمة التقارير في الشريط)
+import { attHold } from '../../App.jsx';   // v56.341 (الجولة 2، ش5): تعذّر قراءة الحضور عبر الخادم ⇒ تنبيه ظاهر (اعتماد الإضافي محجوب في كشفه)
 import { ibanNorm, ibanStatus, loadIbanSigs, requestIban } from '../../App.jsx';
 import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
 import { lvUnpaidFor } from '../../App.jsx';   // v56.44 H1
@@ -417,6 +418,7 @@ export function Payroll({ org, ops, me, myBranches, scoped, commit, commitOrg, s
           <tbody>{salReqs.map(r => <tr key={r.id}><td>{r.name}</td><td>{Object.keys(r.patch).map(k => <div key={k}>{SAL_AR[k] || k}: <span className="num">{money(r.old[k])}</span> ← <span className="num">{money(r.patch[k])}</span></div>)}</td><td>{r.by}</td>
             <td className="row" style={{ gap: 6 }}>{(r.byId ? r.byId !== me.id : r.by !== me.name) ? <><button className="btn sm pri" data-sal-ok onClick={() => salDecide(r, true)}><Check size={13} />اعتماد</button><button className="btn sm gh" data-sal-no onClick={() => salDecide(r, false)}>رفض</button></> : <span className="hint">يعتمده مسؤول آخر</span>}</td></tr>)}</tbody></table>
       </div>}
+      {(myBranches || []).map(b => ({ b, why: attHold(b.id) })).filter(x => x.why).map(x => <div key={x.b.id} className="note" role="alert" data-pay-att-hold={x.b.id} style={{ borderColor: 'var(--rose)', color: 'var(--rose)', fontWeight: 700 }}><span data-noi18n>{x.b.name}</span>: {x.why}</div>)}
       {(() => { const R = ROLES[(me || {}).role] || {}; const U = lvUnpaidFor(ops, month, R.scope === 'all' || R.admin ? null : (myBranches || []).map(b => b.id)); return U.length > 0 && <div className="note" data-pay-unpaid style={{ borderColor: 'var(--amber)' }}>غياب بلا أجر في {month} (من التأخر عن المباشرة بعد استنفاد الرصيد) — راجعه وطبّق الخصم يدويًا إن انطبق، فلا خصم آلي: {U.map(x => x.employeeName + ' ' + x.daysInMonth + ' يوم هذا الشهر').join('، ')}</div>; })()}
       {/* شريط التطبيق — v9.5 */}
       <div className="abar">

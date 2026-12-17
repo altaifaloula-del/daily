@@ -5,10 +5,11 @@ import { coaCtlCodes, aiSvcCtl } from '../../App.jsx';   // v56.234 حسابات
 import { ui3On } from '../../App.jsx';   // v56.229: «طباعة وتصدير» بدل «التقارير» في مُتوازن (لا يلتبس بقائمة التقارير في الشريط)
 import { poNeedsAppr, wfOn, wfState, wfCanAct, wfApprove } from '../../App.jsx';   // v49.5 مسارات الاعتماد
 import { deptOn, deptList, DEPT_SHARED } from '../../App.jsx';   // v56.27 E4
-import { docNoOn, docNoPer, docNoNext } from '../../je-core.js';   // v56.144 سياسة الترقيم
+import { docNoOn, docNoPer, docNoNext, docCodesOn } from '../../je-core.js';   // v56.144 سياسة الترقيم
 import { whtPayBlock } from '../../App.jsx';   // v56.47 (E7) المورد غير المقيم يُسدَّد بسند الصرف فقط
 import { rcmSupOf, rcmApply, rcmRate, rcmInvAcc } from '../../App.jsx';
-import { aiInvOn, aiInvCheck, aiInvEdited, AI_INV_ROLES, AI_INV_FIELD_AR, aiHeaders } from '../../App.jsx';   // v56.55 (البند F) قراءة فاتورة المورد كمقترح
+import { aiInvOn, aiInvCheck, aiInvEdited, AI_INV_ROLES, AI_INV_FIELD_AR, aiHeaders } from '../../App.jsx';
+import { qrReadOn, zatcaQrParse } from '../../App.jsx';   // v56.345 قراءة رمز QR الضريبي على الجهاز   // v56.55 (البند F) قراءة فاتورة المورد كمقترح
 import { aiSvcCheck, aiSvcAccList, aiSvcLinesEdited, whtSupOf } from '../../App.jsx';
 import { invRemCtx, invOpenRem, invLegacyBlockMsg, supPayStale, closingPayStale } from '../../App.jsx';
 import { payVoidOn, payVoidCheck, payVoidApply, payDateCheck, jeOwner } from '../../App.jsx';   // v56.116 إلغاء دفعة مورد وتعديلها (معطّل افتراضيًا)   // v56.67 (قرار المجلس 9) المتبقي الموحّد
@@ -376,7 +377,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     const v = Math.round((k.net + k.vat) * 100) / 100;
     const br = org.branches.find(b => b.id === f.branchId);
     // v33.2: الرقم الآلي لا يتكرر حتى بعد حذف فواتير؛ ورقم المورد المكرر يُرفض قبل الحفظ
-    const autoNo = () => { const pre = 'INV-' + today().replace(/-/g, '').slice(2) + '-'; let n = (ops.invoices || []).length + 1;
+    const autoNo = () => { const pre = (docCodesOn(org) ? 'BILL-' : 'INV-') + today().replace(/-/g, '').slice(2) + '-'; let n = (ops.invoices || []).length + 1;
       while ((ops.invoices || []).some(i => i.invoiceNo === pre + String(n).padStart(3, '0')) || sdList(ops).some(x => x.invoiceNo === pre + String(n).padStart(3, '0'))) n++; return pre + String(n).padStart(3, '0'); };   // v56.232: ولا رقم مسودة معادة
     const typedNo = (f.invoiceNo || '').trim();
     const orig = f.replaces ? (ops.invoices || []).find(x => x.id === f.replaces) : null;
@@ -407,11 +408,11 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     const rec = { id: invId, supplierId: sp.id, supplierName: sp.name, branchId: f.branchId || (tw && tw.branchId) || '', branchName: br ? br.name : 'المركز الرئيسي', invoiceNo: no,
       amount: v, vatAmt: k.vat, taxable: k.vat > 0, paidAmount: py.paidAmount, pm: py.pm, ...(py.payments.length ? { payments: py.payments } : {}), date: rDate, dueDate: f.dueDate || rDate, createdAt: nowISO(), lines, ...(wid ? { whId: wid } : {}), ...(docId ? { docId } : {}),
       ...(isFx(f.cur) ? { cur: f.cur, fxRate: k.fxR, fcAmount: Math.round((k.fcNet + k.fcVat) * 100) / 100 } : {}),
-      ...(f.ai ? { aiRead: { at: f.ai.at, by: f.ai.by, applied: f.ai.applied, edited: aiInvEdited(f.ai.applied, f.ai.vals, f) } } : {}),   // v56.55 (F) أثر القراءة الذكية فقط
+      ...(f.ai ? { aiRead: { at: f.ai.at, by: f.ai.by, applied: f.ai.applied, edited: aiInvEdited(f.ai.applied, f.ai.vals, f), ...(f.ai.src === 'qr' ? { src: 'qr' } : {}) } } : {}),   // v56.55 (F) أثر القراءة الذكية فقط
       // v56.234 (المراجعة): المنشئ يُحفظ ففصل المهام في السداد يعمل؛ التعديل يُبقي المنشئ الأصلي وصورة المستند
       by: (orig && orig.by) || me.name, byId: (orig && orig.byId) || me.id || '', ...(orig ? { editedBy: me.name, editedAt: nowISO() } : {}),
       ...(!docId && orig && orig.docId ? { docId: orig.docId } : {}) };
-    const aiTxt = rec.aiRead ? ' · قراءة ذكية (مقترح): طُبّق ' + (rec.aiRead.applied.join('، ') || '—') + ' · عُدّل بعدها ' + (rec.aiRead.edited.join('، ') || '—') : '';
+    const aiTxt = rec.aiRead ? ' · ' + (rec.aiRead.src === 'qr' ? 'قراءة رمز QR' : 'قراءة ذكية') + ' (مقترح): طُبّق ' + (rec.aiRead.applied.join('، ') || '—') + ' · عُدّل بعدها ' + (rec.aiRead.edited.join('، ') || '—') : '';
     const brMoves = moves.filter(m => m.branchId), mainMoves = moves.filter(m => !m.branchId);
     if (orig) rec.replaces = orig.id;
     const dropOld = (arr) => orig ? (arr || []).filter(x => x.id !== orig.id && x.invoiceId !== orig.id) : (arr || []);
@@ -670,20 +671,53 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
   const archiveImg = async (img, meta) => { if (!img) return null; const key = bfKey(meta.branchId || 'hq'); const d = (await cloud.get(key, { items: [] })) || { items: [] };
     const rec = { id: uid('fl'), title: meta.title, category: 'receipt', branchId: meta.branchId || '', fileUrl: img.url, fileType: 'image', fileName: img.name || 'invoice.jpg', fileSizeKb: Math.round(img.url.length * 0.75 / 1024), uploadDate: today(), uploadedBy: me.name, amount: meta.amount || 0, referenceNo: meta.ref || '', notes: 'فاتورة مورد', source: 'supplier-invoice', uploadedAt: nowISO() };
     const ok = await cloud.set(key, { ...d, items: [rec, ...(d.items || [])] }); if (!ok) { say('تعذّر حفظ صورة الفاتورة في الأرشيف — حُفظت الفاتورة بدونها', 'no'); return null; } return rec.id; };
-  const ImgField = ({ img, onImg }) => (
-    <div className="row" style={{ gap: 8, alignItems: 'center', margin: '6px 0' }} data-imgfield>
-      <label className="btn sm gh" style={{ cursor: 'pointer' }}>📎 صورة فاتورة المورد (اختياري)<input type="file" accept="image/*" style={{ display: 'none' }} aria-label="صورة فاتورة المورد"
-        onChange={async e => { const fl = e.target.files && e.target.files[0]; e.target.value = ''; if (!fl) return; if (!fl.type.startsWith('image/')) return say('صورة فقط', 'no'); try { onImg({ url: await compressImg(fl), name: fl.name }); } catch { say('تعذّرت معالجة الصورة', 'no'); } }} /></label>
-      {img && <><img src={img.url} alt="" style={{ height: 40, borderRadius: 6, border: '1px solid var(--line)' }} /><button className="btn sm gh" onClick={() => onImg(null)} title="إزالة الصورة"><X size={12} /></button></>}
+  // v56.345 — مستند فاتورة المورد: صورة أو PDF من الماسح الضوئي (الطابعة أو الماسح المستقل أو تطبيق المسح في الجوال) أو كاميرا الجوال أو السحب والإفلات.
+  // يُحوَّل على الجهاز إلى صور صفحات (حتى 3): الأولى للأرشيف كما كانت، والصفحات للقراءة الذكية عند طلبها. رمز QR الضريبي يُبحث عنه على الجهاز إن فُعّل qrRead.
+  // رقم تسلسل لكل اختيار ملف: نتيجة اختيار أقدم (أبطأ معالجةً) لا تغلب الأحدث، وإغلاق النموذج أثناء المعالجة يُسقطها
+  const pickSeq = useRef(0);
+  const formOpen = !!(newInv || svc || cv || recv);
+  useEffect(() => { if (!formOpen) pickSeq.current++; }, [formOpen]);   // إغلاق النماذج كلها ⇒ تُسقط أي معالجة جارية (لا تصل لنموذج يُفتح بعدها)
+  const docPick = async (files, onImg, wantQr) => {
+    if (!files || !files.length) return;
+    const my = ++pickSeq.current;
+    try {
+      const S = await import('./scan-read.js');
+      const { pages, total, skipped = 0 } = await S.filesToPages(files);
+      const { url, ai } = S.pagesToImages(pages, aiInvOn(org) && AI_INV_ROLES.includes(me.role));
+      const tryQr = !!wantQr && qrReadOn(org); let qr = null;
+      if (tryQr) for (const c of pages) { if (my !== pickSeq.current) return; qr = await S.findQr(c); if (qr) break; }
+      if (my !== pickSeq.current) return;
+      const fl = files[0];
+      onImg({ url, name: String((fl && fl.name) || 'invoice').replace(/\.[A-Za-z0-9]{1,5}$/, '') + '.jpg', ai, pages: pages.length, total, qrTried: tryQr, qr });
+      const pgTxt = (n) => n === 1 ? 'صفحة واحدة' : n === 2 ? 'صفحتان' : n + ' صفحات';
+      if (total > pages.length || pages.length > 1) say('قُرئت ' + pgTxt(pages.length) + (total > pages.length + skipped ? ' من ' + total : '') + (skipped ? ' (تُجوزت ' + pgTxt(skipped) + ' فارغة)' : '') + ' — الصفحة الأولى تُحفظ في الأرشيف', 'ok');
+    } catch (e) { if (my === pickSeq.current) say('تعذّرت معالجة الملف: ' + ((e && e.message) || 'صيغة غير مدعومة'), 'no'); }
+  };
+  const ImgField = ({ img, onImg, qr }) => (
+    <div className="row" style={{ gap: 8, alignItems: 'center', margin: '6px 0', flexWrap: 'wrap' }} data-imgfield
+      onDragOver={e => { e.preventDefault(); }} onDrop={e => { e.preventDefault(); docPick(e.dataTransfer && e.dataTransfer.files, onImg, qr); }}>
+      <label className="btn sm gh" style={{ cursor: 'pointer' }} data-docfile>📎 فاتورة المورد: صورة أو PDF من الماسح (اختياري)<input type="file" accept="image/*,application/pdf,.pdf" multiple style={{ display: 'none' }} aria-label="صورة فاتورة المورد"
+        onChange={e => { const fl = e.target.files ? [...e.target.files] : []; e.target.value = ''; docPick(fl, onImg, qr); }} /></label>
+      <label className="btn sm gh" style={{ cursor: 'pointer' }} data-doccam>📷 تصوير بالكاميرا<input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} aria-label="تصوير الفاتورة بالكاميرا"
+        onChange={e => { const fl = e.target.files ? [...e.target.files] : []; e.target.value = ''; docPick(fl, onImg, qr); }} /></label>
+      {img && <><img src={img.url} alt="" style={{ height: 40, borderRadius: 6, border: '1px solid var(--line)' }} />{img.pages > 1 && <span className="badge b-dim" data-docpages>{img.pages} صفحات</span>}<button className="btn sm gh" onClick={() => { pickSeq.current++; onImg(null); }} title="إزالة الصورة"><X size={12} /></button></>}
+      {!img && <span className="hint" style={{ fontSize: 11 }}>أو اسحب الملف وأفلته هنا</span>}
     </div>);
+  // v56.345 — نتيجة رمز QR الضريبي: تمر بفحوص المقترح نفسها (aiInvCheck / aiSvcCheck) وتظهر في لوحة المقترح نفسها بعلامة «من رمز QR»
+  const qrProp = (img, check) => { if (!img || !img.qrTried) return null; const R = img.qr ? zatcaQrParse(img.qr) : null;
+    if (!R) return { qrMiss: img.qr ? 'bad' : 'none' };
+    const P = check(R); return { aiP: { ...P, pick: P.supplierId || '', raw: R, src: 'qr' }, qrMiss: '' }; };
+  const QrMiss = (f) => f && f.qrMiss ? <div className="hint" data-qrmiss={f.qrMiss} style={{ color: 'var(--faint)' }}>{f.qrMiss === 'bad' ? 'وُجد رمز QR لكنه ليس رمز فاتورة ضريبية سعودية' : 'لم يُعثر على رمز QR ضريبي في المستند'} — أدخل الفاتورة يدويًا{aiInvShow(f) ? ' أو استخدم القراءة الذكية' : ''}</div> : null;
   // v56.55 (البند F) — قراءة صورة فاتورة المورد بالذكاء الاصطناعي كمقترح: لا حفظ ولا ترحيل؛ الإنسان يطبّق ثم يحفظ بالمسار المعتاد وفحوصه
   const aiInvShow = (f) => !!(f && f.img && f.img.url) && aiInvOn(org) && AI_INV_ROLES.includes(me.role) && !!aiInvUrl();
+  // v56.345: صفحات المستند (حتى 3) بدقة أوضح إن وُجدت، وإلا صورة الأرشيف كما في v56.55
+  const aiImgBody = (img) => { const A = Array.isArray(img.ai) && img.ai.length ? img.ai : [img.url]; return A.length > 1 ? { image: A[0], more: A.slice(1) } : { image: A[0] }; };
   const aiInvCtx = (f, pick) => ({ suppliers: org.suppliers || [], invoices: ops.invoices || [], taxRate: Number((org.taxCfg || {}).rate) || 15, taxOn: !!(org.taxCfg || {}).enabled, today: today(), lockedThrough: ((org.periodLocks || {}).lockedThrough) || '', excludeId: (f && f.replaces) || '', ...(pick ? { pick } : {}) });
   const aiInvRead = async () => {
     const f0 = newInv; if (!aiInvShow(f0) || f0.aiBusy) return;
     setNewInv(x => x && ({ ...x, aiBusy: true }));
     try {
-      const r = await fetch(aiInvUrl(), { method: 'POST', headers: await aiHeaders(), body: JSON.stringify({ image: f0.img.url }) });
+      const r = await fetch(aiInvUrl(), { method: 'POST', headers: await aiHeaders(), body: JSON.stringify(aiImgBody(f0.img)) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || j.error) throw new Error(j.error || ('HTTP ' + r.status));
       const P = aiInvCheck(j.result, aiInvCtx(f0));
@@ -699,7 +733,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     if (F.vat != null && (org.taxCfg || {}).enabled) vals.taxable = F.vat > 0.004;
     // الرقم الضريبي المقروء لا يُملأ إلا لمورد مطابَق أو مختار صراحة من المرشّحين، وبطاقته بلا رقم
     if (sid && F.supplierVatNo && vatNoOk(F.supplierVatNo) && !vatNoOk(supVatOf(org, sid))) vals.vatNo = F.supplierVatNo;
-    return { ...f, ...vals, vatOk: false, aiP: null, ai: { at: nowISO(), by: me.name, applied: Object.keys(vals), vals, total: F.total } }; });
+    return { ...f, ...vals, vatOk: false, aiP: null, ai: { at: nowISO(), by: me.name, applied: Object.keys(vals), vals, total: F.total, ...(P.src === 'qr' ? { src: 'qr' } : {}) } }; });
   // الرقم الضريبي المقروء ما زال كما طُبّق ولمورده نفسه ⇒ يلزم تأكيد صريح قبل كتابته في بطاقة المورد
   const aiVatPending = (f) => !!(f && f.ai && f.ai.applied.includes('vatNo') && f.vatNo && String(f.vatNo) === String(f.ai.vals.vatNo) && f.supplierId === f.ai.vals.supplierId);
   // تغيير المورد بعد التطبيق يمسح الرقم الضريبي المقروء (لا يُكتب رقم مورد في بطاقة مورد آخر)
@@ -710,7 +744,8 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     const show = (v) => v == null || v === '' ? '—' : v;
     const rows = [['supplierName', F.supplierName], ['supplierVatNo', F.supplierVatNo], ['invoiceNo', F.invoiceNo], ['date', F.date], ['currency', F.currency], ['subtotal', F.subtotal != null ? money(F.subtotal) : null], ['vat', F.vat != null ? money(F.vat) : null], ['total', F.total != null ? money(F.total) : null]];
     return (<div className="card" style={{ padding: 10, margin: '8px 0', borderColor: 'var(--amber)' }} data-aipanel>
-      <div className="lbl" style={{ marginBottom: 6 }}><Sparkles size={13} /> مقترح من الذكاء الاصطناعي — راجع كل حقل قبل الحفظ</div>
+      {P.src === 'qr' ? <><div className="lbl" style={{ marginBottom: 6 }} data-qrsrc>▦ مقروء من رمز QR الضريبي على جهازك — راجع كل حقل قبل الحفظ</div><div className="hint" style={{ fontSize: 11 }}>رقم الفاتورة والبنود ليست في الرمز — أدخلها من الفاتورة. الصافي محسوب: الإجمالي − الضريبة.</div><div className="hint" data-qrnoproof style={{ fontSize: 11, color: 'var(--amber)' }}>الرمز لا يثبت صحة الفاتورة ولا توقيعها — طابقه مع الورقة.</div></>
+        : <div className="lbl" style={{ marginBottom: 6 }}><Sparkles size={13} /> مقترح من الذكاء الاصطناعي — راجع كل حقل قبل الحفظ</div>}
       <div className="grid g2" style={{ gap: 4, fontSize: 12 }}>{rows.map(([k, v]) => <div key={k} data-aifield={k}><span style={{ color: 'var(--faint)' }}>{AI_INV_FIELD_AR[k]}{pct(k)}: </span><b className={typeof v === 'string' && /^[\d.,-]+$/.test(v) ? 'num' : ''}>{show(v)}</b></div>)}</div>
       <div style={{ margin: '8px 0', fontSize: 12 }} data-aisupplier>{sp ? <><span className="badge b-mint">المورد: {sp.name} — مطابق بالرقم الضريبي</span><div className="hint" data-aisupcheck style={{ color: 'var(--amber)' }}>تحقق أن الفاتورة صادرة فعلًا من هذا المورد</div></>
         : P.supplierCandidates.length ? <Field label="المورد غير مطابق بالرقم الضريبي — اختر من المرشّحين بالاسم أو اتركه">
@@ -955,7 +990,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
       amount: toS(k.gross), vatAmt: toS(k.vat), taxable: k.vat > 0, paidAmount: 0, date: f.date, dueDate: f.dueDate || f.date,
       expLines: ls.map(l => ({ desc: String(l.desc).trim(), accCode: l.accCode, net: toS(l.n), vat: toS(l.v), ...(isFx(f.cur) ? { fcNet: l.n } : {}) })), by: me.name, createdAt: nowISO(),
       ...(isFx(f.cur) ? { cur: f.cur, fxRate: fxR, fcAmount: k.gross } : {}),
-      ...(f.ai ? { aiRead: { at: f.ai.at, by: f.ai.by, applied: f.ai.applied, edited: aiSvcEdited(f) } } : {}) };   // v56.57 أثر القراءة الذكية فقط (البنود كلها ‹lines›)
+      ...(f.ai ? { aiRead: { at: f.ai.at, by: f.ai.by, applied: f.ai.applied, edited: aiSvcEdited(f), ...(f.ai.src === 'qr' ? { src: 'qr' } : {}) } } : {}) };   // v56.57 أثر القراءة الذكية فقط (البنود كلها ‹lines›)
     const sDoc = (await archiveImg(f.img, { branchId: f.branchId, title: 'فاتورة خدمات ' + rec.invoiceNo + ' — ' + sp.name, amount: rec.amount, ref: rec.invoiceNo })) || f.docId || null; if (sDoc) rec.docId = sDoc;
     // تقريب التحويل: الإجمالي بالريال = مجموع البنود + الضريبة (لا فرق تقريب في القيد)
     rec.amount = Math.round((sum(rec.expLines, l => l.net) + rec.vatAmt) * 100) / 100;
@@ -970,7 +1005,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     let sdGone = false;
     const ok = await commit(d => { sdGone = false; if (f.draftId && !sdLive(d, f.draftId)) { sdGone = true; return d; }
       return { ...d, invoices: [rec, ...(d.invoices || [])], ...sdPosted(d, f.draftId, { invoiceId: rec.id }, me, rec.createdAt) }; }, { skip: () => sdGone, actionType: 'create', targetType: 'expense', targetId: rec.id, title: 'سجّل فاتورة خدمات ومصروفات',
-      details: sp.name + ' · ' + rec.invoiceNo + ' · ' + ls.length + ' بند · ' + money(rec.amount) + (rec.aiRead ? ' · قراءة ذكية (مقترح): طُبّق ' + (rec.aiRead.applied.join('، ') || '—') + ' · عُدّل بعدها ' + (rec.aiRead.edited.join('، ') || '—') : '') });
+      details: sp.name + ' · ' + rec.invoiceNo + ' · ' + ls.length + ' بند · ' + money(rec.amount) + (rec.aiRead ? ' · ' + (rec.aiRead.src === 'qr' ? 'قراءة رمز QR' : 'قراءة ذكية') + ' (مقترح): طُبّق ' + (rec.aiRead.applied.join('، ') || '—') + ' · عُدّل بعدها ' + (rec.aiRead.edited.join('، ') || '—') : '') });
     if (sdGone) return say('تغيّرت حالة المسودة (رُحّلت أو حُذفت) — حدّث الشاشة', 'no');
     if (ok === false) return;
     setSvc(null); say('سُجّلت فاتورة الخدمات ' + rec.invoiceNo + ' وقُيّد كل بند على حسابه ✓');
@@ -984,7 +1019,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     const accounts = svcAiAccs; if (!accounts.length) return say('لا حسابات مصروفات أو أصول في الدليل تُقترح منها البنود', 'no');
     setSvc(x => x && ({ ...x, aiBusy: true }));
     try {
-      const r = await fetch(aiInvUrl(), { method: 'POST', headers: await aiHeaders(), body: JSON.stringify({ image: f0.img.url, kind: 'svc', accounts }) });
+      const r = await fetch(aiInvUrl(), { method: 'POST', headers: await aiHeaders(), body: JSON.stringify({ ...aiImgBody(f0.img), kind: 'svc', accounts }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || j.error) throw new Error(j.error || ('HTTP ' + r.status));
       const P = aiSvcCheck(j.result, aiSvcCtx());
@@ -1007,7 +1042,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
       const x = { desc: l.desc || '', accCode: l.accCode || '', net: l.amount != null && l.amount > 0 ? String(l.amount) : '', taxable: taxOn && (l.taxable != null ? l.taxable : (F.vat != null ? F.vat > 0.004 : true)) };
       return { ...x, ai: { ...x, from: l.accCode ? l.accFrom : '' } }; });
     const applied = [...Object.keys(vals), ...(lines ? ['lines'] : [])];
-    setSvc(x => ({ ...x, ...vals, ...(lines ? { lines } : {}), vatOk: false, aiP: null, ai: { at: nowISO(), by: me.name, applied, vals: { ...vals, ...(lines ? { lines: lines.map(({ ai, ...l }) => l) } : {}) }, total: F.total, neg: F.lines.filter(l => l.neg).map(l => l.amount) } })); };
+    setSvc(x => ({ ...x, ...vals, ...(lines ? { lines } : {}), vatOk: false, aiP: null, ai: { at: nowISO(), by: me.name, applied, vals: { ...vals, ...(lines ? { lines: lines.map(({ ai, ...l }) => l) } : {}) }, total: F.total, neg: F.lines.filter(l => l.neg).map(l => l.amount), ...(P.src === 'qr' ? { src: 'qr' } : {}) } })); };
   const aiSvcEdited = (f) => { const A = (f.ai && f.ai.applied) || []; return [...aiInvEdited(A.filter(k => k !== 'lines'), f.ai.vals, f), ...(A.includes('lines') && aiSvcLinesEdited(f.ai.vals.lines, f.lines) ? ['lines'] : [])]; };
   const aiLineSug = (l) => !!(l && l.ai && l.desc === l.ai.desc && l.accCode === l.ai.accCode && l.net === l.ai.net && !!l.taxable === !!l.ai.taxable);
   // تغيير المورد بعد التطبيق: يُمسح الرقم الضريبي المقروء (v56.55)، وحساب «من آخر استخدام» للمورد السابق ما لم يُعدَّل
@@ -1020,7 +1055,8 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     const show = (v) => v == null || v === '' ? '—' : v;
     const rows = [['supplierName', F.supplierName], ['supplierVatNo', F.supplierVatNo], ['invoiceNo', F.invoiceNo], ['date', F.date], ['currency', F.currency], ['subtotal', F.subtotal != null ? money(F.subtotal) : null], ['vat', F.vat != null ? money(F.vat) : null], ['total', F.total != null ? money(F.total) : null]];
     return (<div className="card" style={{ padding: 10, margin: '8px 0', borderColor: 'var(--amber)' }} data-aipanel data-aisvcpanel>
-      <div className="lbl" style={{ marginBottom: 6 }}><Sparkles size={13} /> مقترح من الذكاء الاصطناعي — راجع كل حقل قبل الحفظ</div>
+      {P.src === 'qr' ? <><div className="lbl" style={{ marginBottom: 6 }} data-qrsrc>▦ مقروء من رمز QR الضريبي على جهازك — راجع كل حقل قبل الحفظ</div><div className="hint" style={{ fontSize: 11 }}>رقم الفاتورة والبنود ليست في الرمز — أدخلها من الفاتورة. الصافي محسوب: الإجمالي − الضريبة.</div><div className="hint" data-qrnoproof style={{ fontSize: 11, color: 'var(--amber)' }}>الرمز لا يثبت صحة الفاتورة ولا توقيعها — طابقه مع الورقة.</div></>
+        : <div className="lbl" style={{ marginBottom: 6 }}><Sparkles size={13} /> مقترح من الذكاء الاصطناعي — راجع كل حقل قبل الحفظ</div>}
       <div className="grid g2" style={{ gap: 4, fontSize: 12 }}>{rows.map(([k, v]) => <div key={k} data-aifield={k}><span style={{ color: 'var(--faint)' }}>{AI_INV_FIELD_AR[k]}{pct(k)}: </span><b className={typeof v === 'string' && /^[\d.,-]+$/.test(v) ? 'num' : ''}>{show(v)}</b></div>)}</div>
       <div style={{ margin: '8px 0', fontSize: 12 }} data-aisupplier>{sp ? <><span className="badge b-mint">المورد: {sp.name} — مطابق بالرقم الضريبي</span><div className="hint" data-aisupcheck style={{ color: 'var(--amber)' }}>تحقق أن الفاتورة صادرة فعلًا من هذا المورد</div></>
         : P.supplierCandidates.length ? <Field label="المورد غير مطابق بالرقم الضريبي — اختر من المرشّحين بالاسم أو اتركه">
@@ -1234,7 +1270,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
           <div className="mono-b" style={{ margin: '8px 0' }}><span style={{ fontSize: 12 }}>قيمة الأمر للمقبول <span className="num">{money(k.poNet)}</span> · الفاتورة <span className="num">{money(k.net)}</span>{k.vat ? <> + ض <span className="num">{money(k.vat)}</span></> : null}</span><span className="num" style={{ fontWeight: 700 }}>{money(k.gross)}</span></div>
           {VatNoField({ supplierId: cv.po.supplierId, vat: k.vat, value: cv.vatNo, onChange: v => setCv(c => ({ ...c, vatNo: v })) })}
           {PayBox(cv, setCv, k.gross, 'SAR')}
-          {cv.docId ? <div className="hint">📎 صورة فاتورة المورد مرفقة من الاستلام</div> : ImgField({ img: cv.img, onImg: (img) => setCv(c => ({ ...c, img })) })}
+          {cv.docId ? <div className="hint">📎 صورة فاتورة المورد مرفقة من الاستلام</div> : ImgField({ img: cv.img, onImg: (img) => setCv(c => c && ({ ...c, img })) })}
           {k.byPo && <div className="hint" data-var-po>فرق كل أمر: {Object.entries(k.byPo).map(([id, o]) => (((ops.purchaseOrders || []).find(x => x.id === id) || {}).poNo || id) + ' ' + o.pct + '%').join(' · ')} — يُرسل للاعتماد إن تجاوز أي منها التسامح.</div>}
           <div className={k.over ? 'note warn' : 'note'} data-var={k.pct}>فرق السعر <b className="num">{k.pct}%</b> — التسامح <span className="num">{varTol}%</span>. {k.over ? 'يتجاوز التسامح: تُرسل الفاتورة لاعتماد شخص آخر ولا تُقيَّد قبله.' : 'ضمن التسامح: تُقيَّد مباشرة.'} {pcfg.perpetualFrom ? 'القيد: من ح/ بضاعة مستلمة لم تُفوتر (بسعر الأمر) ± فروق أسعار الشراء، وضريبة المدخلات، إلى ح/ المورد.' : 'القيد: من ح/ المشتريات وضريبة المدخلات إلى ح/ المورد.'}</div>
         </Modal>); })();
@@ -1667,7 +1703,8 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
               <input type="checkbox" aria-label="تأكيد الرقم الضريبي المقروء" checked={!!newInv.vatOk} onChange={e => setNewInv(f => ({ ...f, vatOk: e.target.checked }))} />أؤكد أن هذا الرقم الضريبي يخص هذا المورد</label>}
             {newInv.ai && newInv.ai.total != null && !isFx(newInv.cur) && Math.abs((k.net + k.vat) - newInv.ai.total) > 0.05 && <div className="hint" style={{ color: 'var(--amber)' }} data-aitotal>إجمالي الفاتورة المقروء <span className="num">{money(newInv.ai.total)}</span> لا يساوي إجمالي البنود المدخلة <span className="num">{money(k.net + k.vat)}</span> — راجع البنود</div>}
           </>); })()}
-          {ImgField({ img: (newInv.img), onImg: ((img) => setNewInv(f => ({ ...f, img }))) })}
+          {ImgField({ img: (newInv.img), qr: true, onImg: ((img) => setNewInv(f => f && ({ ...f, img, aiP: null, qrMiss: '', ...(qrProp(img, (R) => aiInvCheck(R, aiInvCtx(f))) || {}) }))) })}
+          {QrMiss(newInv)}
           {aiInvShow(newInv) && <div className="row" style={{ gap: 6, margin: '4px 0' }}><button type="button" className="btn sm" data-airead disabled={!!newInv.aiBusy} onClick={aiInvRead}><Sparkles size={13} />{newInv.aiBusy ? 'جارٍ قراءة الفاتورة…' : 'قراءة الفاتورة بالذكاء الاصطناعي'}</button><span className="hint">مقترح فقط — لا يُحفظ شيء تلقائيًا</span></div>}
           {newInv.aiP && AiPanel(newInv)}
           {(() => { const k = invCalc(newInv); return <BudAlertBox org={org} ops={ops} me={me} exclId={newInv.replaces}
@@ -1803,7 +1840,8 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
           {svc.ai && svc.ai.total != null && !isFx(svc.cur) && Math.abs(k.gross - svc.ai.total) > 0.05 && <div className="hint" style={{ color: 'var(--amber)' }} data-aitotal>إجمالي الفاتورة المقروء <span className="num">{money(svc.ai.total)}</span> لا يساوي إجمالي البنود المدخلة <span className="num">{money(k.gross)}</span> — راجع البنود</div>}
           {svc.ai && (svc.ai.neg || []).length > 0 && <div className="hint" style={{ color: 'var(--amber)' }} data-aineghint>{svc.ai.neg.map(a => 'بند خصم مقروء (−' + money(Math.abs(a)) + ') لم يُطبَّق — أدخله يدويًا إن لزم').join(' · ')}</div>}
           {svc.ai && nonRes(svc.supplierId) && <div className="hint" data-ainonres style={{ color: 'var(--amber)' }}>المورد مصنّف غير مقيم — الاحتساب العكسي والاستقطاع لا يُملآن من القراءة: راجعهما كالمعتاد</div>}
-          {ImgField({ img: svc.img, onImg: (img) => setSvc(f => ({ ...f, img })) })}
+          {ImgField({ img: svc.img, qr: true, onImg: (img) => setSvc(f => f && ({ ...f, img, aiP: null, qrMiss: '', ...(qrProp(img, (R) => aiSvcCheck(R, aiSvcCtx())) || {}) })) })}
+          {QrMiss(svc)}
           {aiInvShow(svc) && <div className="row" style={{ gap: 6, margin: '4px 0' }}><button type="button" className="btn sm" data-airead disabled={!!svc.aiBusy} onClick={aiSvcRead}><Sparkles size={13} />{svc.aiBusy ? 'جارٍ قراءة الفاتورة…' : 'قراءة الفاتورة بالذكاء الاصطناعي'}</button><span className="hint">مقترح فقط — لا يُحفظ شيء تلقائيًا</span></div>}
           {svc.aiP && AiSvcPanel(svc)}
           {rcmSupOf(org, svc.supplierId) && (() => { const use = svc.rcmOn !== false; const g = isFx(svc.cur) ? Math.round(k.gross * (Number(svc.rate) || 0) * 100) / 100 : k.gross; return (<div className="note" style={{ margin: '6px 0' }} data-svc-rcm>
@@ -1835,7 +1873,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
               <input type="checkbox" checked={recv.taxable !== false} onChange={e => setRecv(r => ({ ...r, taxable: e.target.checked }))} />الفاتورة خاضعة لضريبة القيمة المضافة
             </label>}</>}
           </div>
-          {ImgField({ img: recv.img, onImg: (img) => setRecv(r => ({ ...r, img })) })}
+          {ImgField({ img: recv.img, onImg: (img) => setRecv(r => r && ({ ...r, img })) })}
           {recv.po.lines.map((l, i) => {
             const rem = remOfLine(l);
             return (

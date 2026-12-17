@@ -230,9 +230,14 @@ node scripts/reserve-version.mjs "موضوع العمل"
 | v56.323 | ملغى (أُعيد الترقيم إلى v56.330) | claude/sales-orders | أوامر البيع والتسليم (بدل v56.300 الذي سبقه main v56.321) |
 | v56.330 | محجوز | claude/sales-orders | أوامر البيع والتسليم (بدل v56.323 الذي سبقه main v56.325) |
 | v56.335 | محجوز | claude/pr-preview | معاينة كاملة لكل طلب دمج على مشروع Firebase تجريبي منفصل |
+| v56.338 | محجوز | claude/doc-codes | رموز ترقيم MISC/BILL/INV |
 | v56.324 | محجوز | claude/att-server-verify | attendance suspicious-indicators report (R1 phase 1) |
 | v56.337 | محجوز | claude/att-server-verify | attendance suspicious-indicators report (R1 phase 1) — بدل v56.324 الذي سبقه الدمج |
 | v56.328 | ملغى (أُعيد الترقيم بعد main v56.330) | claude/po-merge-invoice | دمج عدة أوامر شراء لنفس المورد في فاتورة واحدة |
 | v56.333 | ملغى (أُعيد الترقيم بعد main v56.337) | claude/po-merge-invoice | دمج عدة أوامر شراء لنفس المورد في فاتورة واحدة (بدل v56.328 الذي سبقه main v56.330) |
 | v56.339 | محجوز | claude/po-merge-invoice | دمج أوامر الشراء في فاتورة واحدة (إعادة ترقيم 514) |
+| v56.340 | محجوز | claude/doc-codes | رموز ترقيم MISC/BILL/INV (بدل v56.338) |
+| v56.341 | محجوز | claude/att-server-p2 | attendance server-verified punch (R1 phase 2) |
+| v56.344 | محجوز | claude/doc-codes-2 | اختصار الترقيم ورمز فرع لفواتير نقاط البيع |
+| v56.345 | محجوز | claude/invoice-scan | قراءة الفواتير: QR ضريبي مجاني + PDF والكاميرا للقراءة الذكية |
 | v56.342 | محجوز | claude/cur-symbol | رمز الريال السعودي ورموز العملات الدولية للمبالغ (مفتاح مطفأ) |

@@ -6,6 +6,7 @@
 import React from 'react'; import { createRoot } from 'react-dom/client';
 import * as M0 from '../../App.jsx'; import { TenantBranding } from '../../mods/admin/TenantBranding.jsx';
 const M = { ...M0, TenantBranding };   /* v56.0: شاشة هوية المنشأة */
+import * as JC from '../../je-core.js';   // v56.338 codesStamp كما writeOps
 import { CSS } from '../../styles.js'; import { domI18n, setLangGlobal } from '../../i18n.js';
 import { setInfoTips, infoTipsOn } from '../../infotips.js';
 import { InfoTip, InfoNote } from '../../mods/ui/InfoTip.jsx';
@@ -77,7 +78,7 @@ function Live() {
   const itOn = infoTipsOn(g); React.useLayoutEffect(() => { if (itOn || !location.hash.includes('&itip')) setInfoTips(itOn); }, [itOn]);   // v56.86 كما في PlatformApp
   const [hv, setHv] = React.useState(c); window.hub = setHv;   // تنقّل بين المراكز مع بقاء البيانات
   // v56.0 (GAP-018): window.__cloudDown يحاكي تعذّر الوصول للسحابة (الحفظ يفشل بصدق كما في writeOps دون اتصال)
-  const commit = async (fn) => { if (window.__cloudDown) { window.__downTries = (window.__downTries || 0) + 1; return false; } const o = oRef.current; try { const nx0 = fn(JSON.parse(JSON.stringify(o))); const nx1 = ME[who].branchId ? nx0 : M.syncHrMarks(g, o, M.syncPoInbox(g, nx0));   /* v56.83: علامة شهر الرواتب كما writeOpsRaw */ const nx2 = M.dedupeSameId(o, M.assignVouchers(g, o, M.syncSaleMoves(g, o, nx1))); const sp = M.hrsSplitApply(g, o.hrSignDocs, nx2.hrSignDocs); const nx = sp.full ? { ...nx2, hrSignDocs: sp.after } : nx2;   /* v56.262 (H3d) كما commit */
+  const commit = async (fn) => { if (window.__cloudDown) { window.__downTries = (window.__downTries || 0) + 1; return false; } const o = oRef.current; try { const nx0 = fn(JSON.parse(JSON.stringify(o))); const nx1 = ME[who].branchId ? nx0 : M.syncHrMarks(g, o, M.syncPoInbox(g, nx0));   /* v56.83: علامة شهر الرواتب كما writeOpsRaw */ const nx2 = M.dedupeSameId(o, M.assignVouchers(g, o, M.syncSaleMoves(g, o, nx1))); const sp = M.hrsSplitApply(g, o.hrSignDocs, nx2.hrSignDocs); const nx = JC.codesStamp(o, sp.full ? { ...nx2, hrSignDocs: sp.after } : nx2, g, M.today());   /* v56.338 كما writeOps */   /* v56.262 (H3d) كما commit */
     // v49.1: الحارسان المركزيان كما في writeOps — الرصيد السالب والتكرار
     const ng = M.negStockChanges(g, o, nx); if (ng.length) { window.lastSay = 'لم يُحفظ — ' + M.negStockMsg(g, ng); return false; }
     if (M.opsrVoidBlock(ME[who].role, o, nx).length) { window.lastSay = 'لم يُحفظ — ' + M.OPSR_VOID_MSG; return false; }   // v56.76 قرار المالك (ب) كما writeOpsRaw
@@ -105,6 +106,8 @@ const SubCard = React.lazy(() => import('../../mods/admin/SubscriptionCard.jsx')
 // v51.5: لوحة مُكتسَب وصفحة التسجيل العام (الخادم يُحاكى بالتقاط /api/provider و/api/signup)
 const ProvC = React.lazy(() => import('../../mods/admin/ProviderConsole.jsx').then(m => ({ default: m.ProviderConsole })));
 const SignupP = React.lazy(() => import('../../mods/signup/SignupPage.jsx').then(m => ({ default: m.SignupPage })));
+// v56.341 (الجولة 2): #attkiosk — شاشة حساب «كشك الحضور» المخصص كما تعرضها القشرة للعضوية role=kiosk (kioskMem) — الخادم يُحاكى باعتراض /api/att
+const AttKioskP = React.lazy(() => import('../../mods/hr/AttKioskSrv.jsx').then(m => ({ default: m.AttKioskSrv })));
 // v56.5: بوابة الدخول — fbLogin بديلة تسجّل كل استدعاء ولا تنجح إلا بـ Right1234 (لا تجاوز للمصادقة)، وfbMfa بالرمز 123456 فقط
 function GateHost() {
   const [, force] = React.useState(0);
@@ -153,6 +156,7 @@ else if (kind === 'skel') el = React.createElement('div', { className: 'mz-motio
 else if (kind === 'gate') el = React.createElement(GateHost);
 else if (kind === 'live') el = React.createElement(Live);
 else if (kind === 'provider') el = React.createElement(React.Suspense, { fallback: null }, React.createElement(ProvC, { say: (m) => { window.lastSay = m; } }));
+else if (kind === 'attkiosk') el = React.createElement(React.Suspense, { fallback: null }, React.createElement(AttKioskP, { standalone: true, branchId: 'b1', branchName: '', onLogout: () => { window.__kioskOut = (window.__kioskOut || 0) + 1; } }));
 else if (kind === 'signup') el = React.createElement(React.Suspense, { fallback: null }, React.createElement(SignupP));
 else if (kind === 'subcard') el = React.createElement(React.Suspense, { fallback: null }, React.createElement(SubCard, { branches: 2, tenant: { id: 'c2', name: 'مطعم تجريبي', plan: 'pro', region: 'me-central2', status: 'active', firebase: { projectId: 'mithqal-c2' } } }));
 else { const P = { ...base, ops, scoped: ops, me: ME.admin, commit: async () => true, acctIntent: kind === 'acct' ? { v: a, ts: 1 } : null, invIntent: null };
