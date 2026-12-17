@@ -165,6 +165,8 @@ import * as P121 from './b104-so-flow.js';   // v56.300 أوامر البيع و
 parts.push(P121);
 import * as P155 from './b145-doc-codes.js';   // v56.338 الرموز الموحّدة MISC / BILL / INV (b145/P155)
 parts.push(P155);
+import * as P193 from './b193-inv-scan.js';   // v56.345 قراءة الفاتورة من الماسح والكاميرا وPDF + رمز QR الضريبي (b193/P193)
+parts.push(P193);
 import * as P130 from './b105-att-watch.js';   // v56.337 مؤشرات الحضور قبل اعتماد الرواتب (R1 المرحلة 1) (b105/P130)
 parts.push(P130);
 import * as P131 from './b106-att-srv.js';   // v56.341 الحضور المتحقق منه في الخادم (R1 المرحلة 2) (b106/P131)

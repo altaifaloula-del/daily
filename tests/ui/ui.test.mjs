@@ -13298,3 +13298,88 @@ test('v56.344 اختصار الترقيم في المالية + رمز لكل ف
     assert.equal(await p.evaluate(() => window.curOrg.branches.find(x => x.name === 'فرع الاختبار').posCode), 'RYD', 'يُعدَّل بحروف كبيرة');
     assert.deepEqual(errs, []); await ctx.close(); }
 });
+
+test('v56.345 قراءة الفاتورة من الماسح والكاميرا وPDF: رمز QR الضريبي يُقرأ على الجهاز بلا إرسال (مطفأ افتراضيًا)، والقراءة الذكية تستقبل صفحات الـPDF', async () => {
+  const { buildEngine } = await import('../build-engine.mjs'); const E = await buildEngine();
+  const { jsPDF } = await import('jspdf');
+  // فاتورة وهمية: رمز QR ضريبي (TLV) لمورد s1 بإجمالي 1,150 وضريبة 150 بتاريخ 2025-12-01
+  const tlv = (pairs) => Buffer.concat(pairs.map(([t, v]) => { const b = Buffer.from(String(v), 'utf8'); return Buffer.concat([Buffer.from([t, b.length]), b]); })).toString('base64');
+  const svg = E.qrSvg(tlv([[1, 'مؤسسة اللحوم الطازجة'], [2, '300111222300003'], [3, '2025-12-01T09:30:00'], [4, '1150.00'], [5, '150.00']]), { px: 260 });
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/Hub/admin/purchasing:suppliers');
+  const shot = await ctx.newPage();
+  await shot.setViewportSize({ width: 794, height: 1123 });
+  await shot.setContent('<html><body style="margin:0;background:#fff;font:16px sans-serif"><div style="padding:40px"><h2>فاتورة ضريبية — بيانات وهمية</h2><p>رقم الفاتورة INV-9 · لحم 1,000 + ضريبة 150 = 1,150</p></div><div style="position:absolute;right:40px;bottom:60px">' + svg + '</div></body></html>');
+  const page1 = await shot.screenshot({ type: 'png' });
+  await shot.setContent('<html><body style="margin:0;background:#fff;font:16px sans-serif"><div style="padding:40px"><h2>صفحة 2 — الشروط</h2></div></body></html>');
+  const page2 = await shot.screenshot({ type: 'png' }); await shot.close();
+  const pdfOf = (pages) => { const d = new jsPDF({ unit: 'pt', format: 'a4' }); pages.forEach((b, i) => { if (i) d.addPage(); d.addImage(b.toString('base64'), 'PNG', 0, 0, 595, 842); }); return Buffer.from(d.output('arraybuffer')); };
+  const png = { name: 'scan.png', mimeType: 'image/png', buffer: page1 };
+  const pdf = { name: 'scan.pdf', mimeType: 'application/pdf', buffer: pdfOf([page1, page2]) };
+  const blank = { name: 'x.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') };
+  const outside = []; p.on('request', r => { const u = r.url(); if (!['font', 'stylesheet'].includes(r.resourceType()) && !u.startsWith(new URL(base).origin) && !u.startsWith('data:') && !u.startsWith('blob:')) outside.push(u); });
+  const sent = []; await p.route('http://zatca.test/api/ai/invoice-read', r => { sent.push(JSON.parse(r.request().postData())); r.fulfill({ json: { result: { supplierName: 'مؤسسة اللحوم الطازجة', supplierVatNo: '300111222300003', invoiceNo: 'INV-9', date: '2025-12-01', currency: 'SAR', subtotal: 1000, vat: 150, total: 1150, lines: [], confidence: {}, notes: null } } }); });
+  await p.evaluate(() => { window.setOrg(g => ({ ...g, suppliers: (g.suppliers || []).map(x => x.id === 's1' ? { ...x, vatNo: '300111222300003' } : x) })); window.setOps(o => ({ ...o, invoices: [], stockMoves: [], whMoves: [] })); }); await p.waitForTimeout(300);
+  const file = '.modal input[aria-label="صورة فاتورة المورد"]';
+  const newInv = async () => { await p.locator('button', { hasText: 'فاتورة توريد جديدة' }).click(); await p.waitForTimeout(150); };
+  const cancel = async () => { await p.locator('.modal button', { hasText: 'إلغاء' }).first().click(); await p.waitForTimeout(150); };
+  // (1) مطفأ افتراضيًا: الملف يُرفق ولا يُبحث عن رمز ولا تظهر لوحة؛ زرا الملف والكاميرا ظاهران
+  await newInv();
+  assert.equal(await p.locator('.modal [data-docfile]').count(), 1); assert.equal(await p.locator('.modal [data-doccam] input[capture="environment"]').count(), 1);
+  assert.match(await p.locator('.modal [data-docfile] input').getAttribute('accept'), /application\/pdf/);
+  await p.setInputFiles(file, png); await p.waitForTimeout(1500);
+  assert.equal(await p.locator('[data-qrsrc], [data-qrmiss]').count(), 0, 'مطفأ');
+  await cancel();
+  // (2) التفعيل من إعدادات المشتريات يُحفظ في purchaseCfg.qrRead
+  await p.locator('button', { hasText: 'أوامر الشراء' }).first().click(); await p.waitForTimeout(200);
+  await p.locator('button', { hasText: '⚙ الإعدادات' }).first().click(); await p.waitForTimeout(150);
+  const cb = p.locator('[data-qrcfg] input[type=checkbox]'); assert.equal(await cb.isChecked(), false);
+  assert.match(await p.locator('[data-qrcfg]').innerText(), /لا يُرسل شيء خارجه/);
+  await cb.check(); await p.locator('.modal button', { hasText: 'حفظ' }).click(); await p.waitForTimeout(250);
+  assert.equal(await p.evaluate(() => window.curOrg.purchaseCfg.qrRead), true);
+  assert.equal(await p.evaluate(() => window.curOrg.purchaseCfg.aiRead === true), false, 'الذكي لم يُفعَّل');
+  await p.locator('button', { hasText: 'فواتير الموردين الآجلة' }).first().click(); await p.waitForTimeout(200);
+  // (3) صورة ممسوحة ⇒ مقترح من الرمز: المورد مطابق بالرقم الضريبي، والتطبيق يملأ المورد والتاريخ بعلامة «مقترح»
+  await newInv(); await p.setInputFiles(file, png);
+  await p.waitForSelector('[data-qrsrc]', { timeout: 15000 });
+  const panel = await p.locator('[data-aipanel]').innerText();
+  assert.match(panel, /مقروء من رمز QR الضريبي على جهازك/); assert.match(panel, /مطابق بالرقم الضريبي/); assert.match(panel, /1,150|1150/);
+  assert.equal(await p.locator('[data-aiwarncode]').count(), 0);
+  assert.match(await p.locator('[data-qrnoproof]').innerText(), /لا يثبت صحة الفاتورة/);
+  await p.locator('[data-aiapply]').click(); await p.waitForTimeout(200);
+  assert.equal(await p.locator('.modal input[type=date]').first().inputValue(), '2025-12-01');
+  assert.equal(await p.locator('[data-aisug="date"]').count(), 1);
+  // الحفظ بالمسار المعتاد يسجّل أثر القراءة بمصدرها
+  await p.locator('.modal input.inp').nth(0).fill('INV-9');
+  await p.selectOption('select[aria-label="صنف البند 1"]', 'i1'); await p.fill('input[aria-label="كمية البند 1"]', '25'); await p.fill('input[aria-label="سعر البند 1"]', '40');
+  await p.locator('.modal [data-pm="credit"]').click(); await p.locator('.modal button', { hasText: 'تسجيل الفاتورة' }).click(); await p.waitForTimeout(300);
+  const saved = await p.evaluate(() => { const i = window.cur.invoices[0]; return i && { sup: i.supplierId, date: i.date, src: i.aiRead && i.aiRead.src, applied: i.aiRead && i.aiRead.applied }; });
+  assert.deepEqual(saved, { sup: 's1', date: '2025-12-01', src: 'qr', applied: ['supplierId', 'date', 'taxable'] });
+  await p.evaluate(() => window.setOps(o => ({ ...o, invoices: [] }))); await p.waitForTimeout(200);
+  // (4) PDF من الماسح (صفحتان) ⇒ الرمز يُقرأ من الصفحة الأولى، وشارة عدد الصفحات
+  await newInv(); await p.setInputFiles(file, pdf);
+  await p.waitForSelector('[data-qrsrc]', { timeout: 20000 });
+  assert.match(await p.locator('.modal [data-docpages]').innerText(), /2 صفحات/);
+  await cancel();
+  // (4ب) مراجعة الجودة: PDF ممسوح بالأبيض والأسود (CCITT، يحتاج مكتبة فك الصور WASM من الموقع نفسه) ⇒ يُرسم ويُقرأ رمزه
+  const bw = { name: 'scan-bw.pdf', mimeType: 'application/pdf', buffer: fs.readFileSync(path.join(root, 'tests', 'ui', 'scan-bw.pdf')) };
+  await newInv(); await p.setInputFiles(file, bw);
+  await p.waitForSelector('[data-qrsrc]', { timeout: 20000 });
+  await cancel();
+  // (4ج) الإلغاء أثناء المعالجة لا يعيد فتح النموذج
+  await newInv(); await p.setInputFiles(file, pdf); await cancel(); await p.waitForTimeout(4000);
+  assert.equal(await p.locator('.modal').count(), 0, 'النموذج لا يعود بعد الإلغاء');
+  // (5) صورة بلا رمز ⇒ تنبيه هادئ ولا لوحة
+  await newInv(); await p.setInputFiles(file, blank); await p.waitForSelector('[data-qrmiss="none"]', { timeout: 10000 });
+  assert.equal(await p.locator('[data-aipanel]').count(), 0);
+  await cancel();
+  assert.deepEqual(outside, [], 'لا طلب خارج الجهاز أثناء قراءة الرمز');
+  // (6) القراءة الذكية بمفتاحها: صفحات الـPDF تُرسل صورًا (الأولى + more)
+  await p.evaluate(() => window.setOrg(g => ({ ...g, purchaseCfg: { ...(g.purchaseCfg || {}), aiRead: true } }))); await p.waitForTimeout(300);
+  await newInv(); await p.setInputFiles(file, pdf); await p.waitForSelector('[data-airead]', { timeout: 20000 });
+  await p.locator('[data-airead]').click(); await p.waitForTimeout(600);
+  assert.equal(sent.length, 1); assert.deepEqual(Object.keys(sent[0]).sort(), ['image', 'more']); assert.equal(sent[0].more.length, 1);
+  assert.match(sent[0].image, /^data:image\/jpeg;base64,/);
+  assert.ok((sent[0].image.length + sent[0].more[0].length) * 3 / 4 < 2.5 * 1024 * 1024, 'ضمن حد الخادم');
+  assert.equal(await p.evaluate(() => window.cur.invoices.length), 0, 'المقترح لا يحفظ');
+  assert.deepEqual(errs, []); await ctx.close();
+});

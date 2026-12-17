@@ -6111,7 +6111,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.344';
+const APP_VER = 'v56.345';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -6174,7 +6174,8 @@ export { FL_START, flOn, flKey, flNo, flLines, flRecord, flScope, flCompare, flL
 export { FL_GROUPS, flLvl, flGroupOf, flUnclassified, flReversalOf, flCorrect };   // v56.11 D3
 export { flReadOn, flEntriesOf, flBalDiff, flDayBefore };   // v56.14 D4
 export { ctlBarOn };
-export { AI_INV_ROLES, AI_INV_FIELDS, AI_INV_FIELD_AR, aiInvOn, aiInvCheck, aiInvSim, aiInvEdited };   // v56.55 البند F — قراءة فاتورة المورد كمقترح
+export { AI_INV_ROLES, AI_INV_FIELDS, AI_INV_FIELD_AR, aiInvOn, aiInvCheck, aiInvSim, aiInvEdited };
+export { qrReadOn, zatcaQrParse, AI_INV_MAX_PAGES };   // v56.345 قراءة رمز QR الضريبي على الجهاز   // v56.55 البند F — قراءة فاتورة المورد كمقترح
 export { AI_SVC_MAX_ACCS, AI_SVC_ACC_RE, AI_SVC_CTL, aiSvcCtl, aiSvcAccList, aiSvcLastAcc, aiSvcCheck, aiSvcLinesEdited };   // v56.57 — قراءة فاتورة الخدمات والمصروفات كمقترح
 export { mktCtlOn, mktCanExport, mktCanExportAll, mktUndoPending };   // v56.35
 export { loyMonthAdj, posLoyOpening, posMisLoyRanges, posMisLoyFrom, posMisLoyAt, posGlNote };   // v56.33
@@ -15446,6 +15447,35 @@ function aiInvCheck(read, ctx) {
 }
 /** حقول النموذج المقترحة التي عُدّلت بعد التطبيق (للسجل aiRead.edited) — vals قيم التطبيق، cur القيم عند الحفظ */
 const aiInvEdited = (applied, vals, cur) => (Array.isArray(applied) ? applied : []).filter(k => String(((vals || {})[k]) ?? '') !== String(((cur || {})[k]) ?? ''));
+/* v56.345 — قراءة رمز QR الضريبي (فاتورة) على جهاز المستخدم كـ«مقترح» (docs/finance/07-AI-INVOICE-READ.md §16).
+   لا يُرسل شيء خارج الجهاز. الرمز Base64 لحقول TLV: 1 اسم البائع، 2 رقمه الضريبي، 3 وقت الفاتورة، 4 الإجمالي شامل الضريبة، 5 الضريبة (وما بعدها حقول المرحلة الثانية: بصمة وتوقيع).
+   الناتج بشكل رد القراءة الذكية نفسه كي يمر بفحوص aiInvCheck نفسها ولوحة المقترح نفسها؛ رقم الفاتورة والبنود ليست في الرمز فتبقى فارغة. المفتاح purchaseCfg.qrRead (مطفأ افتراضيًا). */
+const AI_INV_MAX_PAGES = 3;   // صفحات المستند الواحد للقراءة الذكية — نسخة الخادم في server-aiinv.js وscan-read.js (اختبار انجراف)
+const qrReadOn = (org) => !!(((org || {}).purchaseCfg) || {}).qrRead;
+const QR_B64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
+function zatcaQrParse(text) {
+  const t = typeof text === 'string' ? text.replace(/\s+/g, '') : '';
+  if (t.length < 16 || t.length > 4000 || t.length % 4 !== 0 || !QR_B64_RE.test(t)) return null;
+  let b; try { const bin = atob(t); b = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i); } catch { return null; }
+  const tags = {}; let i = 0;
+  while (i < b.length) { if (i + 2 > b.length) return null; const tg = b[i], ln = b[i + 1]; if (tg < 1 || i + 2 + ln > b.length) return null; if (!(tg in tags)) tags[tg] = b.slice(i + 2, i + 2 + ln); i += 2 + ln; }
+  if (![1, 2, 3, 4, 5].every(k => tags[k] && tags[k].length)) return null;
+  let dec; try { dec = new TextDecoder('utf-8', { fatal: true }); } catch { return null; }
+  const S = {}; try { [1, 2, 3, 4, 5].forEach(k => { S[k] = memoClean(dec.decode(tags[k])); }); } catch { return null; }   // المنظِّف نفسه لنص المستخدم (ش-2)
+  const vatNo = normDigits(S[2]).replace(/\D/g, '');
+  // الفاصلة العشرية (1150,00) تُعامل فاصلة عشرية لا فاصل آلاف — وإلا تضاعف المبلغ 100 مرة
+  const amt = (v) => { const x = normDigits(v).replace(/\s/g, ''); return aiInvNum(/^\d+,\d{1,2}$/.test(x) ? x.replace(',', '.') : /^\d{1,3}(\.\d{3})+,\d{1,2}$/.test(x) ? x.replace(/\./g, '').replace(',', '.') : x); };   // 1.150,00 الأوروبية
+  const total = amt(S[4]), vat = amt(S[5]);
+  // إجمالي صفر أو سالب أو ضريبة سالبة ⇒ لا مقترح (المبالغ في رمز الفاتورة والإشعار موجبة)
+  if (!vatNo || total == null || vat == null || total <= 0 || vat < 0 || vat > total) return null;   // الضريبة أكبر من الإجمالي ⇒ صافٍ سالب: لا مقترح
+  // التاريخ: إن حمل الوقت منطقة زمنية (Z أو ±hh:mm) يُحوَّل إلى توقيت السعودية (+3) ثم يؤخذ اليوم؛ بغيرها يؤخذ اليوم كما كُتب
+  const ts = normDigits(S[3]).slice(0, 40); let date = null;
+  const m = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)(Z|[+-]\d{2}:?\d{2})?)?$/.exec(ts);
+  if (m) { if (m[3]) { const d = new Date(m[1] + 'T' + (m[2].length === 5 ? m[2] + ':00' : m[2]) + (m[3] === 'Z' ? 'Z' : m[3].replace(/^([+-]\d{2})(\d{2})$/, '$1:$2'))); if (!isNaN(d)) date = new Date(d.getTime() + 3 * 3600000).toISOString().slice(0, 10); }
+    else date = m[1]; }
+  return { supplierName: S[1].slice(0, 200) || null, supplierVatNo: vatNo.slice(0, 20), invoiceNo: null, date, currency: 'SAR',
+    subtotal: Math.round((total - vat) * 100) / 100, vat, total, lines: [], confidence: {}, notes: null, qrTime: ts || null, phase2: [6, 7, 8, 9].some(k => tags[k]) };
+}
 /* v56.57 — قراءة «فاتورة الخدمات والمصروفات» بالذكاء الاصطناعي كـ«مقترح» (قرار المالك 2026-11-27، docs/finance/07-AI-INVOICE-READ.md).
    المفتاح نفسه purchaseCfg.aiRead والأدوار نفسها AI_INV_ROLES (النموذجان يفتحهما الشرط نفسه canPay في تطبيق المشتريات — اختبار انجراف).
    aiSvcCheck نقية وحتمية: كل فحوص aiInvCheck على الرأس، وفوقها البنود: الضريبة مقابل المبلغ، مجموع البنود مقابل الصافي والإجمالي،
