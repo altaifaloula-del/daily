@@ -43,7 +43,8 @@ export function outcomeOf(r, kind) {
   return 'NETWORK';   // انقطاع، مهلة، 401/303/429/5xx… يبقى في الطابور ويُعاد بالنص نفسه (مع تنبيه للحالتين الأوليين)
 }
 /** تنبيه إعداد لا يحلّه التكرار: 401 شهادة الجهاز منتهية أو ملغاة، 303 الاعتماد موقوف لدى المنصة (يُبلَّغ بدله) */
-export const alertOf = (r) => !r ? '' : r.status === 401 ? 'csid' : r.status === 303 ? 'clearance-off' : '';
+// v56.343: 409 = المنصة استلمت هذا المستند سابقًا (ضاع ردها الأول) — يبقى معلّقًا بتنبيه مطابقة، ولا يُعاد إرساله من الشاشة
+export const alertOf = (r) => !r ? '' : r.status === 401 ? 'csid' : r.status === 303 ? 'clearance-off' : r.status === 409 ? 'already-submitted' : '';
 /** حدود المستند قبل الحجز */
 export function sizeProblems(d) {
   const p = []; const L = Array.isArray(d.lines) ? d.lines : [];
@@ -54,7 +55,7 @@ export function sizeProblems(d) {
   if (JSON.stringify(d.buyer || {}).length > 2000) p.push('بيانات المشتري أطول من المسموح');
   return p;
 }
-const msgsOf = (r) => { const v = r && r.json && r.json.validationResults; return v ? [...(v.errorMessages || []), ...(v.warningMessages || [])].slice(0, 10).map(m => ({ type: m.type || '', code: m.code || '', message: String(m.message || '').slice(0, 300) })) : []; };
+const msgsOf = (r) => { const v = r && r.json && r.json.validationResults; return v ? [...(v.errorMessages || []), ...(v.warningMessages || [])].slice(0, 10).map(m => ({ type: m.type || '', code: m.code || '', category: m.category || '', message: String(m.message || '').slice(0, 300) })) : []; };
 const stampOf = (xml) => { const m = /<cbc:IssueDate>(\d{4}-\d{2}-\d{2})<\/cbc:IssueDate><cbc:IssueTime>(\d{2}:\d{2}:\d{2})<\/cbc:IssueTime>/.exec(String(xml || '')); return m ? { issueDate: m[1], issueTime: m[2] } : null; };
 const qrOf = (xml) => { const m = /<cbc:ID>QR<\/cbc:ID><cac:Attachment><cbc:EmbeddedDocumentBinaryObject[^>]*>([^<]+)</.exec(String(xml || '')); return m ? m[1] : ''; };
 
@@ -76,9 +77,10 @@ export function makeIssuer({ store, loadOrg, vaultOf, api = { reportInvoice, cle
     let r; try { r = await (kind === 'simplified' ? api.reportInvoice : api.clearInvoice)(env, auth, { xml, hash, uuid }); } catch { r = null; }
     const status = outcomeOf(r, kind);
     const cleared = status === 'CLEARED' && r.json && typeof r.json.clearedInvoice === 'string' ? Buffer.from(r.json.clearedInvoice, 'base64').toString('utf8') : null;
-    const { state } = await store.result(t, ref, uuid, status, cleared ? { clearedXml: cleared } : {});
-    const alert = alertOf(r);
-    return { state, messages: msgsOf(r), ...(alert ? { alert } : {}), ...(cleared ? { clearedXml: cleared } : {}) };
+    const alert = alertOf(r), messages = msgsOf(r);
+    // v56.343: سبب آخر محاولة يُحفظ مع المستند (رسائل المنصة، رمز HTTP، التنبيه) لتعرضه شاشة المتابعة
+    const { state } = await store.result(t, ref, uuid, status, { ...(cleared ? { clearedXml: cleared } : {}), msgs: messages, http: (r && Number(r.status)) || 0, alert });
+    return { state, messages, ...(alert ? { alert } : {}), ...(cleared ? { clearedXml: cleared } : {}) };
   }
   /** ما يُعاد للطالب: الضريبية لا QR ولا تسليم قبل الاعتماد، وبعده من نص المنصة المختوم؛ المرفوض لا يُسلَّم */
   const view = (kind, state, ownXml, clearedXml) => {
@@ -92,6 +94,25 @@ export function makeIssuer({ store, loadOrg, vaultOf, api = { reportInvoice, cle
     async initChain(t, { env, branchId }) {
       const { ref } = await device(t, env, branchId);
       return store.init(t, ref);
+    },
+    /** v56.343 — شاشة المتابعة: مستندات تحتاج انتباهًا لجهاز الفرع في البيئة (قراءة فقط) */
+    async monitor(t, { env, branchId }) {
+      const { ref } = await device(t, env, branchId);
+      return store.monitor(t, ref);
+    },
+    /** v56.343 — إعادة إرسال مستند معلّق (في الطابور) بالنص الموقّع نفسه ورقمه نفسه — لا مستند جديد ولا توقيع جديد */
+    async resend(t, { env, branchId, uuid }) {
+      if (!UUID_RE.test(String(uuid || ''))) throw err('uuid', 'معرّف المستند ليس UUID');
+      const { egs, ref } = await device(t, env, branchId);
+      const prev = await store.signed(t, ref, uuid);
+      if (!prev) throw err('not-found', 'المستند غير موجود في سلسلة هذا الجهاز', 404);
+      if (prev.state !== 'queued') throw err('not-queued', 'المستند ليس معلّقًا (حالته: ' + prev.state + ') — لا يُعاد إرساله', 409);
+      if (prev.alert === 'already-submitted') throw err('already-submitted', 'المنصة استلمت هذا المستند سابقًا — طابِق حالته في بوابة «فاتورة» قبل أي إرسال', 409);
+      const sec = secrets(t, env, egs);
+      // قفل إرسال قصير داخل معاملة: لا إرسالان متزامنان للمستند نفسه
+      try { await store.lease(t, ref, uuid); } catch (e) { if (e && e.code === 'busy') throw err('busy', String(e.message).replace(/^busy: /, ''), 409); if (e && e.code === 'not-queued') throw err('not-queued', 'المستند لم يعد معلّقًا — حدّث الشاشة', 409); throw e; }
+      const o = await send(t, ref, uuid, env, sec, prev.kind, prev.xml, prev.hash);
+      return { uuid, icv: prev.icv, state: o.state, messages: o.messages, ...(o.alert ? { alert: o.alert } : {}), ...view(prev.kind, o.state, prev.xml, o.clearedXml) };
     },
     async issue(t, { env, branchId, uuid, doc }) {
       if (!UUID_RE.test(String(uuid || ''))) throw err('uuid', 'معرّف المستند ليس UUID');
@@ -164,6 +185,17 @@ export function mountZatcaIssue(app, { env = process.env, express, requireMember
     try { const r = await issuer.issue(t, { env: b.env, branchId: b.branchId, uuid: b.uuid, doc: b.doc });
       log.log('zatca/issue', t.id, b.env, b.branchId, r.icv, r.state); res.json(r); }
     catch (e) { fail(res, t, 'issue', e); }
+  });
+  // v56.343 — شاشة المتابعة: قراءة المعلّق والمرفوض، وإعادة إرسال المعلّق بالنص نفسه (المفوَّضون فقط، المحاكاة وبيئة المطورين)
+  app.get('/api/zatca/monitor', requireMember, feat, lim, async (req, res) => {
+    const t = guard(req, res); if (!t) return; const q = req.query || {};
+    try { res.json(await issuer.monitor(t, { env: String(q.env || ''), branchId: String(q.branchId || '') })); } catch (e) { fail(res, t, 'monitor', e); }
+  });
+  app.post('/api/zatca/resend', requireMember, feat, lim, json, async (req, res) => {
+    const t = guard(req, res); if (!t) return; const b = req.body || {};
+    try { const r = await issuer.resend(t, { env: b.env, branchId: b.branchId, uuid: b.uuid });
+      log.log('zatca/resend', t.id, b.env, b.branchId, r.icv, r.state); res.json(r); }
+    catch (e) { fail(res, t, 'resend', e); }
   });
   return true;
 }

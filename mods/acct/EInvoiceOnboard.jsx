@@ -4,6 +4,8 @@
 import React, { useState, useEffect } from 'react';
 import { QrCode, Check, X, ShieldCheck, Lock, AlertTriangle, PenLine, Store } from 'lucide-react';
 import { Field, Modal, ROLES, aiHeaders, arDate, nowISO } from '../../App.jsx';
+import { ZatcaMonitor } from './ZatcaMonitor.jsx';
+import { zatcaMonEnabled } from './zatca-mon-flag.js';
 
 const ENV_AR = { sandbox: 'بيئة المطورين (تجربة)', simulation: 'المحاكاة (فحص الامتثال)', production: 'التشغيل الفعلي' };
 const CAN_ROLES = ['system_admin', 'general_management', 'head_office'];
@@ -75,6 +77,13 @@ export function EInvoiceOnboard({ org, me, commitOrg, say }) {
     setReg(x => ({ ...x, busy: false, otp: '', res }));
   };
 
+  // v56.343: شاشة المتابعة — مطفأة ما لم تُفعَّل صراحةً (org.zatcaMon.on)، وللمفوَّضين فقط
+  const monOn = zatcaMonEnabled(org);
+  const toggleMon = async () => {
+    const on = !monOn;
+    const ok = await commitOrg(d => ({ ...d, zatcaMon: { ...(d.zatcaMon || {}), on } }), { actionType: 'update', targetType: 'settings', targetId: 'zatcaMon', need: 'edit', title: on ? 'تفعيل متابعة فواتير «فاتورة»' : 'إيقاف متابعة فواتير «فاتورة»', details: on ? 'تفعيل' : 'إيقاف' });
+    if (ok) say(on ? 'فُعّلت المتابعة ✓' : 'أُوقفت المتابعة');
+  };
   const vaultOk = srv && srv.vault;
   const now = Date.now();
   const devices = branches.map(branch => {
@@ -146,7 +155,13 @@ export function EInvoiceOnboard({ org, me, commitOrg, say }) {
           {!branches.length && <div className="empty">لا فروع.</div>}
         </div>
         {!can && <div className="note" style={{ marginTop: 8 }}>تسجيل الأجهزة للمفوَّضين: مسؤول النظام أو المكتب الرئيسي.</div>}
+        {can && <div className="row" style={{ gap: 8, marginTop: 8, alignItems: 'center', flexWrap: 'wrap' }} data-zmon-toggle={monOn ? 'on' : 'off'}>
+          <small style={{ color: 'var(--dim)' }}>متابعة الفواتير المرسلة إلى «فاتورة» (تجريبية — المحاكاة فقط):</small>
+          <button className="btn sm gh" onClick={toggleMon}>{monOn ? 'إيقاف المتابعة' : 'تفعيل المتابعة'}</button>
+        </div>}
       </div>
+
+      {monOn && can && <ZatcaMonitor org={org} env={env} base={base} say={say} />}
 
       {reg && <Modal title={'تسجيل جهاز ' + reg.b.name} icon={Lock} onClose={() => !reg.busy && setReg(null)}
         foot={reg.res && reg.res.ok ? <button className="btn pri" onClick={() => setReg(null)}><Check size={14} />تم</button>
