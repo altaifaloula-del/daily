@@ -49,8 +49,10 @@ test('(1) نص الرسالة: عربي، يذكر السبب والرمز، و�
   assert.equal(denyText('inactive'), 'لا صلاحية — العضوية غير نشطة (رمز: inactive)');
   assert.equal(denyText('policy-read-403'), 'لا صلاحية — تعذّرت قراءة سياسة الدخول بخطوتين (رمز: policy-read-403)');
   assert.equal(denyText(''), 'لا صلاحية — العضوية غير نشطة أو الجلسة منتهية');
-  const src = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
-  assert.match(src, /verifyMember\(m\[1\]\.trim\(\), info\)/); assert.match(src, /denyText\(info\.why\)/);
+  // v56.341: البوابة في server-auth.js (memberGate)، وserver.js يمرّر verifyMember إليها
+  const src = fs.readFileSync(new URL('../server-auth.js', import.meta.url), 'utf8');
+  assert.match(src, /verify\(m\[1\]\.trim\(\), info\)/); assert.match(src, /denyText\(info\.why\)/);
+  assert.match(fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8'), /memberGate\(\{ verify: \(tok, info\) => verifyMember\(tok, info\)/);
 });
 
 const pi = { id: 'inv1', supplierId: 's1', invoiceNo: 'A-1', date: '2026-11-10', amount: 115, vatAmt: 15, paidAmount: 0 };

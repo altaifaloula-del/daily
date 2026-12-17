@@ -27,7 +27,7 @@ export function JeApp({ me, pulse, list, noOf, accName, brName, locked, wfOf, ac
   const kL = (k) => L(JE_KIND[k].ar, JE_KIND[k].en);
   const titleOf = (r) => r.title || (r.opening ? L('قيد افتتاحي', 'Opening entry') : L('قيد يدوي', 'Manual entry'));
   const defs = useMemo(() => ({
-    fields: { title: r => [r.title, ...(jmOn ? (r.lines || []).map(l => l.memo || '') : [])].filter(Boolean).join(' '), no: r => [r._no, r._no0].join(' '), acc: r => (r.lines || []).map(l => l.code + ' ' + (accName(l.code) || '') + ' ' + TX(accName(l.code) || '')).join(' '), by: r => [r.by, r.approvedBy].filter(Boolean).join(' ') },
+    fields: { title: r => [r.title, ...(jmOn ? (r.lines || []).map(l => l.memo || '') : [])].filter(Boolean).join(' '), no: r => [r._no, r._no0, r.jeNo || ''].join(' '), acc: r => (r.lines || []).map(l => l.code + ' ' + (accName(l.code) || '') + ' ' + TX(accName(l.code) || '')).join(' '), by: r => [r.by, r.approvedBy].filter(Boolean).join(' ') },
     fieldsMeta: { title: { ar: 'البيان', en: 'Description' }, no: { ar: 'رقم القيد', en: 'Entry no.' }, acc: { ar: 'الحساب', en: 'Account' }, by: { ar: 'المُدخل أو المعتمد', en: 'Entered or approved by' } },
     filters: [
       { id: 'recent', grp: 'dt', ar: 'آخر 30 يومًا', en: 'Last 30 days', test: r => withinDays(r.date, td, 30) },

@@ -4,7 +4,10 @@ import { Clock, Wallet, AlertTriangle, Fingerprint, Scale, Printer, Download, Ch
 import { Kpi, LOCK_MSG, ROLES, defaultHrPolicies, makeXlsx, money, nowISO, otFromAttendance, otRateOf, periodLocked, printA4, rolePost, sum, uid } from '../../App.jsx';
 import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
 import { fiHeld, fiVoided, FI_MONTH_MSG } from '../../App.jsx';   // v56.79 قرار المالك O1: الخصم/الإضافي/المكافأة يثبت بصرف رواتب شهره
-import { attToday } from '../../App.jsx';   // v56.87: شهر الرياض افتراضيًا (كشهر الوردية attMonth)
+import { attToday } from '../../App.jsx';
+import { attHold, attGoneOf, attSrvOn, attPastHidOf } from '../../App.jsx';   // v56.341 (الجولة 2، ش5/ش6/م3): حجب الاعتماد عند تعذّر قراءة الحضور عبر الخادم، وتنبيه تغيّر تاريخ ما قبل التفعيل
+/** D8: صيغة العدد مع «يوم» */
+const dayWord = (n) => n === 1 ? 'يوم واحد' : n === 2 ? 'يومان' : n >= 3 && n <= 10 ? n + ' أيام' : n + ' يومًا';   // v56.87: شهر الرياض افتراضيًا (كشهر الوردية attMonth)
 
 export function OvertimeSheet({ org, ops, me, myBranches, scoped, commit, commitOrg, say }) {
   const [month, setMonth] = useState(attToday().slice(0, 7));   // v56.87 (إصلاح v56.83): لا شهر الجهاز
@@ -33,6 +36,11 @@ export function OvertimeSheet({ org, ops, me, myBranches, scoped, commit, commit
     return { e, R, att, hours, amount: r2(hours * R.rate), postedH, postedAmt, isPosted: p.length > 0, src, note: (ed && ed.note) ?? ((p[0] || {}).note || ''), overCap: cap > 0 && hours > cap };
   });
   const totH = r2(sum(rows, r => r.hours)), totA = r2(sum(rows, r => r.amount));
+  // ش5/م3: فرع تعذّرت قراءة وضعه أو أحداثه من الخادم ⇒ لا اعتماد (الأرقام قد تكون ناقصة أو من ملف لا يُوثق به)
+  const holds = brs.filter(b => (!bf || b.id === bf)).map(b => ({ b, why: attHold(b.id) })).filter(x => x.why);
+  const goneL = brs.filter(b => (!bf || b.id === bf) && attSrvOn(b.id) && attGoneOf(b.id) > 0).map(b => ({ b, n: attGoneOf(b.id) }));
+  const pastHidL = brs.filter(b => (!bf || b.id === bf) && !attSrvOn(b.id) && !attHold(b.id) && attPastHidOf(b.id) > 0).map(b => ({ b, n: attPastHidOf(b.id) }));   // الجولة 6: لا استبعاد صامت بعد الإطفاء
+  const heldIds = new Set(holds.map(x => x.b.id));
   const dirty = rows.some(r => !r.isPosted ? r.hours > 0 : (Math.abs(r.hours - r.postedH) > 0.001 || Math.abs(r.amount - r.postedAmt) > 0.005));
   const brName = (id) => ((org.branches || []).find(b => b.id === id) || {}).name || '';
   const setBasis = async (v) => {
@@ -40,6 +48,7 @@ export function OvertimeSheet({ org, ops, me, myBranches, scoped, commit, commit
   };
   const post = async () => {
     if (!canPost) return say('اعتماد الإضافي صلاحية الإدارة/المحاسبة', 'no');
+    if (holds.length) return say(holds[0].why + ' — ' + holds.map(x => x.b.name).join('، '), 'no');
     if (accrualPosted) return say('استحقاق رواتب ' + month + ' مُرحّل — لا يُعدّل الإضافي بعده', 'no');
     if (periodLocked(org, month + '-28')) return say(LOCK_MSG(month + '-28'), 'no');
     const ids = new Set(emps.map(e => e.id));
@@ -80,6 +89,13 @@ export function OvertimeSheet({ org, ops, me, myBranches, scoped, commit, commit
         </select>
         <span className={'badge ' + (locked ? 'b-dim' : posted.length ? 'b-mint' : 'b-amber')}>{accrualPosted ? 'مقفل — استحقاق الشهر مُرحّل' : locked ? 'الشهر مقفل محاسبيًا' : posted.length ? 'معتمد ومضاف للمسير' + (dirty ? ' · توجد تعديلات غير معتمدة' : '') : 'مسودة — غير معتمد'}</span>
       </div>
+      {holds.map(x => <div key={x.b.id} className="card" role="alert" data-ot-hold={x.b.id} style={{ padding: 12, border: '1px solid var(--rose)', color: 'var(--rose)', fontWeight: 700 }}><AlertTriangle size={15} /> <span data-noi18n>{x.b.name}</span>: {x.why}</div>)}
+      {goneL.map(x => <div key={x.b.id} className="card" role="alert" data-ot-pre-gone={x.b.id} style={{ padding: 12, border: '1px solid var(--rose)' }}>
+        <b style={{ color: 'var(--rose)' }}><AlertTriangle size={15} /> {'تنبيه: أحداث حضور من قبل التفعيل تغيّرت أو حُذفت في ملف الفرع'}</b>
+        <div style={{ fontSize: 12.5, marginTop: 4 }}><span data-noi18n>{x.b.name}</span> — <span>{'عدد الأحداث:'}</span> <span className="num">{x.n}</span> — <span>{'لا تدخل الرواتب (تُستبعد) — راجعها مع المركز.'}</span></div></div>)}
+      {pastHidL.map(x => <div key={x.b.id} className="card" role="alert" data-ot-past-hid={x.b.id} style={{ padding: 12, border: '1px solid var(--rose)' }}>
+        <b style={{ color: 'var(--rose)' }}><AlertTriangle size={15} /> {'تنبيه: أحداث حضور في ملف الفرع داخل فترة تفعيل الحضور عبر الخادم أُضيفت أو عُدّلت بعد التفعيل'}</b>
+        <div style={{ fontSize: 12.5, marginTop: 4 }}><span data-noi18n>{x.b.name}</span> — <span>{'عدد الأحداث:'}</span> <span className="num">{x.n}</span> — <span>{'لا تدخل الرواتب (تُستبعد) وتبقى في الملف كما هي — راجعها مع المركز.'}</span></div></div>)}
       {!pol.overtimeEnabled && <div className="note">⚠ احتساب العمل الإضافي غير مفعّل في سياسات الموارد البشرية — المسير يعمل للمراجعة والإعداد، وفعّله من «السياسات والأدوار».</div>}
       <div className="grid g4">
         <Kpi label="ساعات الإضافي" value={String(totH)} sub={rows.filter(r => r.hours > 0).length + ' موظف'} icon={Clock} color="#D9A83E" />
@@ -122,7 +138,7 @@ export function OvertimeSheet({ org, ops, me, myBranches, scoped, commit, commit
                 <td className="is-amt"><span className="num">{r.R.hBasic.toFixed(2)}</span></td>
                 <td className="is-amt"><span className="num">{r.R.hActual.toFixed(2)}</span></td>
                 <td className="is-amt"><span className="num" style={{ fontWeight: 700 }}>{r.R.rate.toFixed(2)}</span></td>
-                <td className="is-amt"><span className="num">{r.att.hours}</span>{r.att.offH > 0 && <div style={{ fontSize: 10.5, color: 'var(--faint)' }}>منها راحة {r.att.offH}</div>}{r.att.open > 0 && <div style={{ fontSize: 10.5, color: 'var(--amber)' }}>{r.att.open} بلا انصراف</div>}{(r.att.review || []).length > 0 && (() => { const ls = r.att.review.map(x => x.day + ' (' + Math.round(x.mins / 6) / 10 + ' س)').join('، ');   /* v56.83 (مراجعة التصميم 1/2): نص واحد يُترجم، والمدة ظاهرة لا في title وحده */
+                <td className="is-amt"><span className="num">{r.att.hours}</span>{heldIds.has(r.e.branchId) && <div style={{ fontSize: 10.5, color: 'var(--rose)', fontWeight: 700 }} data-ot-held={r.e.id}>{'محجوب — تعذّرت قراءة الحضور'}</div>}{r.att.manual > 0 && <div style={{ fontSize: 10.5, color: 'var(--amber)', fontWeight: 700 }} data-ot-manual={r.e.id} title={'أيام فيها إدخال يدوي عبر الخادم (بسبب مسجّل)'}>{'يدوي: ' + dayWord(r.att.manual)}</div>}{r.att.offH > 0 && <div style={{ fontSize: 10.5, color: 'var(--faint)' }}>منها راحة {r.att.offH}</div>}{r.att.open > 0 && <div style={{ fontSize: 10.5, color: 'var(--amber)' }}>{r.att.open} بلا انصراف</div>}{(r.att.review || []).length > 0 && (() => { const ls = r.att.review.map(x => x.day + ' (' + Math.round(x.mins / 6) / 10 + ' س)').join('، ');   /* v56.83 (مراجعة التصميم 1/2): نص واحد يُترجم، والمدة ظاهرة لا في title وحده */
                   return <div style={{ fontSize: 10.5, color: 'var(--rose)', fontWeight: 700 }} data-ot-review={r.e.id} title={'ورديات أطول من 12 ساعة: ' + ls}>{'للمراجعة: ' + r.att.review.length + ' وردية أطول من 12 ساعة — ' + ls}</div>; })()}</td>
                 <td style={{ textAlign: 'center' }}>
                   <input className="inp n ot-h" inputMode="decimal" disabled={locked || !canPost} value={edit[r.e.id]?.hours ?? String(r.hours)} onChange={ev => setEdit(x => ({ ...x, [r.e.id]: { ...(x[r.e.id] || {}), hours: ev.target.value } }))} aria-label={'ساعات ' + r.e.name} />
@@ -135,7 +151,7 @@ export function OvertimeSheet({ org, ops, me, myBranches, scoped, commit, commit
           </tbody>
         </table></div>
         <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-          <button className="btn pri" disabled={locked || !canPost || (!dirty && posted.length > 0)} onClick={post}><Check size={14} />{posted.length ? 'إعادة اعتماد الإضافي' : 'اعتماد الإضافي وإضافته للمسير'}</button>
+          <button className="btn pri" data-ot-post disabled={locked || !canPost || holds.length > 0 || (!dirty && posted.length > 0)} onClick={post}><Check size={14} />{posted.length ? 'إعادة اعتماد الإضافي' : 'اعتماد الإضافي وإضافته للمسير'}</button>
           {Object.keys(edit).length > 0 && !locked && <button className="btn gh" onClick={() => setEdit({})}>تراجع عن التعديلات</button>}
           <span style={{ fontSize: 12, color: 'var(--faint)' }}>بعد الاعتماد يظهر في «الرواتب والسلف» و«مسير الرواتب» ويدخل استحقاق الشهر وقيوده تلقائيًا. يُقفل بعد ترحيل استحقاق الشهر.</span>
         </div>

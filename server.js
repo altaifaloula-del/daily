@@ -18,7 +18,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { onboardEgs } from './zatca/onboard.js';
 import { vaultReady, keyId, vaultCheck } from './zatca/vault.js';
-import { createVerifier, denyText } from './server-auth.js';
+import { createVerifier, denyText, memberGate } from './server-auth.js';
 import { planAllows, PLAN_AR } from './plans.js';
 import { billingConfig, mountBilling, moyasarGateway, firestoreStore, saTokenSource, memoryStore } from './server-billing.js';
 import { providerConfig, mountProvider, writeTenantStatus } from './server-provider.js';
@@ -27,7 +27,8 @@ import { mountLedger } from './server-ledger.js';
 import { mountZatcaChain } from './server-zatca-chain.js';
 import { mountZatcaIssueDefault } from './server-zatca-issue.js';
 import { mountComms } from './server-comms.js';   // v56.50 إرسال الرسائل للعملاء (المحوّل التجريبي وحده)
-import { mountHrSign, firestoreHrStore } from './server-hrsign.js';   // v56.252 (H3a) توقيع القسائم عبر الخادم — مطفأ (platform/hrmode + HR_SIGN_KEY)
+import { mountHrSign, firestoreHrStore } from './server-hrsign.js';
+import { mountAtt, firestoreAttStore, attPinMatchStore, attKeysOf } from './server-att.js';   // v56.341 (R1 م2) الحضور المتحقق منه في الخادم — مطفأ (platform/attmode + ATT_SRV_KEY)   // v56.252 (H3a) توقيع القسائم عبر الخادم — مطفأ (platform/hrmode + HR_SIGN_KEY)
 import { mountPosCredit } from './server-poscredit.js';   // v56.46 تفويض البيع الآجل من نقطة البيع   // v56.15 D5 الترحيل إلى الدفتر المخزّن من الخادم
 import { mountPosDevices } from './server-posdev.js';
 import { mountAppSettings } from './server-appsettings.js';   // v56.72 تفويض تعديل إعدادات التطبيق (مفاتيح بعينها عبر الخادم)   // v56.54 سجل أجهزة نقطة البيع بأرقام فريدة
@@ -189,27 +190,8 @@ const requireFeature = (feature) => (req, res, next) => {
   res.status(402).json({ error: 'هذه الخاصية غير مشمولة في خطة «' + (PLAN_AR[t.plan] || t.plan) + '» — راجع اشتراكك', feature, plan: t.plan });
 };
 
-async function requireMember(req, res, next) {
-  if (!FB_READY) {
-    // بلا Firebase لا توجد هوية للتحقق منها — يُسمح فقط في التطوير المحلي
-    if (IS_PROD) return res.status(503).json({ error: 'إعدادات Firebase غير مضبوطة على الخادم (FIREBASE_API_KEY)' });
-    req.user = { email: 'local-dev', tenant: 'default' };
-    return next();
-  }
-  const m = /^Bearer\s+(.+)$/i.exec(String(req.headers.authorization || ''));
-  if (!m) return res.status(401).json({ error: 'يلزم تسجيل الدخول' });
-  try {
-    const info = {};
-    const user = await verifyMember(m[1].trim(), info);
-    if (!user) return res.status(403).json({ error: denyText(info.why), code: 'deny-' + (info.why || 'unknown') });
-    if (user.blocked === 'mfa') return res.status(403).json({ error: 'يلزم الدخول بخطوتين لهذا الحساب — سجّل الخروج ثم ادخل برمز تطبيق المصادقة', code: 'mfa-required' });
-    req.user = user;
-    next();
-  } catch (e) {
-    console.error('auth check failed', e);
-    res.status(502).json({ error: 'تعذّر التحقق من الهوية' });
-  }
-}
+// v56.341 (R1 م2، ش2): البوابة في server-auth.js (memberGate) — نفس التحقق، ويُرفض حساب كشك الحضور في كل مسار إلا /api/att/roster و/api/att/punch
+const requireMember = memberGate({ verify: (tok, info) => verifyMember(tok, info), fbReady: FB_READY, isProd: IS_PROD });
 
 /* ================= الفوترة الإلكترونية — تسجيل أجهزة الإصدار لدى منصة «فاتورة» =================
    • للمفوَّضين فقط (مسؤول النظام، الإدارة العليا، المكتب الرئيسي) — الدور من سجل العضوية نفسه.
@@ -293,13 +275,24 @@ mountZatcaChain(app, { requireMember, rateLimit, T: TENANTS });
 mountZatcaIssueDefault(app, { express, requireMember, requireFeature, rateLimit, T: TENANTS, vaultOf: (t) => ({ secret: t.zatcaKey, tenant: t.id }) });
 mountPosCredit(app, { express, requireMember, rateLimit, T: TENANTS });
 // v56.252 (H3a): مفتاح التوقيع لكل منشأة مشتق من HR_SIGN_KEY ومعرّفها (لا يُفك توقيع منشأة بمفتاح أخرى)؛ بلا مفتاح أو حساب خدمة ⇒ 409
-{ const hrStores = new Map();
-  mountHrSign(app, { express, requireMember, rateLimit,
-    secretFor: (req) => { const k = process.env.HR_SIGN_KEY || ''; if (k.length < 32) return ''; const t = tenantOf(req); return k + '|' + t.id; },
-    storeFor: (req) => { const t = tenantOf(req); if (!t || !t.sa) return null;
-      if (!hrStores.has(t.id)) { const root = 'projects/' + (t.dataProject || t.projectId) + '/databases/(default)'; const tok = saTokenSource(t.sa);
-        hrStores.set(t.id, firestoreHrStore({ api: 'https://firestore.googleapis.com/v1/' + root, root, token: () => tok() })); }
-      return hrStores.get(t.id); } }); }
+// v56.341 (R1 المرحلة 2): مفتاح الحضور لكل منشأة من ATT_SRV_KEY (أو HR_SIGN_KEY احتياطًا للتشغيل فقط — التفعيل يشترط ATT_SRV_KEY نفسه ش8) ومعرّفها
+// ش4/M1: رقم التوقيع ≠ رقم الحضور — يُفحص عند تسجيل رقم التوقيع وحده (يقرأ رقم الحضور بمفاتيحه بعد استهلاك الرمز)؛ ضبط رقم الحضور لا يقرأ رقم التوقيع
+{ const hrStores = new Map(), attStores = new Map();
+  const hrSecret = (req) => { const k = process.env.HR_SIGN_KEY || ''; if (k.length < 32) return ''; const t = tenantOf(req); return k + '|' + t.id; };
+  const attSrc = () => ((process.env.ATT_SRV_KEY || '').length >= 32 ? 'ATT_SRV_KEY' : (process.env.HR_SIGN_KEY || '').length >= 32 ? 'HR_SIGN_KEY' : '');
+  const attSecret = (req) => { const src = attSrc(); if (!src) return ''; const t = tenantOf(req); return process.env[src] + '|' + t.id; };
+  const hrStoreFor = (req) => { const t = tenantOf(req); if (!t || !t.sa) return null;
+    if (!hrStores.has(t.id)) { const root = 'projects/' + (t.dataProject || t.projectId) + '/databases/(default)'; const tok = saTokenSource(t.sa);
+      hrStores.set(t.id, firestoreHrStore({ api: 'https://firestore.googleapis.com/v1/' + root, root, token: () => tok() })); }
+    return hrStores.get(t.id); };
+  const attStoreFor = (req) => { const t = tenantOf(req); if (!t || !t.sa) return null;
+    if (!attStores.has(t.id)) { const root = 'projects/' + (t.dataProject || t.projectId) + '/databases/(default)'; const tok = saTokenSource(t.sa);
+      attStores.set(t.id, firestoreAttStore({ api: 'https://firestore.googleapis.com/v1/' + root, root, token: () => tok() })); }
+    return attStores.get(t.id); };
+  mountHrSign(app, { express, requireMember, rateLimit, secretFor: hrSecret, storeFor: hrStoreFor,
+    attPinCheck: (req, b, e, pin) => attPinMatchStore(attStoreFor(req), attKeysOf(attSecret(req)), b, e, pin) });
+  // v56.341 M1 (الجولة 4): ضبط رقم الحضور لا يقرأ رقم التوقيع إطلاقًا — التفرّد يُفحص في تسجيل رقم التوقيع وحده (attPinCheck أعلاه، بعد استهلاك الرمز)
+  mountAtt(app, { express, requireMember, rateLimit, secretFor: attSecret, storeFor: attStoreFor, keySrcFor: () => attSrc() }); }
 mountPosDevices(app, { express, requireMember, rateLimit, T: TENANTS });
 mountAppSettings(app, { express, requireMember, rateLimit, T: TENANTS, cv: SERVER_CV });   // v56.72 — يعمل فقط حين يفعّل مسؤول النظام org.appSettingsUi.on ويضع مفوَّضين   // v56.54 — يعمل فقط حين يفعّل مسؤول النظام org.posCfg.devReg
 mountComms(app, { express, requireMember, rateLimit, T: TENANTS });   // v56.50 — يعمل فقط حين يفعّل مسؤول النظام org.mkt.comms.sendOn، والمحوّل dryrun لا يرسل شيئًا   // v56.46 — يعمل فقط حين يفعّل المالك org.posCfg.credit
