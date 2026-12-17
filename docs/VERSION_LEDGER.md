@@ -242,3 +242,4 @@ node scripts/reserve-version.mjs "موضوع العمل"
 | v56.345 | محجوز | claude/invoice-scan | قراءة الفواتير: QR ضريبي مجاني + PDF والكاميرا للقراءة الذكية |
 | v56.268 | محجوز | claude/mcp-je-controls | AC-7 ضوابط قيد Claude المقترح (المرحلة 1 من خريطة البناء) |
 | v56.331 | محجوز | claude/mcp-je-controls | AC-7 ضوابط قيد Claude المقترح — بدل v56.268 الذي سبقه main |
+| v56.346 | محجوز | claude/mcp-je-controls | AC-7 ضوابط قيد Claude المقترح — بدل v56.331 الذي سبقه main |
