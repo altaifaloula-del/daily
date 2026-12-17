@@ -173,6 +173,8 @@ import * as P131 from './b106-att-srv.js';   // v56.341 الحضور المتح�
 parts.push(P131);
 import * as P141 from './b131-po-merge.js';   // v56.328 دمج عدة أوامر شراء لنفس المورد في فاتورة واحدة + تنبيه الفاتورة بلا أمر شراء مستلم
 parts.push(P141);
+import * as P194 from './b194-mcp-je-ctl.js';   // v56.350 ضوابط قيد Claude المقترح (AC-7)
+parts.push(P194);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;

@@ -244,3 +244,10 @@ node scripts/reserve-version.mjs "موضوع العمل"
 | v56.346 | ملغى (تصادم) | claude/zatca-issue-sim | فاتورة م2 G3: مسار إصدار الفواتير على المحاكاة (مطفأ) — إعادة ترقيم 516 |
 | v56.347 | ملغى (تصادم) | claude/zatca-issue-sim | فاتورة م2 G3: مسار إصدار الفواتير على المحاكاة (مطفأ) — إعادة ترقيم 516 |
 | v56.348 | محجوز | claude/zatca-issue-sim | فاتورة م2 G3: مسار إصدار الفواتير على المحاكاة (مطفأ) — إعادة ترقيم 516 |
+| v56.268 | محجوز | claude/mcp-je-controls | AC-7 ضوابط قيد Claude المقترح (المرحلة 1 من خريطة البناء) |
+| v56.331 | محجوز | claude/mcp-je-controls | AC-7 ضوابط قيد Claude المقترح — بدل v56.268 الذي سبقه main |
+| v56.346 | ملغى (تصادم) | claude/mcp-je-controls | AC-7 ضوابط قيد Claude المقترح — بدل v56.331 الذي سبقه main |
+| v56.347 | ملغى (تصادم) | claude/mcp-je-controls | AC-7 ضوابط قيد Claude المقترح — بدل v56.331 الذي سبقه main |
+| v56.348 | ملغى (تصادم) | claude/mcp-je-controls | AC-7 ضوابط قيد Claude المقترح — بدل v56.331 الذي سبقه main |
+| v56.349 | ملغى (تصادم) | claude/mcp-je-controls | AC-7 ضوابط قيد Claude المقترح — بدل v56.331 الذي سبقه main |
+| v56.350 | محجوز | claude/mcp-je-controls | AC-7 ضوابط قيد Claude المقترح — بدل v56.331 الذي سبقه main |

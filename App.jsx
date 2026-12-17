@@ -6111,7 +6111,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.348';
+const APP_VER = 'v56.350';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -10828,6 +10828,20 @@ function finAnalyze(org, ops, opts = {}, A0) {
 const MCP_KINDS = { journal: 'قيد يومية', reclass: 'إعادة تصنيف فواتير', expinv: 'فواتير مصروفات ومشتريات' };
 const mcpR2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const mcpAccIx = (org) => { const m = {}; buildAccounting(org, {}).accounts.forEach(a => { m[String(a.code)] = a; }); return m; };
+/** v56.350 (حُجز v56.268 ثم v56.331، AC-7، المرحلة 1 من خريطة البناء): ضوابط القيد اليدوي نفسها على قيد Claude المقترح، وبمفاتيحها نفسها (لا تغيير لمن لم يفعّلها):
+   • coaV2 (دليل الحسابات المطوّر): لا حساب موقوف، ولا حساب رقابة (2101، 1380، 16xx…) — في القيد اليدوي يُسمح لمسؤول النظام بتأكيد استثنائي،
+     والمقترح لا نافذة تأكيد له، فيُرفض ويُسجَّل يدويًا إن لزم.
+   • sodCtl.jeFuture: لا تاريخ بعد نهاية الشهر الحالي. (مضمّن لا مستورد من SodCtlCard: هذه الدالة تُبنى في محرك الخادم أيضًا) */
+function mcpJeCtlErrs(org, date, lines, acc) {
+  const errs = []; const used = [...new Set(lines.map(l => l.code).filter(c => acc[c]))];
+  if (coaV2On(org)) {
+    used.filter(c => acc[c].off).forEach(c => errs.push('الحساب ' + c + ' موقوف — اختر حسابًا نشطًا'));
+    const CT = coaCtlCodes(org), ct = used.filter(c => CT.has(c));
+    if (ct.length) errs.push('الحساب ' + ct.join('، ') + ' حساب رقابة يتحرك من سجله الفرعي — لا يُقبل عليه قيد مقترح');
+  }
+  if (/^\d{4}-\d{2}/.test(date) && org && org.sodCtl && org.sodCtl.jeFuture === true && date.slice(0, 7) > today().slice(0, 7)) errs.push('تاريخ القيد بعد نهاية الشهر الحالي — الضابط مفعّل من صيانة النظام');
+  return errs;
+}
 /** قيد يومية مقترح ⇒ سجل journalManual (أو سبب الرفض) */
 function mcpPlanJournal(org, payload, me) {
   const p = payload || {}; const acc = mcpAccIx(org); const errs = [];
@@ -10841,6 +10855,7 @@ function mcpPlanJournal(org, payload, me) {
   if (lines.length < 2) errs.push('سطران على الأقل');
   const D = mcpR2(lines.reduce((a, l) => a + l.debit, 0)), C = mcpR2(lines.reduce((a, l) => a + l.credit, 0));
   if (Math.abs(D - C) > 0.004 || D <= 0) errs.push('القيد غير متوازن (مدين ' + D + ' / دائن ' + C + ')');
+  errs.push(...mcpJeCtlErrs(org, date, lines, acc));
   if (errs.length) return { ok: false, errs };
   const direct = jePoster(me);
   return { ok: true, total: D, lines: lines.map(l => ({ ...l, name: acc[l.code].name })), rec: { id: uid('jm'), date, title: 'Claude: ' + title, opening: false, by: (me && me.name) || '', byId: (me && me.id) || '', createdAt: nowISO(),
