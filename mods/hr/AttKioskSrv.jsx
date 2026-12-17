@@ -167,7 +167,7 @@ export function AttKioskSrv({ branchId, branchName, onLogout, standalone, api, t
       {!offline && emp && ask && (
         <Modal title={'تسجيل خروج للوردية المفتوحة أم بدء وردية جديدة؟'} icon={Clock} onClose={() => { if (!busy) reset(); }}>
           <div ref={askRef} data-att-ask="1" style={{ display: 'grid', gap: 10 }}>
-            <div style={{ fontSize: 13.5 }}><span data-noi18n>{emp.name}</span> — <span>{'لديك دخول مفتوح منذ'}</span> <bdi className="num" dir="ltr">{ask.ageH}</bdi> <span>{'ساعة (أكثر من 12 ساعة).'}</span></div>
+            <div style={{ fontSize: 13.5 }}><span data-noi18n>{emp.name}</span> — <span>{'لديك دخول مفتوح منذ'}</span> <bdi dir="ltr" data-att-ageh style={{ fontVariantNumeric: 'normal', whiteSpace: 'nowrap' }}>{String(ask.ageH)}</bdi>{/* الجولة 3: لا خط الأرقام أحادي العرض هنا — كان يفصل الفاصلة العشرية «13 . 5» */} <span>{'ساعة (أكثر من 12 ساعة).'}</span></div>
             {/* اختيار تصميم: «خروج للوردية المفتوحة» هو الأساسي — الحالة الأشيع (نسي الموظف البصمة عند الخروج أمس أو أطال الوردية) */}
             <button className="btn pri" style={{ minHeight: REG }} disabled={busy} data-att-ask-close onClick={() => send('close')}>{'خروج للوردية المفتوحة'}</button>
             <button className="btn" style={{ minHeight: TAP }} disabled={busy} data-att-ask-new onClick={() => send('new')}>{'وردية جديدة'}</button>

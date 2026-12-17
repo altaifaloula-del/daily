@@ -59,6 +59,13 @@ export function UserForm({ u, org, onSave, onClose, canPw }) {
           </select>
         </Field>
       )}
+      {/* v56.341 J2 (الجولة 3): من يصحّح الحضور أو يفك القفل يُربط بسجل موظفه أو يُعلَن «بلا سجل وظيفي» صراحةً — شرط لتفعيل الحضور عبر الخادم */}
+      {f.role !== 'kiosk' && !f.employeeId && (
+        <label className="row" style={{ gap: 8, minHeight: 44, marginBottom: 8, cursor: 'pointer' }}>
+          <input type="checkbox" data-user-noemp checked={!!f.noEmpRec} onChange={e => set('noEmpRec', e.target.checked)} />
+          <span>{'بلا سجل وظيفي (ليس موظفًا في كشوف الرواتب)'}</span>
+        </label>
+      )}
       <Field label={u.name ? 'كلمة سر جديدة (اتركها فارغة للإبقاء على الحالية)' : 'كلمة السر'}>
         <div style={{ position: 'relative' }}>
           <input className="inp" type={showPw ? 'text' : 'password'} value={f.newPass || ''} placeholder={u.name ? 'بدون تغيير' : '6 أحرف على الأقل'}

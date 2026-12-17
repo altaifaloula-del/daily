@@ -71,6 +71,18 @@ export async function signPinMatchStore(S, K, branchId, employeeId, pin) {
   const d = await S.get('hr_sign_pins/' + empKey(branchId, employeeId)); if (!d || d.kid !== K.kid || !d.salt) return false;
   return eqHex(pinHash(pin, d.salt, K), d.h);
 }
+/** v56.341 J1ب (الجولة 3): حارس تفرّد رقم الحضور عن رقم التوقيع **بلا كشف**: رقم التوقيع المقفل ⇒ 'locked' بلا مقارنة؛
+ *  والتطابق ⇒ 'match' ويُحتسب محاولة خاطئة على رقم التوقيع (tryReserve: 5 ⇒ 15 دقيقة، 10 يوميًا ⇒ قفل يفكه صاحب صلاحية الرواتب) مع سطر attmatch في hr_slip_log.
+ *  بلا مقارنة ممكنة (لا مخزن أو مفتاح) ⇒ '' */
+export async function signPinGuardStore(S, K, branchId, employeeId, pin, by, t) {
+  if (!S || !K || !/^[0-9]{6}$/.test(String(pin || ''))) return '';
+  const k = empKey(branchId, employeeId);
+  if (!tryAllowed(await S.get('hr_pin_tries/' + k), t).ok) return 'locked';
+  if (!(await signPinMatchStore(S, K, branchId, employeeId, pin))) return '';
+  await S.tx(async (X) => { const st = await X.get('hr_pin_tries/' + k); X.set('hr_pin_tries/' + k, tryReserve(st, t));
+    X.add('hr_slip_log', { kind: 'attmatch', emp: employeeId, br: branchId, by: String(by || ''), at: t }); });
+  return 'match';
+}
 const actKey = (s) => 'a_' + crypto.createHash('sha256').update(String(s)).digest('hex').slice(0, 40);
 
 /** هل يملك العضو صلاحية الرواتب؟ (مطابق لـ hrpGranted في القواعد: مركزي والدور ممنوح sal، أو مسؤول المنصة) */
@@ -140,19 +152,24 @@ export function mountHrSign(app, { express, requireMember, rateLimit, storeFor, 
       const { branchId, employeeId, code, pin } = P.b;
       if (!ID.test(String(branchId || '')) || !ID.test(String(employeeId || ''))) return res.status(400).json({ error: 'طلب غير صالح' });
       if (!kioskMember(P.M.m, branchId, P.M.admin)) return res.status(403).json({ error: 'لا صلاحية على هذا الفرع' });
-      const att = await P.S.attHashes(branchId, employeeId, P.org);
-      // v56.341 ش4: والفرع المفعّل للحضور عبر الخادم — الرقم في att_pins بمفاتيح الحضور (الحقل القديم محذوف شرطًا للتفعيل)
-      const attMatch = (att || []).some(h => attPinMatch(pin, h)) || !!(attPinCheck && await attPinCheck(req, branchId, employeeId, pin));
-      const pe = signPinErr(pin, { attMatch }); if (pe) return res.status(422).json({ error: pe });
+      // الصيغة والرقم البديهي لا يكشفان سرًا — قبل الرمز
+      const pe0 = signPinErr(pin); if (pe0) return res.status(422).json({ error: pe0 });
       if (!empOf(P.org, branchId, employeeId)) return res.status(403).json({ error: DENY });
       const k = empKey(branchId, employeeId), t = now(), salt = newSalt(), h = pinHash(pin, salt, P.K);
+      // v56.341 J1أ (الجولة 3): الرمز يُتحقق منه **ويُستهلك قبل** مقارنة الرقم برقم الحضور — رمز خاطئ ⇒ 403 دائمًا (لا 422 يكشف رقم الحضور)،
+      //   ورقم يطابق رقم الحضور يستهلك الرمز أيضًا (كل تجربة تكلّف رمزًا جديدًا من المركز) مع سطر في السجل.
       const r = await P.S.tx(async (X) => { const c = await X.get('hr_sign_codes/' + k);
         if (!c || c.used || !(Number(c.exp) > t) || !eqHex(c.ch, codeHash(code, P.K))) return { ok: false };
         X.set('hr_sign_codes/' + k, { ...c, used: true, usedAt: t, usedBy: P.email });
+        // v56.341 ش4: والفرع المفعّل للحضور عبر الخادم — الرقم في att_pins بمفاتيح الحضور (الحقل القديم محذوف شرطًا للتفعيل)
+        const att = await P.S.attHashes(branchId, employeeId, P.org);
+        const attMatch = (att || []).some(x => attPinMatch(pin, x)) || !!(attPinCheck && await attPinCheck(req, branchId, employeeId, pin));
+        if (attMatch) { X.add('hr_slip_log', { kind: 'enroll-attmatch', emp: employeeId, br: branchId, by: P.email, issuer: c.by, at: t }); return { ok: false, attMatch: true }; }
         X.set('hr_sign_pins/' + k, { h, salt, kid: P.K.kid, at: t, emp: employeeId, br: branchId });
         X.set('hr_pin_tries/' + k, { streak: 0, lockUntil: 0, day: '', dayFails: 0, hard: false });
         X.add('hr_slip_log', { kind: 'enroll', emp: employeeId, br: branchId, by: P.email, issuer: c.by, at: t });
         return { ok: true }; });
+      if (r.attMatch) return res.status(422).json({ error: signPinErr(pin, { attMatch: true }) + ' — اطلب رمزًا جديدًا من المركز', newCode: true });
       return r.ok ? res.json({ ok: true }) : res.status(403).json({ error: 'الرمز غير صالح أو منتهٍ أو مستعمل — اطلب رمزًا جديدًا من المركز' });
     } catch (e) { return fail(res, e, 'enroll'); }
   });

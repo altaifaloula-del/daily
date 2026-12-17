@@ -13158,9 +13158,54 @@ test('v56.341 حساب مدير الفرع: شاشة الحضور تشير إل�
     for (const b of await asSizes(p, '[data-att-srv-panel] button')) assert.ok(b.h >= 44, 'زر اللوحة ' + b.t + ' = ' + b.h);
     const vis = await p.evaluate((w) => [...document.querySelectorAll('[data-att-pin-set]')].every(b => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= w; }), w);
     assert.ok(vis, 'أزرار الصف ظاهرة داخل الشاشة (بلا تمرير أفقي للجدول)');
-    await p.locator('[data-att-srv-panel]').screenshot({ path: AS_DIR + '/' + name });
+    // الجولة 3 (التصميم 3): على الجوال الحالة تحت اسم الموظف ظاهرة داخل الشاشة؛ وعلى الحاسب في عمودها
+    const st = await p.evaluate((w) => [...document.querySelectorAll('[data-att-st]')].map(x => ({ id: x.getAttribute('data-att-st'), t: x.innerText.trim(),
+      vis: x.offsetParent !== null && [...x.querySelectorAll('.badge')].every(b => { const r = b.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= w; }) })), w);
+    if (w <= 640) { assert.match(st.find(x => x.id === 'e1').t, /مقفل/); assert.match(st.find(x => x.id === 'e2').t, /يلزم الضبط/); assert.ok(st.every(x => x.vis), 'الحالة ظاهرة بلا تمرير: ' + JSON.stringify(st));
+      assert.equal(await p.locator('[data-att-srv-panel] td.att-srv-c').first().isVisible(), false, 'أعمدة الحالة مخفية على الجوال'); }
+    else { assert.ok(st.every(x => !x.vis), 'تحت الاسم مخفية على الحاسب'); assert.equal(await p.locator('[data-att-srv-panel] td.att-srv-c').first().isVisible(), true); }
+    // الجولة 3 (التصميم 1): لقطة 390 للصفحة كاملة
+    if (w <= 640) { // التطبيق يمرّر داخل حاويته — تُكبَّر النافذة لطول المحتوى كي تشمل اللقطة الصفحة كاملة حتى قسم التفعيل
+      const hh = await p.evaluate(() => Math.ceil(Math.max(document.documentElement.scrollHeight, ...[...document.querySelectorAll('[data-att-srv-panel]')].map(x => x.getBoundingClientRect().bottom + window.scrollY)) + 40));
+      await p.setViewportSize({ width: 390, height: hh }); await p.waitForTimeout(300);
+      assert.ok(await p.locator('[data-att-mode-off]').isVisible(), 'قسم التفعيل داخل اللقطة');
+      await p.screenshot({ path: AS_DIR + '/' + name, fullPage: true }); } else await p.locator('[data-att-srv-panel]').screenshot({ path: AS_DIR + '/' + name });
     await ctx.close(); assert.deepEqual(errs, []);
   }
+});
+
+test('v56.341 الجولة 3: كشك الحضور على الجوال 390 بالعربية — لوحة الأرقام ونافذة الوردية المفتوحة بلا تجاوز أفقي، والساعات «13.5» بلا فواصل + لقطتا kiosk-pin-ar-390 وkiosk-ask-ar-390', async () => {
+  fs.mkdirSync(AS_DIR, { recursive: true });
+  const calls = [], state = { ask: true };
+  const { p, ctx, errs } = await asKiosk({ ...devices['iPhone 13'], viewport: { width: 390, height: 900 } }, 'ar', calls, state);
+  await p.locator('[data-emp="e1"]').click(); await p.locator('[data-att-pad]').waitFor();
+  for (const k of await asSizes(p, '[data-att-pad] button')) assert.ok(k.h >= 56 && k.w >= 56, 'مفتاح ' + k.t + ' ' + k.w + '×' + k.h);
+  for (const d of '482915') await p.locator('[data-pad="' + d + '"]').click();
+  let sw = await p.evaluate(() => document.documentElement.scrollWidth); assert.ok(sw <= 391, 'لا تجاوز أفقي: ' + sw);
+  await p.screenshot({ path: AS_DIR + '/kiosk-pin-ar-390.png', fullPage: true });
+  await p.locator('[data-att-register]').click(); await p.locator('[data-att-ask]').waitFor({ timeout: 3000 }); await p.waitForTimeout(200);
+  assert.equal((await p.locator('[data-att-ageh]').innerText()).trim(), '13.5', 'الساعات بلا فواصل');
+  const ah = await p.locator('[data-att-ageh]').boundingBox(); assert.ok(ah.width < 40, 'عرض «13.5» طبيعي لا أحادي العرض: ' + ah.width);
+  for (const b of await asSizes(p, '.modal [data-att-ask] button')) assert.ok(b.h >= 44, 'زر النافذة ' + b.t);
+  sw = await p.evaluate(() => document.documentElement.scrollWidth); assert.ok(sw <= 391, 'لا تجاوز أفقي: ' + sw);
+  await p.screenshot({ path: AS_DIR + '/kiosk-ask-ar-390.png', fullPage: true });
+  await ctx.close(); assert.deepEqual(errs, []);
+});
+
+test('v56.341 الجولة 3 (ACC-5): تقرير الحضور الشهري يعرض «يدوي» وأيامه وسببه نصًا (data-hrd-manual)، ولا شارة لموظف بلا إدخال يدوي', async () => {
+  const calls = [], state = {};
+  const { p, ctx, errs } = await asApp({ viewport: { width: 1440, height: 1000 } }, 'ar', 'admin', calls, state, 'hr:hrdash');
+  const ids = await p.evaluate(() => { const E = window.curOrg.employees.filter(x => x.isActive !== false && x.status !== 'terminated'); const e = E.find(x => x.branchId === 'b1'), e2 = E.find(x => x !== e && x.branchId);
+    const ev = (id, emp, type, at, m, why) => ({ id, branchId: emp.branchId, employeeId: emp.id, employeeName: emp.name, type, at, via: m ? 'manual' : 'pin', srv: true, ...(m ? { manual: true, reason: why } : {}) });
+    window.setOps(o => ({ ...o, attendanceEvents: [...(o.attendanceEvents || []).filter(x => x.employeeId !== e.id && x.employeeId !== e2.id),
+      ev('h1', e, 'in', '2026-12-08T08:00:00+03:00', true, 'نسي البصمة'), ev('h2', e, 'out', '2026-12-08T17:00:00+03:00'),
+      ev('h3', e2, 'in', '2026-12-09T08:00:00+03:00'), ev('h4', e2, 'out', '2026-12-09T17:00:00+03:00')] })); return [e.id, e2.id]; });
+  await p.waitForTimeout(300);
+  await p.locator('button:has-text("تقرير الحضور")').first().click(); await p.waitForTimeout(400);
+  const m = p.locator('[data-hrd-manual="' + ids[0] + '"]'); await m.waitFor({ timeout: 5000 });
+  const t = await m.innerText(); assert.match(t, /يدوي/); assert.match(t, /2026-12-08/); assert.match(t, /السبب:\s*نسي البصمة/);
+  assert.equal(await p.locator('[data-hrd-manual="' + ids[1] + '"]').count(), 0, 'بلا يدوي ⇒ لا شارة');
+  await ctx.close(); assert.deepEqual(errs, []);
 });
 
 test('v56.341 كشف الإضافي: «يدوي» بصيغة العدد الصحيحة، تنبيه أحداث ما قبل التفعيل المتغيّرة، وتعذّر قراءة الوضع يحجب الاعتماد + لقطة', async () => {

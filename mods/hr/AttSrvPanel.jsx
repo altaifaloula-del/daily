@@ -2,7 +2,8 @@
    • أرقام الحضور (6 أرقام) وبطاقات QR تُضبط عبر الخادم — لا تُحفظ ولا تُقرأ في أي جهاز. إعادة تعيين كل أرقام الفرع شرط للتفعيل.
    • التفعيل/الإطفاء لمسؤول النظام بالخطوتين (الخادم يفحص الشروط ويكتب platform/attmode).
    • الإدخال اليدوي والإلغاء: مدير الفرع والإدارة (أدوار vo) بسبب إلزامي عبر الخادم؛ يحترم تجميد الشهر.
-   • التنبيهات: المحاولات الخاطئة والقفل وفك القفل لمدير الفرع والمركز. فك القفل: مدير الفرع والإدارة (قرار معلّق ب، org.attSrv.unlockRoles).
+   • التنبيهات: المحاولات الخاطئة والقفل وفك القفل لمدير الفرع والمركز. فك القفل: مدير الفرع والإدارة ولا أحد لنفسه (قرار المالك 2026-12-17، org.attSrv.unlockRoles).
+   الجولة 3: على الجوال (≤640) تظهر حالة الرقم («مقفل»/«يلزم الضبط») تحت اسم الموظف بلا تمرير أفقي.
    الجولة 2 (التصميم): تأكيد الإصدار والإطفاء في نافذة بدل window.confirm (D6)، ألوان الثيم بلا قيم ثابتة (D7)، ترجمة سياقية (D5). */
 import React, { useState, useEffect, useCallback } from 'react';
 import { ShieldCheck, Lock, QrCode, Unlock, Power, Plus, AlertTriangle, RefreshCw, Check, XCircle } from 'lucide-react';
@@ -11,8 +12,8 @@ import { Modal, Field, attSrvApi, escH, openDocWin, qrSvg, tbCss, tenantBrand, a
 import { attPinErr, attFixOk, attPinWriterOk, attUnlockOk } from '../../att-srv.js';
 
 const newIdem = () => { const a = new Uint8Array(16); crypto.getRandomValues(a); return [...a].map(x => x.toString(16).padStart(2, '0')).join(''); };
-const KIND_AR = { fail: 'رقم خاطئ', lock: 'قفل مؤقت', hard: 'قفل يومي', cap: 'محاولات كثيرة من جهاز', unlock: 'فك قفل' };
-const memOf = (me, all) => ({ active: true, role: me.role, scope: all ? 'all' : 'branch', branchId: me.branchId || '', branchIds: me.allowedBranchIds || [] });   // للعرض فقط — الخادم يفرض من العضوية
+const KIND_AR = { fail: 'رقم خاطئ', lock: 'قفل مؤقت', hard: 'قفل يومي', cap: 'محاولات كثيرة من جهاز', unlock: 'فك قفل', signmatch: 'رقم حضور مرفوض لمطابقته رقم التوقيع', signlock: 'ضبط رقم موظف رقمُ توقيعه مقفل', cfg: 'تغيّرت إعدادات الحضور عبر الخادم' };
+const memOf = (me, all) => ({ active: true, role: me.role, scope: all ? 'all' : 'branch', branchId: me.branchId || '', branchIds: me.allowedBranchIds || [], employeeId: me.employeeId || '' });   // للعرض فقط — الخادم يفرض من العضوية
 
 export function AttSrvPanel({ org, me, branch, srv, say, scopeAll, api }) {
   const call = api || attSrvApi;
@@ -83,8 +84,9 @@ export function AttSrvPanel({ org, me, branch, srv, say, scopeAll, api }) {
             <button className="btn sm gh" style={{ minHeight: 44 }} onClick={load}><RefreshCw size={13} />{'تحديث'}</button>
           </div>
           {rows && rows.err ? <div className="note warn">{rows.err}</div> : (
+            <><style>{'@media (min-width:641px){[data-att-srv-panel] .att-srv-st{display:none}}@media (max-width:640px){[data-att-srv-panel] .att-srv-c{display:none}}'}</style>
             <table className="tb">
-              <thead><tr><th>{'الموظف'}</th><th data-noi18n>{isEn() ? 'PIN' : 'الرقم'}</th><th>{'البطاقة'}</th><th>{'الحالة'}</th></tr></thead>
+              <thead><tr><th>{'الموظف'}</th><th className="att-srv-c" data-noi18n>{isEn() ? 'PIN' : 'الرقم'}</th><th className="att-srv-c">{'البطاقة'}</th><th className="att-srv-c">{'الحالة'}</th></tr></thead>
               <tbody>
                 {(rows || []).map(r => { const e = emps.find(x => x.id === r.employeeId) || { id: r.employeeId, name: r.name };
                   return (
@@ -94,15 +96,22 @@ export function AttSrvPanel({ org, me, branch, srv, say, scopeAll, api }) {
                         <div className="row" style={{ gap: 5, flexWrap: 'wrap', marginTop: 6, fontWeight: 400 }}>
                         <button className="btn sm gh" style={{ minHeight: 44 }} data-att-pin-set={r.employeeId} onClick={() => { setPinFor(e); setP1(''); setP2(''); }}><Lock size={13} />{r.pin ? 'إعادة تعيين' : 'ضبط الرقم'}</button>
                         {r.pin && <button className="btn sm gh" style={{ minHeight: 44 }} data-att-badge={r.employeeId} onClick={() => setAsk({ kind: 'badge', e })}><QrCode size={13} />{r.badge ? 'بطاقة جديدة' : 'بطاقة QR'}</button>}
-                        {r.locked && canUnlock && <button className="btn sm gh" style={{ minHeight: 44 }} onClick={() => unlock(r)}><Unlock size={13} />{'فك القفل'}</button>}
+                        {r.locked && canUnlock && attUnlockOk(M, branch.id, isAdm, org, me.email, e) && <button className="btn sm gh" style={{ minHeight: 44 }} onClick={() => unlock(r)}><Unlock size={13} />{'فك القفل'}</button>}
+                        </div>
+                        {/* الجولة 3: الحالة تحت الاسم على الجوال (الأعمدة الأخرى تُخفى ≤640) */}
+                        <div className="att-srv-st row" data-att-st={r.employeeId} style={{ gap: 5, flexWrap: 'wrap', marginTop: 6, fontWeight: 400 }}>
+                          {r.locked && <span className="badge b-rose">{'مقفل'}</span>}
+                          {!r.pin && <span className="badge b-rose">{'يلزم الضبط'}</span>}
+                          {r.pin && !r.locked && <span className="badge b-mint">{'مضبوط'}</span>}
+                          {r.badge && <span className="badge b-mint">{'بطاقة صادرة'}</span>}
                         </div></td>
-                      <td>{r.pin ? <span className="badge b-mint">{'مضبوط'}</span> : <span className="badge b-rose">{'يلزم الضبط'}</span>}</td>
-                      <td>{r.badge ? <span className="badge b-mint">{'صادرة'}</span> : <span className="badge b-dim">{'لا توجد'}</span>}</td>
-                      <td>{r.locked ? <span className="badge b-rose">{'مقفل'}</span> : <span className="badge b-dim">—</span>}</td>
+                      <td className="att-srv-c">{r.pin ? <span className="badge b-mint">{'مضبوط'}</span> : <span className="badge b-rose">{'يلزم الضبط'}</span>}</td>
+                      <td className="att-srv-c">{r.badge ? <span className="badge b-mint">{'صادرة'}</span> : <span className="badge b-dim">{'لا توجد'}</span>}</td>
+                      <td className="att-srv-c">{r.locked ? <span className="badge b-rose">{'مقفل'}</span> : <span className="badge b-dim">—</span>}</td>
                     </tr>); })}
                 {Array.isArray(rows) && rows.length === 0 && <tr><td colSpan={4}><div className="empty">{'لا موظفين نشطين في هذا الفرع'}</div></td></tr>}
               </tbody>
-            </table>
+            </table></>
           )}
         </div>
       )}

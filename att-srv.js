@@ -16,7 +16,7 @@ export const ATT_ACTOR_HOUR = 8, ATT_ACTOR_BLOCK_MS = 60 * 60000, ATT_TENANT_HOU
 export const ATT_VO_ROLES = ['system_admin', 'head_office', 'general_management', 'finance_department', 'accountant', 'cost_controller', 'branch_manager'];
 // من يضبط الأرقام والبطاقات = HR_PIN_WRITERS في App.jsx و hrPinWriters() في القواعد — اختبار انجراف
 export const ATT_PIN_WRITERS = ['branch_manager', 'regional_manager', 'head_office', 'general_management', 'finance_department', 'system_admin'];
-// فك القفل اليومي — قرار معلّق (ب) بالخيار الموصى به: مدير الفرع والإدارة، مع تدقيق وتنبيه للمركز. قابل للتغيير: org.attSrv.unlockRoles
+// فك القفل اليومي — قرار المالك 2026-12-17 (DECISION_LOG): مدير الفرع والإدارة، مع تدقيق وتنبيه للمركز، ولا يفك أحد قفل رقمه بنفسه (الجولة 3، J3). org.attSrv.unlockRoles يُغيّره (أي تغيير يُدقَّق — attCfgOf)
 export const ATT_UNLOCK_DEFAULT = ['branch_manager', 'head_office', 'general_management', 'system_admin'];
 export const ATT_ROLE_KIOSK = 'kiosk';
 export const ATT_MIN_CV = 594100;                  // = cvOf('v56.341') — لا تفعيل لفرع قبل رفع الإصدار الإلزامي إليه (الأجهزة الأقدم تكتب ملف الفرع)
@@ -94,7 +94,7 @@ export function attKioskOk(m, b, admin, org, mfa) {
   return !!(admin && mfa && attAdminKioskTest(org));
 }
 export const attAdminKioskTest = (org) => !!(org && org.attSrv && org.attSrv.adminKioskTest === true);
-/** قرار معلّق (أ) بالخيار الموصى به: لا يصحّح أحد حضوره بنفسه ولا يلغيه — يصحّحه المركز (org.attSrv.selfFixBlocked، الافتراضي true).
+/** قرار المالك 2026-12-17 (DECISION_LOG): لا يصحّح أحد حضوره بنفسه ولا يلغيه ولا يفك قفل رقمه — يصحّحه المركز (org.attSrv.selfFixBlocked، الافتراضي true؛ أي تغيير يُدقَّق — attCfgOf).
  *  «نفسه» = العضوية مربوطة بالموظف (members.employeeId) أو بريد الموظف = بريد الفاعل */
 export const attSelfFixBlocked = (org) => !(org && org.attSrv && org.attSrv.selfFixBlocked === false);
 export function attIsSelf(m, email, emp) {
@@ -115,7 +115,9 @@ export function attUnlockRoles(org) {
   const L = org && org.attSrv && Array.isArray(org.attSrv.unlockRoles) ? org.attSrv.unlockRoles.filter(r => ATT_VO_ROLES.includes(r) || ATT_PIN_WRITERS.includes(r)) : [];
   return L.length ? L : ATT_UNLOCK_DEFAULT;
 }
-export function attUnlockOk(m, b, admin, org) {
+/** J3 (الجولة 3): email/emp اختياريان — متى مُرِّرا يُرفض فك قفل رقم الفاعل نفسه (attIsSelf)، كالتصحيح والإلغاء */
+export function attUnlockOk(m, b, admin, org, email, emp) {
+  if (emp && attSelfFixBlocked(org) && attIsSelf(m, email, emp)) return false;
   if (admin) return true; if (!m || m.active !== true || !attUnlockRoles(org).includes(m.role)) return false;
   return m.role === 'branch_manager' ? inBr(m, b) : (m.scope === 'all' || inBr(m, b));
 }
@@ -128,11 +130,33 @@ export function attModeMap(doc) {
     if (Number.isFinite(at) && at > 0) M.set(b, { at, since: Number.isFinite(f) && f > 0 && f <= at ? f : at }); });
   return M;
 }
-/** ش(ج) قرار معلّق بالخيار الموصى به: التفعيل والإطفاء في أول يوم من الشهر (الرياض) فقط — org.attSrv.monthStartOnly (الافتراضي true) */
+/** قرار المالك 2026-12-17 (DECISION_LOG): التفعيل والإطفاء في أول يوم من الشهر (الرياض) فقط — org.attSrv.monthStartOnly (الافتراضي true؛ أي تغيير يُدقَّق — attCfgOf) */
 export const attMonthStartOnly = (org) => !(org && org.attSrv && org.attSrv.monthStartOnly === false);
 export const attIsMonthStart = (ms) => attSrvDay(ms).slice(8, 10) === '01';
 /** بداية شهر الرياض للحظة (ms) */
 export const attMonthStartMs = (ms) => Date.parse(attSrvDay(ms).slice(0, 8) + '01T00:00:00+03:00');
+/** ACC-4b (الجولة 3): بداية يوم الرياض للحظة (ms) — الإدخال اليدوي مسموح من بداية يوم التفعيل (00:00) لا من لحظته، ولا قبله */
+export const attDayStartMs = (ms) => Date.parse(attSrvDay(ms) + 'T00:00:00+03:00');
+/** J2 (الجولة 3): إعدادات org.attSrv التي تغيّر الضوابط — صيغة قانونية لكشف أي تغيير وتدقيقه في الخادم (المستند يكتبه العميل) */
+export const ATT_CFG_KEYS = ['adminKioskTest', 'monthStartOnly', 'selfFixBlocked', 'unlockRoles'];
+export function attCfgOf(org) {
+  const c = (org && org.attSrv && typeof org.attSrv === 'object') ? org.attSrv : {};
+  return JSON.stringify(ATT_CFG_KEYS.map(k => [k, c[k] === undefined ? null : c[k]]));
+}
+/** J2: أعضاء يملكون التصحيح أو الإلغاء أو فك القفل لهذا الفرع وليسوا مربوطين بسجل موظف (members.employeeId) ولا مُعلَنين «بلا سجل وظيفي» (members.noEmpRec === true).
+ *  list = [{ email, m }] — ⇒ [البريد] مرتبة. منع التصحيح الذاتي لا يعمل لمن لا يُعرف موظفه، فلا تفعيل حتى يُربط أو يُعلَن. */
+export function attLinkGaps(list, b, org) {
+  return (list || []).filter(x => { const m = x && x.m; if (!m || m.active !== true || m.role === ATT_ROLE_KIOSK) return false;
+    if (!(attFixOk(m, b, false) || attUnlockOk(m, b, false, org))) return false;
+    return !(m.employeeId && attIdOk(m.employeeId)) && m.noEmpRec !== true; }).map(x => String(x.email || '').toLowerCase()).sort();
+}
+/** ACC-4 (الجولة 3): أشهر فيها أحداث خادم نشطة (شهر الوردية والشهر المحلي) غير مجمّدة بالاستحقاق أو الصرف أو القفل — الإطفاء ممنوع حتى تُجمَّد
+ *  (بعد الإطفاء تُقرأ الرواتب من ملف الفرع ولا تظهر أحداث الخادم، فلا يُترك شهر بأحداث خادم لم يُرحَّل). تجميد الأداء وحده لا يكفي. ⇒ [YYYY-MM] */
+export function attOffBlockMonths(org, core, br, srvEvents) {
+  const L = (srvEvents || []).filter(x => x && x.status !== 'void'); const S = new Set(); const D = attSrvDayOf(L);
+  L.forEach(x => { const ms = attSrvMs(x.at); if (Number.isFinite(ms)) S.add(attSrvDay(ms).slice(0, 7)); const d = D.get(String(x.id)); if (d) S.add(d.slice(0, 7)); });
+  return [...S].filter(m => /^\d{4}-\d{2}$/.test(m)).sort().filter(ym => !['lock', 'payout', 'accrual'].includes(attSrvFrozen(org, core, br, ym)));
+}
 
 // ===== بصمة الحدث التاريخي (لقطة التفعيل) — SHA-256 نقي متزامن (المتصفح والخادم بالنتيجة نفسها) =====
 const K256 = new Uint32Array([0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2]);
@@ -184,7 +208,8 @@ export function attEvToOps(e, brName) {
  *  أي حدث أُضيف إلى ملف الفرع بعد التفعيل — بوقت لاحق أو بتاريخ رجعي أو بتعديل حدث قديم — يُتجاهل.
  *  pre = { at, fp:Set|null } — fp null (اللقطة لم تُقرأ) ⇒ فشل مغلق: لا أحداث تاريخية بدل قبول ما لا يُتحقق منه. */
 export function attSrvJoin(branchEvents, srvEvents, pre, brName) {
-  const at = Number(pre && pre.at), fp = pre && pre.fp instanceof Set ? pre.fp : null, since = Number(pre && pre.since) > 0 ? Math.min(Number(pre.since), at) : at;
+  const at = Number(pre && pre.at), fp = pre && pre.fp instanceof Set ? pre.fp : null, since0 = Number(pre && pre.since) > 0 ? Math.min(Number(pre.since), at) : at;
+  const since = Number.isFinite(since0) ? attDayStartMs(since0) : since0;   // ACC-4b: الإدخال اليدوي من بداية يوم التفعيل يُقرأ
   const hist = !Number.isFinite(at) || !fp ? [] : (branchEvents || []).filter(x => x && attSrvMs(x.at) < at && fp.has(attPreFp(x))).map(x => ({ ...x, pre: true }));
   const live = (srvEvents || []).filter(e => e && e.status !== 'void' && attSrvMs(e.at) >= since).map(e => attEvToOps(e, brName));
   return hist.concat(live).sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));

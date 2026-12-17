@@ -26,7 +26,7 @@ import { mountUserAdmin } from './server-users.js';
 import { mountLedger } from './server-ledger.js';
 import { mountZatcaChain } from './server-zatca-chain.js';
 import { mountComms } from './server-comms.js';   // v56.50 إرسال الرسائل للعملاء (المحوّل التجريبي وحده)
-import { mountHrSign, firestoreHrStore, signPinMatchStore, keysOf as hrKeysOf } from './server-hrsign.js';
+import { mountHrSign, firestoreHrStore, signPinGuardStore, keysOf as hrKeysOf } from './server-hrsign.js';
 import { mountAtt, firestoreAttStore, attPinMatchStore, attKeysOf } from './server-att.js';   // v56.341 (R1 م2) الحضور المتحقق منه في الخادم — مطفأ (platform/attmode + ATT_SRV_KEY)   // v56.252 (H3a) توقيع القسائم عبر الخادم — مطفأ (platform/hrmode + HR_SIGN_KEY)
 import { mountPosCredit } from './server-poscredit.js';   // v56.46 تفويض البيع الآجل من نقطة البيع   // v56.15 D5 الترحيل إلى الدفتر المخزّن من الخادم
 import { mountPosDevices } from './server-posdev.js';
@@ -289,7 +289,8 @@ mountPosCredit(app, { express, requireMember, rateLimit, T: TENANTS });
   mountHrSign(app, { express, requireMember, rateLimit, secretFor: hrSecret, storeFor: hrStoreFor,
     attPinCheck: (req, b, e, pin) => attPinMatchStore(attStoreFor(req), attKeysOf(attSecret(req)), b, e, pin) });
   mountAtt(app, { express, requireMember, rateLimit, secretFor: attSecret, storeFor: attStoreFor, keySrcFor: () => attSrc(),
-    signPinMatch: (req, b, e, pin) => signPinMatchStore(hrStoreFor(req), hrKeysOf(hrSecret(req)), b, e, pin) }); }
+    // v56.341 J1ب: التطابق مع رقم التوقيع يُحتسب محاولة خاطئة عليه (قفل) — لا كشف مجاني
+    signPinGuard: (req, b, e, pin, by, t) => signPinGuardStore(hrStoreFor(req), hrKeysOf(hrSecret(req)), b, e, pin, by, t) }); }
 mountPosDevices(app, { express, requireMember, rateLimit, T: TENANTS });
 mountAppSettings(app, { express, requireMember, rateLimit, T: TENANTS, cv: SERVER_CV });   // v56.72 — يعمل فقط حين يفعّل مسؤول النظام org.appSettingsUi.on ويضع مفوَّضين   // v56.54 — يعمل فقط حين يفعّل مسؤول النظام org.posCfg.devReg
 mountComms(app, { express, requireMember, rateLimit, T: TENANTS });   // v56.50 — يعمل فقط حين يفعّل مسؤول النظام org.mkt.comms.sendOn، والمحوّل dryrun لا يرسل شيئًا   // v56.46 — يعمل فقط حين يفعّل المالك org.posCfg.credit

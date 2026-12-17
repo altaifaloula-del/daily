@@ -104,7 +104,7 @@ export function Admin({ org, ops, me, commit, commitOrg, say }) {
     if (authApi.enabled) {
       // v56.341 ش11: الكشك يُزال من قائمة المدراء أولًا (القواعد ترفض دور الكشك لبريد في القائمة)
       if (rec.role === 'kiosk' && !(await authApi.syncAdmin(email, false))) memOk = false;
-      else memOk = await authApi.upsertMember(email, { active: rec.isActive !== false, editDeny: Object.keys(EDIT_KINDS).filter(k => editPermOf(rec, k).mode === 'deny'), role: rec.role, branchId: rec.branchId || '', branchIds: rec.allowedBranchIds || [], scope: (ROLES[rec.role]?.scope === 'all') ? 'all' : 'branch', employeeId: rec.role === 'kiosk' ? '' : (rec.employeeId || '') });
+      else memOk = await authApi.upsertMember(email, { active: rec.isActive !== false, editDeny: Object.keys(EDIT_KINDS).filter(k => editPermOf(rec, k).mode === 'deny'), role: rec.role, branchId: rec.branchId || '', branchIds: rec.allowedBranchIds || [], scope: (ROLES[rec.role]?.scope === 'all') ? 'all' : 'branch', employeeId: rec.role === 'kiosk' ? '' : (rec.employeeId || ''), noEmpRec: rec.role !== 'kiosk' && !rec.employeeId && rec.noEmpRec === true });
       const admOk = await authApi.syncAdmin(email, !!ROLES[rec.role]?.admin && rec.isActive !== false);   // v28.1: الموقوف يخرج من قائمة المدراء
       if (memOk && !admOk && ROLES[rec.role]?.admin) say('حُفظ المستخدم لكن تعذّر إدراجه في قائمة المدراء على الخادم — نفّذ الحفظ من حساب مسؤول النظام الأول', 'no');
     }
@@ -156,7 +156,7 @@ export function Admin({ org, ops, me, commit, commitOrg, say }) {
     let ok = 0, fail = 0; const failed = [];
     for (const u of (org.users || [])) {
       if (!u.email) continue;
-      const r = await authApi.upsertMember(u.email, { active: u.isActive !== false, editDeny: Object.keys(EDIT_KINDS).filter(k => editPermOf(u, k).mode === 'deny'), role: u.role, branchId: u.branchId || '', branchIds: u.allowedBranchIds || [], scope: (ROLES[u.role]?.scope === 'all') ? 'all' : 'branch', employeeId: u.role === 'kiosk' ? '' : (u.employeeId || '') });
+      const r = await authApi.upsertMember(u.email, { active: u.isActive !== false, editDeny: Object.keys(EDIT_KINDS).filter(k => editPermOf(u, k).mode === 'deny'), role: u.role, branchId: u.branchId || '', branchIds: u.allowedBranchIds || [], scope: (ROLES[u.role]?.scope === 'all') ? 'all' : 'branch', employeeId: u.role === 'kiosk' ? '' : (u.employeeId || ''), noEmpRec: u.role !== 'kiosk' && !u.employeeId && u.noEmpRec === true });
       if (r) { ok++; try { await authApi.syncAdmin(u.email, !!ROLES[u.role]?.admin && u.isActive !== false); } catch { } } else { fail++; failed.push(u.name || u.email); }
     }
     setMemSync({ ok, fail, failed });
