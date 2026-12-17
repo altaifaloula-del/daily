@@ -233,12 +233,21 @@ export function attSrvJoin(branchEvents, srvEvents, pre, brName) {
   const live = (srvEvents || []).filter(e => e && e.status !== 'void' && attSrvMs(e.at) >= since).map(e => attEvToOps(e, brName));
   return hist.concat(live).sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
 }
-/** ACC-3a (الجولة 4): فرع أُطفئ بعد تفعيل — أحداث ملف الفرع كما هي (المصدر بعد الإطفاء) + أحداث الخادم غير الملغاة في [attEvLoMs(past)، past.off)
+/** الجولة 5 (ش6 بعد الإطفاء): هل يُقبل حدث ملف الفرع لفرع أُطفئ بعد تفعيل؟ past = { at, since, off, fp:Set|null }.
+ *  داخل نافذة التفعيل [attEvLoMs(past)، past.off) يُقبل فقط ما في لقطة att_pre (البصمة نفسها attPreFp كما أثناء التفعيل) — فما كُتب في الملف
+ *  أثناء التفعيل (محقونًا أو بتاريخ رجعي أو معدّلًا) لا يعود إلى الأرقام بعد الإطفاء. fp غير متاحة ⇒ فشل مغلق (لا يُقبل داخل النافذة، والاعتماد محجوب attHold).
+ *  ما قبل النافذة وما بعد لحظة الإطفاء (أو بوقت غير صالح) يُقبل كما هو */
+export function attPastOk(x, past) {
+  if (!x) return true; const ms = attSrvMs(x.at), lo = attEvLoMs(past), off = Number(past && past.off);
+  if (!(ms >= lo && ms < off)) return true;
+  const fp = past && past.fp instanceof Set ? past.fp : null; return !!fp && fp.has(attPreFp(x));
+}
+/** ACC-3a (الجولة 4): فرع أُطفئ بعد تفعيل — أحداث ملف الفرع (المصدر بعد الإطفاء؛ داخل نافذة التفعيل ما في اللقطة وحده — attPastOk، الجولة 5) + أحداث الخادم غير الملغاة في [attEvLoMs(past)، past.off)
  *  موسومة srv (للقراءة فقط: لا تُكتب في الملف — attSrvStrip — ولا تُنسخ إلى ops_rec). ما سبق ضمّه (srv) يُستبعد قبل الضم (لا تكرار)،
  *  وحدث خادم نُسخ إلى الملف بمعرّفه لا يُكرَّر. ترتيب الملف محفوظ وأحداث الخادم بعده */
 export function attPastJoin(branchEvents, srvEvents, past, brName) {
   const lo = attEvLoMs(past), off = Number(past && past.off);
-  const L = (branchEvents || []).filter(x => !(x && x.srv)), ids = new Set(L.filter(Boolean).map(x => String(x.id)));
+  const L = (branchEvents || []).filter(x => !(x && x.srv) && attPastOk(x, past)), ids = new Set(L.filter(Boolean).map(x => String(x.id)));
   const live = (srvEvents || []).filter(e => { if (!e || e.status === 'void' || ids.has(String(e.id))) return false; const ms = attSrvMs(e.at); return ms >= lo && ms < off; }).map(e => attEvToOps(e, brName));
   return L.concat(live);
 }

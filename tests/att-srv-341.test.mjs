@@ -736,7 +736,7 @@ test('ACC-3a (الجولة 4): بعد الإطفاء تبقى أحداث الخ�
   const file = [{ id: 'f1', branchId: 'b1', employeeId: 'e1', type: 'in', at: '2026-12-05T08:00:00+03:00' }, { id: 'f2', branchId: 'b1', employeeId: 'e1', type: 'out', at: '2026-12-05T16:00:00+03:00' }];
   E.attSrvSetForTest(mode, {}, {});
   assert.equal(E.attSrvOn('b1'), null, 'ليس مفعّلًا'); assert.equal(E.attHold('b1'), E.ATT_HOLD_EV_MSG, 'فشل مغلق قبل تحميل أحداث الفترة');
-  const F = fakeFs(evs, null); assert.equal(await E.attEvFetch(F.c, 'b1'), true);
+  const F = fakeFs(evs, ''); assert.equal(await E.attEvFetch(F.c, 'b1'), true);
   const w = F.qs[0].w; assert.equal(w.find(x => x.op === '>=').v, A.attDayStartMs(N1)); assert.equal(w.find(x => x.op === '<').v, M1, 'حد أعلى = لحظة الإطفاء');
   assert.equal(E.attHold('b1'), '');
   const j = E.attJoin('b1', { attendanceEvents: file });
@@ -749,5 +749,66 @@ test('ACC-3a (الجولة 4): بعد الإطفاء تبقى أحداث الخ�
   assert.equal(E.attJoin('b1', j).attendanceEvents.length, j.attendanceEvents.length, 'لا تكرار');
   // بلا تحميل (تعذّر القراءة) ⇒ الحجب قائم ومعلَّم ناقصًا
   E.attSrvSetForTest(mode, {}, {}); assert.equal(E.attJoin('b1', { attendanceEvents: file })._attMissing, true);
+  E.attSrvSetForTest(null, {}, {});
+});
+
+// ===== الجولة 5 (ملاحظة المدقق المحاسبي على ACC-3a): بعد الإطفاء، أحداث ملف الفرع داخل نافذة التفعيل [attEvLoMs، offAt) تُقبل فقط إن كانت في لقطة att_pre (ش6) =====
+const R5_N1 = Date.parse('2026-11-01T06:00:00Z');
+const R5_MODE = { on: [], br: { b1: { at: R5_N1, first: R5_N1, by: 'adm@x.test', offAt: M1, offBy: 'adm@x.test' } } };
+const R5_SRV = () => [srvEv('av_' + 'a'.repeat(20), 'in', '2026-11-20T08:00:00+03:00'), srvEv('av_' + 'b'.repeat(20), 'out', '2026-11-20T17:00:00+03:00')];
+const R5_PRE = [{ id: 'p1', branchId: 'b1', employeeId: 'e1', type: 'in', at: '2026-10-15T08:00:00+03:00' }, { id: 'p2', branchId: 'b1', employeeId: 'e1', type: 'out', at: '2026-10-15T18:00:00+03:00' }];   // قبل النافذة وفي اللقطة
+const r5Ot = (file, fp, ym) => { E.attSrvSetForTest(R5_MODE, { b1: R5_SRV() }, { b1: fp });
+  const j = E.attJoin('b1', { attendanceEvents: file }); return { j, ot: E.otFromAttendance(ORG8, E.composeOps({}, { b1: j }), ORG8.employees[0], ym) }; };
+const R5_FP = R5_PRE.map(A.attPreFp).sort().join(',');
+
+test('الجولة 5 S2: انصراف محقون في ملف الفرع 21:00 داخل نافذة التفعيل (ليس في اللقطة) لا يُحسب بعد الإطفاء — ساعة إضافي لا خمس', () => {
+  const inj = { id: 'x1', branchId: 'b1', employeeId: 'e1', type: 'out', at: '2026-11-20T21:00:00+03:00' };
+  const { j, ot } = r5Ot([...R5_PRE, inj], R5_FP, '2026-11');
+  assert.equal(ot.hours, 1, 'نوفمبر بأحداث الخادم وحدها (9 ساعات ⇒ ساعة إضافي)'); assert.equal(ot.days, 1);
+  assert.equal(j.attendanceEvents.some(x => x.id === 'x1'), false, 'المحقون خارج الأرقام');
+  // لا يُحذف من الملف عند الكتابة (يُعاد كما كان — الكشف لا الحذف)
+  assert.deepEqual(E.attSrvStrip(j).attendanceEvents.map(x => x.id).sort(), ['p1', 'p2', 'x1']); assert.equal('_attPastHid' in E.attSrvStrip(j), false);
+  assert.equal(E.attJoin('b1', j).attendanceEvents.length, j.attendanceEvents.length, 'إعادة الضم لا تُرجع المحقون ولا تكرّر');
+  assert.equal(E.attHold('b1'), '');
+});
+
+test('الجولة 5 S3: يوم كامل محقون في ملف الفرع (22 نوفمبر) داخل نافذة التفعيل لا يُحسب بعد الإطفاء — يوم وساعة لا يومان وخمس', () => {
+  const inj = [{ id: 'x2', branchId: 'b1', employeeId: 'e1', type: 'in', at: '2026-11-22T08:00:00+03:00' }, { id: 'x3', branchId: 'b1', employeeId: 'e1', type: 'out', at: '2026-11-22T20:00:00+03:00' }];
+  const { ot } = r5Ot([...R5_PRE, ...inj], R5_FP, '2026-11');
+  assert.equal(ot.days, 1); assert.equal(ot.hours, 1);
+  // الدالة النقية مباشرة: بلا لقطة (fp غير متاح) ⇒ فشل مغلق — لا يُقبل حدث ملف داخل النافذة
+  const past = A.attPastMap(R5_MODE).get('b1');
+  assert.deepEqual(A.attPastJoin(inj, [], past).map(x => x.id), [], 'بلا لقطة');
+  assert.deepEqual(A.attPastJoin(inj, [], { ...past, fp: new Set(inj.map(A.attPreFp)) }).map(x => x.id), ['x2', 'x3'], 'في اللقطة ⇒ مقبول');
+  const moved = { ...inj[0], at: '2026-11-22T06:00:00+03:00' };   // تعديل وقت حدث في اللقطة يغيّر بصمته
+  assert.deepEqual(A.attPastJoin([moved], [], { ...past, fp: new Set(inj.map(A.attPreFp)) }).map(x => x.id), [], 'المعدَّل خارج');
+});
+
+test('الجولة 5 ضبط: حدث مكتوب في الملف بعد الإطفاء يُحسب، وحدث قبل النافذة في اللقطة يُحسب مرة واحدة، وحدث يوم التفعيل قبل لحظته في اللقطة يُقبل', () => {
+  const after = [{ id: 'd1', branchId: 'b1', employeeId: 'e1', type: 'in', at: '2026-12-05T08:00:00+03:00' }, { id: 'd2', branchId: 'b1', employeeId: 'e1', type: 'out', at: '2026-12-05T19:00:00+03:00' }];
+  const { j, ot } = r5Ot([...R5_PRE, ...after], R5_FP, '2026-12');
+  assert.equal(ot.days, 1); assert.equal(ot.hours, 3, 'ديسمبر من الملف (11 ساعة ⇒ 3 إضافي)');
+  const oct = E.otFromAttendance(ORG8, E.composeOps({}, { b1: j }), ORG8.employees[0], '2026-10');
+  assert.equal(oct.days, 1); assert.equal(oct.hours, 2, 'أكتوبر مرة واحدة (10 ساعات ⇒ 2)');
+  assert.equal(j.attendanceEvents.filter(x => x.id === 'p1').length, 1, 'لا تكرار');
+  // يوم التفعيل 07:00 (قبل لحظة 09:00) في اللقطة ⇒ داخل النافذة ومقبول
+  const d0 = { id: 'n0', branchId: 'b1', employeeId: 'e1', type: 'in', at: '2026-11-01T07:00:00+03:00' };
+  const past = A.attPastMap(R5_MODE).get('b1');
+  assert.deepEqual(A.attPastJoin([d0], [], { ...past, fp: new Set([A.attPreFp(d0)]) }).map(x => x.id), ['n0']);
+  assert.deepEqual(A.attPastJoin([d0], [], { ...past, fp: new Set() }).map(x => x.id), [], 'خارج اللقطة');
+  // حدث ملف داخل النافذة بمعرّف حدث خادم (ليس في اللقطة) لا يحجب حدث الخادم
+  const fake = { ...R5_SRV()[1], at: '2026-11-20T23:00:00+03:00', srv: undefined };
+  const L = A.attPastJoin([fake], R5_SRV(), { ...past, fp: new Set() });
+  assert.deepEqual(L.map(x => x.at).sort(), R5_SRV().map(x => x.at).sort(), 'أحداث الخادم كما هي');
+});
+
+test('الجولة 5: الفرع المُطفأ يقرأ لقطة att_pre مع أحداث فترته، وتعذّرها يحجب الاعتماد (فشل مغلق)', async () => {
+  E.attSrvSetForTest(R5_MODE, {}, {});
+  let F = fakeFs(R5_SRV(), null); assert.equal(await E.attEvFetch(F.c, 'b1'), true);
+  assert.equal(E.attHold('b1'), E.ATT_HOLD_EV_MSG, 'بلا لقطة ⇒ حجب');
+  const j = E.attJoin('b1', { attendanceEvents: [...R5_PRE, { id: 'x1', branchId: 'b1', employeeId: 'e1', type: 'out', at: '2026-11-20T21:00:00+03:00' }] });
+  assert.equal(j._attMissing, true); assert.equal(j.attendanceEvents.some(x => x.id === 'x1'), false);
+  E.attSrvSetForTest(R5_MODE, {}, {}); F = fakeFs(R5_SRV(), R5_FP); assert.equal(await E.attEvFetch(F.c, 'b1'), true);
+  assert.equal(E.attHold('b1'), '');
   E.attSrvSetForTest(null, {}, {});
 });

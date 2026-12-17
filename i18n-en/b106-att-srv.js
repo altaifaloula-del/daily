@@ -37,7 +37,7 @@ const EN_ = {
 "صدرت البطاقة ✓": "Card issued ✓",
 "تعذّر فك القفل": "Could not unlock",
 "فُكّ القفل ✓": "Unlocked ✓",
-"إطفاء الحضور عبر الخادم لهذا الفرع؟ تعود الأجهزة لملف الفرع، وأحداث الخادم بعد التفعيل لا تظهر في الرواتب حتى تُنسخ (أداة التراجع لم تُبنَ بعد).": "Turn off server-verified attendance for this branch? Devices return to the branch file, and server events since enabling will not appear in payroll until copied back (the rollback tool is not built yet).",
+"إطفاء الحضور عبر الخادم لهذا الفرع؟ تعود الأجهزة لملف الفرع، وتبقى أحداث الخادم لفترة التفعيل ظاهرة في الرواتب للقراءة فقط، ولا يُحسب ما كُتب في ملف الفرع أثناء التفعيل خارج لقطته.": "Turn off server-verified attendance for this branch? Devices return to the branch file. Server events from the enabled period stay visible in payroll (read-only), and anything written to the branch file during that period outside its snapshot is not counted.",
 "فُعّل الحضور عبر الخادم للفرع ✓ — أعد تحميل الصفحة على أجهزة الفرع": "Server-verified attendance enabled for the branch ✓ — reload the page on the branch devices",
 "أُطفئ الحضور عبر الخادم للفرع": "Server-verified attendance turned off for the branch",
 "حدد الوقت": "Set the time",

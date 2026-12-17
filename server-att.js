@@ -338,7 +338,7 @@ export function mountAtt(app, { express, requireMember, rateLimit, storeFor, sec
       const write = async (fn) => P.S.tx(async (X) => { const fresh = (await X.get('platform/attmode')) || {}; const on = new Set(Array.isArray(fresh.on) ? fresh.on : []), br = { ...(fresh.br || {}) }; return fn(X, on, br, fresh); });
       if (!P.b.on) {
         if (!new Set(Array.isArray(cur0.on) ? cur0.on : []).has(b)) return res.json({ ok: true, already: true });
-        if (P.b.ack !== true) return res.status(409).json({ error: 'الإطفاء يعيد قراءة الحضور من ملف الفرع — أحداث الخادم بعد التفعيل لا تظهر في الرواتب حتى تُنسخ (أداة التراجع لم تُبنَ بعد). أكّد بـ ack', needAck: true });
+        if (P.b.ack !== true) return res.status(409).json({ error: 'الإطفاء يعيد تسجيل الحضور إلى ملف الفرع — أحداث الخادم لفترة التفعيل تبقى ظاهرة في الرواتب للقراءة فقط، وما كُتب في ملف الفرع أثناء التفعيل خارج لقطته لا يُحسب. أكّد بـ ack', needAck: true });
         // الإطفاء ممنوع إن كان للشهر المفتوح أحداث خادم — إلا في أول الشهر (لا ينقسم شهر الرواتب)
         if (!mStart) { const evs = (await P.S.since(b, attMonthStartMs(t))).filter(x => x && x.status !== 'void');
           if (evs.length) return res.status(409).json({ error: 'للشهر الجاري أحداث حضور في الخادم — الإطفاء في أول الشهر فقط', openMonth: evs.length }); }

@@ -174,7 +174,7 @@ export function AttSrvPanel({ org, me, branch, srv, say, scopeAll, api }) {
       {ask && ask.kind === 'off' && (
         <Modal title={'إطفاء الحضور عبر الخادم لهذا الفرع'} icon={Power} onClose={() => setAsk(null)}
           foot={<><button className="btn gh" style={{ minHeight: 44 }} autoFocus onClick={() => setAsk(null)}>{'إلغاء'}</button><button className="btn pri" style={{ minHeight: 44 }} data-att-off-ok onClick={() => mode(false)}><Power size={14} />{'إطفاء'}</button></>}>
-          <div className="note warn">{'إطفاء الحضور عبر الخادم لهذا الفرع؟ تعود الأجهزة لملف الفرع، وأحداث الخادم بعد التفعيل لا تظهر في الرواتب حتى تُنسخ (أداة التراجع لم تُبنَ بعد).'}</div>
+          <div className="note warn">{'إطفاء الحضور عبر الخادم لهذا الفرع؟ تعود الأجهزة لملف الفرع، وتبقى أحداث الخادم لفترة التفعيل ظاهرة في الرواتب للقراءة فقط، ولا يُحسب ما كُتب في ملف الفرع أثناء التفعيل خارج لقطته.'}</div>
         </Modal>
       )}
     </div>
