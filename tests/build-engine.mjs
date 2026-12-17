@@ -113,7 +113,7 @@ export async function buildEngine() {
   const out = path.join(cache, 'engine-' + tag + '.mjs');
   await build({ entryPoints: [entry], bundle: true, platform: 'node', format: 'esm', outfile: out, logLevel: 'error',
     loader: { '.js': 'jsx' }, define: { 'import.meta.env': '{}' }, jsx: 'automatic',
-    external: ['react', 'react-dom', 'react-dom/*', 'lucide-react', 'recharts', 'firebase/*'] });
+    external: ['react', 'react-dom', 'react-dom/*', 'lucide-react', 'recharts', 'firebase/*', 'pdfjs-dist/*', 'jsqr'] });   // v56.345: مكتبتا المسح (الواجهة فقط)
   try { return await import(out); }
   finally { for (const f of [entry, out]) { try { fs.unlinkSync(f); } catch { } } }
 }

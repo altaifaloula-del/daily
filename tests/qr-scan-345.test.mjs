@@ -7,7 +7,7 @@ import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { buildEngine } from './build-engine.mjs';
-import { aiInvInput, AI_INV_MAX_PAGES as SRV_PAGES } from '../server-aiinv.js';
+import { aiInvInput, mountAiInvoice, AI_INV_MAX_PAGES as SRV_PAGES } from '../server-aiinv.js';
 
 let E;
 before(async () => { E = await buildEngine(); });
@@ -49,8 +49,15 @@ test('zatcaQrParse: رمز ليس فاتورة ضريبية ⇒ null (لا اق�
     Buffer.from([1, 50, 65]).toString('base64'), 'A'.repeat(5000)]) assert.equal(E.zatcaQrParse(t), null, String(t).slice(0, 30));
 });
 
-test('zatcaQrParse: المحارف الخفية والاتجاه تُحذف من الاسم', () => {
+test('zatcaQrParse: المحارف الخفية والاتجاه تُحذف من الاسم (المنظِّف نفسه لنص المستخدم)', () => {
   assert.equal(E.zatcaQrParse(QR({ name: '\u202Eشركة\u200B س' })).supplierName, 'شركة س');
+  assert.equal(E.zatcaQrParse(QR({ name: 'شر\u061Cكة\u00AD\u2060 \u0085س' })).supplierName, 'شركة س');
+});
+
+test('zatcaQrParse (مراجعة الجودة): الفاصلة العشرية لا تضاعف المبلغ، والسالب أو الصفر لا يُقترح', () => {
+  const r = E.zatcaQrParse(QR({ total: '1150,00', tax: '150,5' })); assert.equal(r.total, 1150); assert.equal(r.vat, 150.5);
+  assert.equal(E.zatcaQrParse(QR({ total: '1,150.00', tax: '150.00' })).total, 1150, 'فاصل الآلاف');
+  for (const [t, v] of [['-1150', '-150'], ['0', '0'], ['1150', '-1']]) assert.equal(E.zatcaQrParse(QR({ total: t, tax: v })), null, t + '/' + v);
 });
 
 test('QR ⇒ aiInvCheck: مطابقة المورد بالرقم الضريبي وفحص النسبة', () => {
@@ -89,6 +96,24 @@ test('انجراف: حد الصفحات واحد في الخادم والمحر�
 
 test('المتصفح: لا إرسال من وحدة المسح، والـPDF بلا تشغيل نصوص', () => {
   const src = fs.readFileSync(new URL('../mods/inv/scan-read.js', import.meta.url), 'utf8');
-  assert.doesNotMatch(src, /fetch\(|XMLHttpRequest|sendBeacon|WebSocket/);
+  // الطلب الوحيد: أصول فك الصور من الموقع نفسه (WASM)، بلا XHR ولا beacon ولا WebSocket
+  assert.equal((src.match(/await fetch\(/g) || []).length, 1); assert.match(src, /await fetch\(u, \{ credentials: 'same-origin' \}\)/); assert.match(src, /const u = await get\(\);/); assert.match(src, /import\.meta\.glob\(\['\/node_modules\/pdfjs-dist\/wasm\//);
+  assert.doesNotMatch(src, /XMLHttpRequest|sendBeacon|WebSocket|https?:\/\//);
   assert.match(src, /isEvalSupported: false/);
+});
+
+test('الخادم (مراجعة الأمن): الحد بالصفحات لا بالطلبات — صفحات المنشأة في الساعة لا تتجاوز السقف', async () => {
+  const routes = {}; let calls = 0;
+  const tenant = { id: 'default', sa: { client_email: 'x' } };
+  mountAiInvoice({ post: (p, ...h) => (routes[p] = h) }, { express: { json: () => (q, r, n) => n() }, requireFeature: () => (q, r, n) => n(), rateLimit: () => (q, r, n) => n(),
+    requireMember: (q, r, n) => { q.user = { email: q.who, tenant: 'default' }; n(); }, env: { AI_INVREAD_TENANT_PAGES_PER_HOUR: '5', AI_INVREAD_PAGES_PER_HOUR: '4' }, T: { byId: () => tenant, def: tenant },
+    ai: async () => { calls++; return {}; }, log: { log() {}, error() {} }, memberLoader: async () => ({ m: { active: true, role: 'finance_department' } }), orgLoader: async () => ({ purchaseCfg: { aiRead: true } }) });
+  const call = async (who, body) => { const req = { who, body }; const out = { status: 200 }; const res = { status(c) { out.status = c; return this; }, json(j) { out.json = j; return this; } };
+    for (const h of routes['/api/ai/invoice-read']) { let go = false; await h(req, res, () => { go = true; }); if (!go) break; } return out.status; };
+  assert.equal(await call('a@t.sa', { image: png, more: [png, png] }), 200);   // 3
+  assert.equal(await call('a@t.sa', { image: png, more: [png] }), 429, 'حد المستخدم 4 صفحات');   // 3+2 > 4
+  assert.equal(await call('a@t.sa', { image: png }), 200);   // 4
+  assert.equal(await call('b@t.sa', { image: png, more: [png] }), 429, 'حد المنشأة 5 صفحات');   // 4+2 > 5
+  assert.equal(await call('b@t.sa', { image: png }), 200);   // 5
+  assert.equal(calls, 3);
 });

@@ -15460,10 +15460,13 @@ function zatcaQrParse(text) {
   while (i < b.length) { if (i + 2 > b.length) return null; const tg = b[i], ln = b[i + 1]; if (tg < 1 || i + 2 + ln > b.length) return null; if (!(tg in tags)) tags[tg] = b.slice(i + 2, i + 2 + ln); i += 2 + ln; }
   if (![1, 2, 3, 4, 5].every(k => tags[k] && tags[k].length)) return null;
   let dec; try { dec = new TextDecoder('utf-8', { fatal: true }); } catch { return null; }
-  const S = {}; try { [1, 2, 3, 4, 5].forEach(k => { S[k] = dec.decode(tags[k]).replace(/[\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').trim(); }); } catch { return null; }
+  const S = {}; try { [1, 2, 3, 4, 5].forEach(k => { S[k] = memoClean(dec.decode(tags[k])); }); } catch { return null; }   // المنظِّف نفسه لنص المستخدم (ش-2)
   const vatNo = normDigits(S[2]).replace(/\D/g, '');
-  const total = aiInvNum(S[4]), vat = aiInvNum(S[5]);
-  if (!vatNo || total == null || vat == null) return null;
+  // الفاصلة العشرية (1150,00) تُعامل فاصلة عشرية لا فاصل آلاف — وإلا تضاعف المبلغ 100 مرة
+  const amt = (v) => { const x = normDigits(v).replace(/\s/g, ''); return aiInvNum(/^\d+,\d{1,2}$/.test(x) ? x.replace(',', '.') : x); };
+  const total = amt(S[4]), vat = amt(S[5]);
+  // إجمالي صفر أو سالب أو ضريبة سالبة ⇒ لا مقترح (المبالغ في رمز الفاتورة والإشعار موجبة)
+  if (!vatNo || total == null || vat == null || total <= 0 || vat < 0) return null;
   // التاريخ: إن حمل الوقت منطقة زمنية (Z أو ±hh:mm) يُحوَّل إلى توقيت السعودية (+3) ثم يؤخذ اليوم؛ بغيرها يؤخذ اليوم كما كُتب
   const ts = normDigits(S[3]).slice(0, 40); let date = null;
   const m = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)(Z|[+-]\d{2}:?\d{2})?)?$/.exec(ts);

@@ -13315,6 +13315,7 @@ test('v56.345 قراءة الفاتورة من الماسح والكاميرا �
   const panel = await p.locator('[data-aipanel]').innerText();
   assert.match(panel, /مقروء من رمز QR الضريبي على جهازك/); assert.match(panel, /مطابق بالرقم الضريبي/); assert.match(panel, /1,150|1150/);
   assert.equal(await p.locator('[data-aiwarncode]').count(), 0);
+  assert.match(await p.locator('[data-qrnoproof]').innerText(), /لا يثبت صحة الفاتورة/);
   await p.locator('[data-aiapply]').click(); await p.waitForTimeout(200);
   assert.equal(await p.locator('.modal input[type=date]').first().inputValue(), '2025-12-01');
   assert.equal(await p.locator('[data-aisug="date"]').count(), 1);
@@ -13330,6 +13331,14 @@ test('v56.345 قراءة الفاتورة من الماسح والكاميرا �
   await p.waitForSelector('[data-qrsrc]', { timeout: 20000 });
   assert.match(await p.locator('.modal [data-docpages]').innerText(), /2 صفحات/);
   await cancel();
+  // (4ب) مراجعة الجودة: PDF ممسوح بالأبيض والأسود (CCITT، يحتاج مكتبة فك الصور WASM من الموقع نفسه) ⇒ يُرسم ويُقرأ رمزه
+  const bw = { name: 'scan-bw.pdf', mimeType: 'application/pdf', buffer: fs.readFileSync(path.join(root, 'tests', 'ui', 'scan-bw.pdf')) };
+  await newInv(); await p.setInputFiles(file, bw);
+  await p.waitForSelector('[data-qrsrc]', { timeout: 20000 });
+  await cancel();
+  // (4ج) الإلغاء أثناء المعالجة لا يعيد فتح النموذج
+  await newInv(); await p.setInputFiles(file, pdf); await cancel(); await p.waitForTimeout(4000);
+  assert.equal(await p.locator('.modal').count(), 0, 'النموذج لا يعود بعد الإلغاء');
   // (5) صورة بلا رمز ⇒ تنبيه هادئ ولا لوحة
   await newInv(); await p.setInputFiles(file, blank); await p.waitForSelector('[data-qrmiss="none"]', { timeout: 10000 });
   assert.equal(await p.locator('[data-aipanel]').count(), 0);

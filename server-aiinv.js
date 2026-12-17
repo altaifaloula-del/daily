@@ -153,6 +153,17 @@ export function mountAiInvoice(app, { express, requireMember, requireFeature, ra
   const lim = rateLimit({ windowMs: 3600000, max: Number(env.AI_INVREAD_RATE_PER_HOUR) || 60, keyFn: (r) => r.user && ('air:' + uKey(r)) });
   const limT = rateLimit({ windowMs: 3600000, max: Number(env.AI_INVREAD_TENANT_PER_HOUR) || 200, keyFn: (r) => r.user && ('air:' + String(r.user.tenant || 'default')) });
   const inflight = new Set();   // قراءة واحدة جارية لكل مستخدم
+  // v56.345: حد بالصفحات (الطلب قد يحمل حتى 3 صفحات) — السقف نفسه بالصفحات بدل الطلبات، لكل مستخدم ولكل منشأة، بنافذة ساعة
+  const pageMaxU = Number(env.AI_INVREAD_PAGES_PER_HOUR) || Number(env.AI_INVREAD_RATE_PER_HOUR) || 60;
+  const pageMaxT = Number(env.AI_INVREAD_TENANT_PAGES_PER_HOUR) || Number(env.AI_INVREAD_TENANT_PER_HOUR) || 200;
+  const pageWin = new Map();   // مفتاح ⇒ { at: بداية النافذة, n: صفحات }
+  const pagesTake = (keys, n, now = Date.now()) => {
+    const cur = keys.map(([k, max]) => { let w = pageWin.get(k); if (!w || now - w.at >= 3600000) w = { at: now, n: 0 }; return [k, max, w]; });
+    if (cur.some(([, max, w]) => w.n + n > max)) return false;
+    cur.forEach(([k, , w]) => { w.n += n; pageWin.set(k, w); });
+    if (pageWin.size > 20000) for (const [k, w] of pageWin) if (now - w.at >= 3600000) pageWin.delete(k);
+    return true;
+  };
   const tokens = new Map();
   const tenantOf = (req) => T.byId((req.user && req.user.tenant) || 'default') || T.def;
   const tok = (t) => { if (!tokens.has(t.id)) tokens.set(t.id, saTokenSource(t.sa, { fetchImpl })); return tokens.get(t.id)(); };
@@ -195,6 +206,7 @@ export function mountAiInvoice(app, { express, requireMember, requireFeature, ra
     if (!(org && org.purchaseCfg && org.purchaseCfg.aiRead === true)) return res.status(403).json({ error: 'قراءة الفواتير بالذكاء الاصطناعي غير مفعّلة للمنشأة' });
     const svc = inp.v.kind === 'svc';
     const pg = inp.v.pages || [{ mediaType: inp.v.mediaType, data: inp.v.data }];
+    if (!pagesTake([['u:' + uKey(req), pageMaxU], ['t:' + String((req.user && req.user.tenant) || 'default'), pageMaxT]], pg.length)) return res.status(429).json({ error: 'تجاوزت حد صفحات القراءة الذكية في الساعة — أعد المحاولة لاحقًا' });
     const user = [
       ...pg.map(p => ({ type: 'image', source: { type: 'base64', media_type: p.mediaType, data: p.data } })),
       ...(pg.length > 1 ? [{ type: 'text', text: 'الصور السابقة ' + pg.length + ' صفحات من مستند واحد بالترتيب.' }] : []),

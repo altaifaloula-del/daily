@@ -672,27 +672,33 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     const ok = await cloud.set(key, { ...d, items: [rec, ...(d.items || [])] }); if (!ok) { say('تعذّر حفظ صورة الفاتورة في الأرشيف — حُفظت الفاتورة بدونها', 'no'); return null; } return rec.id; };
   // v56.345 — مستند فاتورة المورد: صورة أو PDF من الماسح الضوئي (الطابعة أو الماسح المستقل أو تطبيق المسح في الجوال) أو كاميرا الجوال أو السحب والإفلات.
   // يُحوَّل على الجهاز إلى صور صفحات (حتى 3): الأولى للأرشيف كما كانت، والصفحات للقراءة الذكية عند طلبها. رمز QR الضريبي يُبحث عنه على الجهاز إن فُعّل qrRead.
-  const docPick = async (files, onImg) => {
+  // رقم تسلسل لكل اختيار ملف: نتيجة اختيار أقدم (أبطأ معالجةً) لا تغلب الأحدث، وإغلاق النموذج أثناء المعالجة يُسقطها
+  const pickSeq = useRef(0);
+  const formOpen = !!(newInv || svc || cv || recv);
+  useEffect(() => { if (!formOpen) pickSeq.current++; }, [formOpen]);   // إغلاق النماذج كلها ⇒ تُسقط أي معالجة جارية (لا تصل لنموذج يُفتح بعدها)
+  const docPick = async (files, onImg, wantQr) => {
     if (!files || !files.length) return;
+    const my = ++pickSeq.current;
     try {
       const S = await import('./scan-read.js');
       const { pages, total } = await S.filesToPages(files);
-      const { url, ai } = S.pagesToImages(pages);
-      let qr = null;
-      if (qrReadOn(org)) for (const c of pages) { qr = await S.findQr(c); if (qr) break; }
+      const { url, ai } = S.pagesToImages(pages, aiInvOn(org) && AI_INV_ROLES.includes(me.role));
+      const tryQr = !!wantQr && qrReadOn(org); let qr = null;
+      if (tryQr) for (const c of pages) { if (my !== pickSeq.current) return; qr = await S.findQr(c); if (qr) break; }
+      if (my !== pickSeq.current) return;
       const fl = files[0];
-      onImg({ url, name: (fl && fl.name) || 'invoice.jpg', ai, pages: pages.length, total, qrTried: qrReadOn(org), qr });
-      if (total > pages.length) say('قُرئت أول ' + pages.length + ' صفحات من ' + total + ' — الصفحة الأولى تُحفظ في الأرشيف', 'ok');
-    } catch (e) { say('تعذّرت معالجة الملف: ' + ((e && e.message) || 'صيغة غير مدعومة'), 'no'); }
+      onImg({ url, name: String((fl && fl.name) || 'invoice').replace(/\.[A-Za-z0-9]{1,5}$/, '') + '.jpg', ai, pages: pages.length, total, qrTried: tryQr, qr });
+      if (total > pages.length || pages.length > 1) say((total > pages.length ? 'قُرئت أول ' + pages.length + ' صفحات من ' + total : 'قُرئت ' + pages.length + ' صفحات') + ' — الصفحة الأولى تُحفظ في الأرشيف', 'ok');
+    } catch (e) { if (my === pickSeq.current) say('تعذّرت معالجة الملف: ' + ((e && e.message) || 'صيغة غير مدعومة'), 'no'); }
   };
-  const ImgField = ({ img, onImg }) => (
+  const ImgField = ({ img, onImg, qr }) => (
     <div className="row" style={{ gap: 8, alignItems: 'center', margin: '6px 0', flexWrap: 'wrap' }} data-imgfield
-      onDragOver={e => { e.preventDefault(); }} onDrop={e => { e.preventDefault(); docPick(e.dataTransfer && e.dataTransfer.files, onImg); }}>
+      onDragOver={e => { e.preventDefault(); }} onDrop={e => { e.preventDefault(); docPick(e.dataTransfer && e.dataTransfer.files, onImg, qr); }}>
       <label className="btn sm gh" style={{ cursor: 'pointer' }} data-docfile>📎 فاتورة المورد: صورة أو PDF من الماسح (اختياري)<input type="file" accept="image/*,application/pdf,.pdf" multiple style={{ display: 'none' }} aria-label="صورة فاتورة المورد"
-        onChange={e => { const fl = e.target.files ? [...e.target.files] : []; e.target.value = ''; docPick(fl, onImg); }} /></label>
+        onChange={e => { const fl = e.target.files ? [...e.target.files] : []; e.target.value = ''; docPick(fl, onImg, qr); }} /></label>
       <label className="btn sm gh" style={{ cursor: 'pointer' }} data-doccam>📷 تصوير بالكاميرا<input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} aria-label="تصوير الفاتورة بالكاميرا"
-        onChange={e => { const fl = e.target.files ? [...e.target.files] : []; e.target.value = ''; docPick(fl, onImg); }} /></label>
-      {img && <><img src={img.url} alt="" style={{ height: 40, borderRadius: 6, border: '1px solid var(--line)' }} />{img.pages > 1 && <span className="badge b-dim" data-docpages>{img.pages} صفحات</span>}<button className="btn sm gh" onClick={() => onImg(null)} title="إزالة الصورة"><X size={12} /></button></>}
+        onChange={e => { const fl = e.target.files ? [...e.target.files] : []; e.target.value = ''; docPick(fl, onImg, qr); }} /></label>
+      {img && <><img src={img.url} alt="" style={{ height: 40, borderRadius: 6, border: '1px solid var(--line)' }} />{img.pages > 1 && <span className="badge b-dim" data-docpages>{img.pages} صفحات</span>}<button className="btn sm gh" onClick={() => { pickSeq.current++; onImg(null); }} title="إزالة الصورة"><X size={12} /></button></>}
       {!img && <span className="hint" style={{ fontSize: 11 }}>أو اسحب الملف وأفلته هنا</span>}
     </div>);
   // v56.345 — نتيجة رمز QR الضريبي: تمر بفحوص المقترح نفسها (aiInvCheck / aiSvcCheck) وتظهر في لوحة المقترح نفسها بعلامة «من رمز QR»
@@ -736,7 +742,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     const show = (v) => v == null || v === '' ? '—' : v;
     const rows = [['supplierName', F.supplierName], ['supplierVatNo', F.supplierVatNo], ['invoiceNo', F.invoiceNo], ['date', F.date], ['currency', F.currency], ['subtotal', F.subtotal != null ? money(F.subtotal) : null], ['vat', F.vat != null ? money(F.vat) : null], ['total', F.total != null ? money(F.total) : null]];
     return (<div className="card" style={{ padding: 10, margin: '8px 0', borderColor: 'var(--amber)' }} data-aipanel>
-      {P.src === 'qr' ? <><div className="lbl" style={{ marginBottom: 6 }} data-qrsrc>▦ مقروء من رمز QR الضريبي على جهازك — راجع كل حقل قبل الحفظ</div><div className="hint" style={{ fontSize: 11 }}>رقم الفاتورة والبنود ليست في الرمز — أدخلها من الفاتورة. الصافي محسوب: الإجمالي − الضريبة.</div></>
+      {P.src === 'qr' ? <><div className="lbl" style={{ marginBottom: 6 }} data-qrsrc>▦ مقروء من رمز QR الضريبي على جهازك — راجع كل حقل قبل الحفظ</div><div className="hint" style={{ fontSize: 11 }}>رقم الفاتورة والبنود ليست في الرمز — أدخلها من الفاتورة. الصافي محسوب: الإجمالي − الضريبة.</div><div className="hint" data-qrnoproof style={{ fontSize: 11, color: 'var(--amber)' }}>الرمز لا يثبت صحة الفاتورة ولا توقيعها — طابقه مع الورقة.</div></>
         : <div className="lbl" style={{ marginBottom: 6 }}><Sparkles size={13} /> مقترح من الذكاء الاصطناعي — راجع كل حقل قبل الحفظ</div>}
       <div className="grid g2" style={{ gap: 4, fontSize: 12 }}>{rows.map(([k, v]) => <div key={k} data-aifield={k}><span style={{ color: 'var(--faint)' }}>{AI_INV_FIELD_AR[k]}{pct(k)}: </span><b className={typeof v === 'string' && /^[\d.,-]+$/.test(v) ? 'num' : ''}>{show(v)}</b></div>)}</div>
       <div style={{ margin: '8px 0', fontSize: 12 }} data-aisupplier>{sp ? <><span className="badge b-mint">المورد: {sp.name} — مطابق بالرقم الضريبي</span><div className="hint" data-aisupcheck style={{ color: 'var(--amber)' }}>تحقق أن الفاتورة صادرة فعلًا من هذا المورد</div></>
@@ -1047,7 +1053,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     const show = (v) => v == null || v === '' ? '—' : v;
     const rows = [['supplierName', F.supplierName], ['supplierVatNo', F.supplierVatNo], ['invoiceNo', F.invoiceNo], ['date', F.date], ['currency', F.currency], ['subtotal', F.subtotal != null ? money(F.subtotal) : null], ['vat', F.vat != null ? money(F.vat) : null], ['total', F.total != null ? money(F.total) : null]];
     return (<div className="card" style={{ padding: 10, margin: '8px 0', borderColor: 'var(--amber)' }} data-aipanel data-aisvcpanel>
-      {P.src === 'qr' ? <><div className="lbl" style={{ marginBottom: 6 }} data-qrsrc>▦ مقروء من رمز QR الضريبي على جهازك — راجع كل حقل قبل الحفظ</div><div className="hint" style={{ fontSize: 11 }}>رقم الفاتورة والبنود ليست في الرمز — أدخلها من الفاتورة. الصافي محسوب: الإجمالي − الضريبة.</div></>
+      {P.src === 'qr' ? <><div className="lbl" style={{ marginBottom: 6 }} data-qrsrc>▦ مقروء من رمز QR الضريبي على جهازك — راجع كل حقل قبل الحفظ</div><div className="hint" style={{ fontSize: 11 }}>رقم الفاتورة والبنود ليست في الرمز — أدخلها من الفاتورة. الصافي محسوب: الإجمالي − الضريبة.</div><div className="hint" data-qrnoproof style={{ fontSize: 11, color: 'var(--amber)' }}>الرمز لا يثبت صحة الفاتورة ولا توقيعها — طابقه مع الورقة.</div></>
         : <div className="lbl" style={{ marginBottom: 6 }}><Sparkles size={13} /> مقترح من الذكاء الاصطناعي — راجع كل حقل قبل الحفظ</div>}
       <div className="grid g2" style={{ gap: 4, fontSize: 12 }}>{rows.map(([k, v]) => <div key={k} data-aifield={k}><span style={{ color: 'var(--faint)' }}>{AI_INV_FIELD_AR[k]}{pct(k)}: </span><b className={typeof v === 'string' && /^[\d.,-]+$/.test(v) ? 'num' : ''}>{show(v)}</b></div>)}</div>
       <div style={{ margin: '8px 0', fontSize: 12 }} data-aisupplier>{sp ? <><span className="badge b-mint">المورد: {sp.name} — مطابق بالرقم الضريبي</span><div className="hint" data-aisupcheck style={{ color: 'var(--amber)' }}>تحقق أن الفاتورة صادرة فعلًا من هذا المورد</div></>
@@ -1262,7 +1268,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
           <div className="mono-b" style={{ margin: '8px 0' }}><span style={{ fontSize: 12 }}>قيمة الأمر للمقبول <span className="num">{money(k.poNet)}</span> · الفاتورة <span className="num">{money(k.net)}</span>{k.vat ? <> + ض <span className="num">{money(k.vat)}</span></> : null}</span><span className="num" style={{ fontWeight: 700 }}>{money(k.gross)}</span></div>
           {VatNoField({ supplierId: cv.po.supplierId, vat: k.vat, value: cv.vatNo, onChange: v => setCv(c => ({ ...c, vatNo: v })) })}
           {PayBox(cv, setCv, k.gross, 'SAR')}
-          {cv.docId ? <div className="hint">📎 صورة فاتورة المورد مرفقة من الاستلام</div> : ImgField({ img: cv.img, onImg: (img) => setCv(c => ({ ...c, img })) })}
+          {cv.docId ? <div className="hint">📎 صورة فاتورة المورد مرفقة من الاستلام</div> : ImgField({ img: cv.img, onImg: (img) => setCv(c => c && ({ ...c, img })) })}
           {k.byPo && <div className="hint" data-var-po>فرق كل أمر: {Object.entries(k.byPo).map(([id, o]) => (((ops.purchaseOrders || []).find(x => x.id === id) || {}).poNo || id) + ' ' + o.pct + '%').join(' · ')} — يُرسل للاعتماد إن تجاوز أي منها التسامح.</div>}
           <div className={k.over ? 'note warn' : 'note'} data-var={k.pct}>فرق السعر <b className="num">{k.pct}%</b> — التسامح <span className="num">{varTol}%</span>. {k.over ? 'يتجاوز التسامح: تُرسل الفاتورة لاعتماد شخص آخر ولا تُقيَّد قبله.' : 'ضمن التسامح: تُقيَّد مباشرة.'} {pcfg.perpetualFrom ? 'القيد: من ح/ بضاعة مستلمة لم تُفوتر (بسعر الأمر) ± فروق أسعار الشراء، وضريبة المدخلات، إلى ح/ المورد.' : 'القيد: من ح/ المشتريات وضريبة المدخلات إلى ح/ المورد.'}</div>
         </Modal>); })();
@@ -1695,7 +1701,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
               <input type="checkbox" aria-label="تأكيد الرقم الضريبي المقروء" checked={!!newInv.vatOk} onChange={e => setNewInv(f => ({ ...f, vatOk: e.target.checked }))} />أؤكد أن هذا الرقم الضريبي يخص هذا المورد</label>}
             {newInv.ai && newInv.ai.total != null && !isFx(newInv.cur) && Math.abs((k.net + k.vat) - newInv.ai.total) > 0.05 && <div className="hint" style={{ color: 'var(--amber)' }} data-aitotal>إجمالي الفاتورة المقروء <span className="num">{money(newInv.ai.total)}</span> لا يساوي إجمالي البنود المدخلة <span className="num">{money(k.net + k.vat)}</span> — راجع البنود</div>}
           </>); })()}
-          {ImgField({ img: (newInv.img), onImg: ((img) => setNewInv(f => ({ ...f, img, aiP: null, qrMiss: '', ...(qrProp(img, (R) => aiInvCheck(R, aiInvCtx(f))) || {}) }))) })}
+          {ImgField({ img: (newInv.img), qr: true, onImg: ((img) => setNewInv(f => f && ({ ...f, img, aiP: null, qrMiss: '', ...(qrProp(img, (R) => aiInvCheck(R, aiInvCtx(f))) || {}) }))) })}
           {QrMiss(newInv)}
           {aiInvShow(newInv) && <div className="row" style={{ gap: 6, margin: '4px 0' }}><button type="button" className="btn sm" data-airead disabled={!!newInv.aiBusy} onClick={aiInvRead}><Sparkles size={13} />{newInv.aiBusy ? 'جارٍ قراءة الفاتورة…' : 'قراءة الفاتورة بالذكاء الاصطناعي'}</button><span className="hint">مقترح فقط — لا يُحفظ شيء تلقائيًا</span></div>}
           {newInv.aiP && AiPanel(newInv)}
@@ -1832,7 +1838,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
           {svc.ai && svc.ai.total != null && !isFx(svc.cur) && Math.abs(k.gross - svc.ai.total) > 0.05 && <div className="hint" style={{ color: 'var(--amber)' }} data-aitotal>إجمالي الفاتورة المقروء <span className="num">{money(svc.ai.total)}</span> لا يساوي إجمالي البنود المدخلة <span className="num">{money(k.gross)}</span> — راجع البنود</div>}
           {svc.ai && (svc.ai.neg || []).length > 0 && <div className="hint" style={{ color: 'var(--amber)' }} data-aineghint>{svc.ai.neg.map(a => 'بند خصم مقروء (−' + money(Math.abs(a)) + ') لم يُطبَّق — أدخله يدويًا إن لزم').join(' · ')}</div>}
           {svc.ai && nonRes(svc.supplierId) && <div className="hint" data-ainonres style={{ color: 'var(--amber)' }}>المورد مصنّف غير مقيم — الاحتساب العكسي والاستقطاع لا يُملآن من القراءة: راجعهما كالمعتاد</div>}
-          {ImgField({ img: svc.img, onImg: (img) => setSvc(f => ({ ...f, img, aiP: null, qrMiss: '', ...(qrProp(img, (R) => aiSvcCheck(R, aiSvcCtx())) || {}) })) })}
+          {ImgField({ img: svc.img, qr: true, onImg: (img) => setSvc(f => f && ({ ...f, img, aiP: null, qrMiss: '', ...(qrProp(img, (R) => aiSvcCheck(R, aiSvcCtx())) || {}) })) })}
           {QrMiss(svc)}
           {aiInvShow(svc) && <div className="row" style={{ gap: 6, margin: '4px 0' }}><button type="button" className="btn sm" data-airead disabled={!!svc.aiBusy} onClick={aiSvcRead}><Sparkles size={13} />{svc.aiBusy ? 'جارٍ قراءة الفاتورة…' : 'قراءة الفاتورة بالذكاء الاصطناعي'}</button><span className="hint">مقترح فقط — لا يُحفظ شيء تلقائيًا</span></div>}
           {svc.aiP && AiSvcPanel(svc)}
@@ -1865,7 +1871,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
               <input type="checkbox" checked={recv.taxable !== false} onChange={e => setRecv(r => ({ ...r, taxable: e.target.checked }))} />الفاتورة خاضعة لضريبة القيمة المضافة
             </label>}</>}
           </div>
-          {ImgField({ img: recv.img, onImg: (img) => setRecv(r => ({ ...r, img })) })}
+          {ImgField({ img: recv.img, onImg: (img) => setRecv(r => r && ({ ...r, img })) })}
           {recv.po.lines.map((l, i) => {
             const rem = remOfLine(l);
             return (

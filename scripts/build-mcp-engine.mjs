@@ -22,7 +22,7 @@ export async function buildMcpEngine(outfile = path.join(root, 'dist-engine', 'e
   try {
     await build({ entryPoints: [entry], bundle: true, platform: 'node', format: 'esm', outfile, logLevel: 'error', minify: true,
       loader: { '.js': 'jsx' }, define: { 'import.meta.env': '{}' }, jsx: 'automatic',
-      external: ['react', 'react-dom', 'react-dom/*', 'lucide-react', 'recharts', 'firebase/*', 'jsbarcode'] });
+      external: ['react', 'react-dom', 'react-dom/*', 'lucide-react', 'recharts', 'firebase/*', 'jsbarcode', 'pdfjs-dist/*', 'jsqr'] });   // v56.345: مكتبتا المسح للواجهة فقط
   } finally { try { fs.unlinkSync(entry); } catch { } }
   return outfile;
 }
