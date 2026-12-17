@@ -161,6 +161,18 @@ import * as P109 from './b102-act-log.js';   // v56.316 سجل النشاط لم
 parts.push(P109);
 import * as P110 from './b103-bank-links.js';   // v56.317 (كان v56.290 ثم v56.302 ثم v56.316) روابط الحسابات البنكية في إعدادات المنشأة (بدل قائمة ثابتة في الكود)
 parts.push(P110);
+import * as P121 from './b104-so-flow.js';   // v56.300 أوامر البيع والتسليم (b104/P121)
+parts.push(P121);
+import * as P155 from './b145-doc-codes.js';   // v56.338 الرموز الموحّدة MISC / BILL / INV (b145/P155)
+parts.push(P155);
+import * as P193 from './b193-inv-scan.js';   // v56.345 قراءة الفاتورة من الماسح والكاميرا وPDF + رمز QR الضريبي (b193/P193)
+parts.push(P193);
+import * as P130 from './b105-att-watch.js';   // v56.337 مؤشرات الحضور قبل اعتماد الرواتب (R1 المرحلة 1) (b105/P130)
+parts.push(P130);
+import * as P131 from './b106-att-srv.js';   // v56.341 الحضور المتحقق منه في الخادم (R1 المرحلة 2) (b106/P131)
+parts.push(P131);
+import * as P141 from './b131-po-merge.js';   // v56.328 دمج عدة أوامر شراء لنفس المورد في فاتورة واحدة + تنبيه الفاتورة بلا أمر شراء مستلم
+parts.push(P141);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;
