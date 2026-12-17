@@ -49,7 +49,7 @@ import { InfoNote } from './mods/ui/InfoTip.jsx';   // v56.86 شرح الأقس�
 import { infoTipsOn, setInfoTips, uiCfgDir } from './infotips.js';
 import { posDirBcs } from './pos-barcode.js';
 import { posQtyTxt, posDirUnits } from './pos-units.js';   // v56.275 المعارض م2: وحدة السطر في الإيصال (بلا وحدة: الرقم كما كان)   // v56.270 نقطة البيع للمعارض م1: الباركود (org.posCfg.barcode، معطّل افتراضيًا)
-import { attModeMap, attSrvJoin, attFpSet, attSrvBlock, ATT_SRV_BLOCK_MSG, attPreGone } from './att-srv.js';   // v56.341 (R1 م2) الحضور المتحقق منه في الخادم — مطفأ لكل فرع (platform/attmode)
+import { attModeMap, attSrvJoin, attFpSet, attSrvBlock, ATT_SRV_BLOCK_MSG, attPreGone, attEvLoMs, attPastMap, attPastJoin } from './att-srv.js';   // v56.341 (R1 م2) الحضور المتحقق منه في الخادم — مطفأ لكل فرع (platform/attmode)
 import { hrsSplit, hrsStrip, slipSourceAmount } from './hr-sign.js';   // v56.262 (H3d) وضع الفصل: نسخة الفرع بلا مبالغ
 import { hrpLeaveSplitBlocked, hrModeApply, hrpSplitAny, hrpAsSplit, hrpViewAny, hrpSetModeUnknown, hrpBodyShort } from './hr-pii.js';   // v56.263 (H4)
 import { hrpMode, hrpElsFor, hrpLoadParts, hrpView, hrpPrepareSave, hrpDocId, hrpPayrollReady, hrpPayAdds, HRP_PAY_MSG, hrpSetLoaded, hrpStrip, HRP_ELS, hrpCan, hrpCanAll, hrpTotals, hrpBrTot, hrpCalc, hrpTot } from './hr-pii.js';   // v56.239 (H2a) حجب بيانات الموظفين الحساسة — مطفأ افتراضيًا   // v56.86
@@ -1012,11 +1012,13 @@ async function brRead(b, tryMode) {
     r = { ...r, value: posJoin(r.value, M.vals), ...(M.failed ? { failed: true } : {}), ...(M.denied ? { denied: true } : {}) };
   }
   if (!r.denied && ATT_ON.has(b)) return attJoinR(b, r);   // v56.341: الفرع المفعّل — مستند الأرقام القديم مقفل في القواعد ولا يُقرأ، والحضور من att_ev
-  if (r.denied || !PIN_ON.has(b)) return r;   // v56.274: الفرع غير المنقول كما كان حرفيًا (بلا أي قراءة إضافية)
+  const past = !r.denied && ATT_PAST.has(b);   // v56.341 ACC-3a (الجولة 4): فرع أُطفئ بعد تفعيل — أحداث خادم فترته تُضم للقراءة فقط
+  if (r.denied || !PIN_ON.has(b)) return past ? attJoinR(b, r) : r;   // v56.274: الفرع غير المنقول كما كان حرفيًا (بلا أي قراءة إضافية)
   const P = await pinRead(b, tryMode);
   if (P.denied) return { ...r, denied: true };
   if (!P.failed) PIN_MC.set(b, P.value || null);
-  return { ...r, value: pinJoin(r.value, P.value), ...(P.failed ? { failed: true } : {}) };
+  const out = { ...r, value: pinJoin(r.value, P.value), ...(P.failed ? { failed: true } : {}) };
+  return past ? attJoinR(b, out) : out;
 }
 /* ===== v56.341 — R1 المرحلة 2 (قرارات المالك 2026-12-16/17، docs/design/ATT_WRITE_GUARD_DESIGN.md §8): الحضور المتحقق منه في الخادم =====
    المفتاح لكل فرع في platform/attmode (يكتبه الخادم وحده بعد شروط التفعيل). غيابه أو فرع غير مفعّل = السلوك القديم حرفيًا بلا أي قراءة إضافية.
@@ -1025,6 +1027,9 @@ async function brRead(b, tryMode) {
    • الكتابة: الحقل في ملف الفرع يمر كما قُرئ (_attLegacy) ولا يتغير؛ وأي حفظ يغيّر حضور فرع مفعّل يُرفض صراحةً (attSrvBlock).
    • att_ev هو المرجع للفرع المفعّل: لا نسخ إلى ops_rec لأحداثه (opshPlan يستبعدها)، ولا تدخل مؤشرات المرحلة 1 (attWatchScan). */
 const ATT_ON = new Map(), ATT_EV_MC = new Map(), ATT_PRE_MC = new Map(), ATT_GONE = new Map();
+/* ACC-3a (الجولة 4): فروع أُطفئت بعد تفعيل ⇒ { at, since, off } — أحداث خادمها في [بداية يوم أول تفعيل، لحظة الإطفاء) تُضم للقراءة فقط (attPastJoin):
+   لا تُكتب في ملف الفرع (attSrvStrip في brWrite) ولا تُنسخ إلى ops_rec (attSrvPlain)، وتعذّر تحميلها يحجب الاعتماد (attHold) — كي لا تسقط من الرواتب إن أُلغي استحقاق شهرها لاحقًا */
+const ATT_PAST = new Map();
 let ATT_MODE_RAW = '';
 /* ش5/م3 (الجولة 2) — فشل مغلق: تعذّر قراءة platform/attmode ⇒ ATT_MODE_FAIL. آخر قيمة معروفة تُحفظ على الجهاز (ATT_LKG_KEY):
    الفرع المفعّل فيها — أو أي فرع إن لم تُعرف قيمة سابقة على هذا الجهاز — يُحجب عنه احتساب الإضافي والرواتب واعتمادهما برسالة ظاهرة (attHold). */
@@ -1038,6 +1043,7 @@ const ATT_HOLD_EV_MSG = 'تعذّر تحميل أحداث الحضور من ال
 function attHold(b) {
   if (ATT_MODE_FAIL) { const L = attLkgGet(); if (!L || L.has(b)) return ATT_HOLD_MODE_MSG; }
   if (ATT_ON.has(b) && (!ATT_EV_MC.has(b) || !ATT_PRE_MC.has(b) || ATT_PRE_MC.get(b) == null)) return ATT_HOLD_EV_MSG;
+  if (!ATT_ON.has(b) && ATT_PAST.has(b) && !ATT_EV_MC.has(b)) return ATT_HOLD_EV_MSG;   // ACC-3a: أحداث فترة التفعيل السابقة لم تُحمَّل
   return '';
 }
 /** ش6: كم حدثًا من لقطة التفعيل لم يعد في ملف الفرع كما كان (حُذف أو عُدّل بعد التفعيل) — تنبيه لمدير الفرع والمركز */
@@ -1052,33 +1058,52 @@ async function attModeLoad() {
   let fs0 = null; try { fs0 = await qrFs(); } catch { fs0 = null; } if (!fs0) return false;   // بلا Firebase (الوضع المحلي) لا حضور عبر الخادم أصلًا — كما اليوم
   const c = await ctlIdentity(); if (!c) { const ch = !ATT_MODE_FAIL; ATT_MODE_FAIL = true; return ch; }   // ش5: لا هوية للقراءة ⇒ غير معروف (فشل مغلق)
   try { const sn = await ctlTimeout(c.f.getDoc(c.f.doc(c.f.db, 'platform', 'attmode'))); meterAdd('attmode');
-    const M = attModeMap(sn.exists() ? (sn.data() || {}) : null), raw = JSON.stringify([...M]);
-    const wasFail = ATT_MODE_FAIL; ATT_MODE_FAIL = false; attLkgPut(M.keys());
+    const d0 = sn.exists() ? (sn.data() || {}) : null, M = attModeMap(d0), PM = attPastMap(d0), raw = JSON.stringify([[...M], [...PM]]);
+    const wasFail = ATT_MODE_FAIL; ATT_MODE_FAIL = false; attLkgPut([...M.keys(), ...PM.keys()]);   // ACC-3a: الفرع المُطفأ بعد تفعيل يُحجب أيضًا عند تعذّر القراءة
     if (raw === ATT_MODE_RAW) return wasFail;
-    ATT_MODE_RAW = raw; ATT_ON.clear(); M.forEach((v, b) => ATT_ON.set(b, v)); [...ATT_EV_MC.keys()].forEach(b => { if (!ATT_ON.has(b)) { ATT_EV_MC.delete(b); ATT_PRE_MC.delete(b); ATT_GONE.delete(b); } });
+    // أي فرع تغيّر حدّاه (تفعيل/إطفاء/إعادة تفعيل) تُسقط ذاكرته — تُعاد قراءتها بالحدود الجديدة
+    const key = (b) => JSON.stringify([ATT_ON.get(b) || null, ATT_PAST.get(b) || null]), was = new Map([...new Set([...ATT_ON.keys(), ...ATT_PAST.keys(), ...ATT_EV_MC.keys()])].map(b => [b, key(b)]));
+    ATT_MODE_RAW = raw; ATT_ON.clear(); ATT_PAST.clear(); M.forEach((v, b) => ATT_ON.set(b, v)); PM.forEach((v, b) => ATT_PAST.set(b, v));
+    [...ATT_EV_MC.keys()].forEach(b => { if (was.get(b) !== key(b)) { ATT_EV_MC.delete(b); ATT_PRE_MC.delete(b); ATT_GONE.delete(b); } });
     return true;
   } catch { const ch = !ATT_MODE_FAIL; ATT_MODE_FAIL = true; return ch; }   // ش5: التعذّر لا يُعامَل «غير مفعّل» — يُحجب الاعتماد للفروع المفعّلة في آخر قيمة معروفة (أو كلها إن لم تُعرف)
 }
 /** أحداث الخادم ولقطة التاريخ لفرع مفعّل (مرة؛ ثم يحدّثها الاستماع) — التعذّر ⇒ null (فشل مغلق في الضم: لا تاريخ ولا أحداث خادم بدل أرقام ناقصة بصمت) */
+/** حدود أحداث الخادم المقروءة لفرع: المفعّل { at, since } أو المُطفأ بعد تفعيل { at, since, off } (ACC-3a) ⇒ null لغيرهما */
+const attEvRange = (b) => ATT_ON.get(b) || ATT_PAST.get(b) || null;
+/** ACC-1 (الجولة 4): منشئ استعلام att_ev الوحيد (القراءة والاستماع) — الحد الأدنى attEvLoMs = بداية يوم أول تفعيل (الحد نفسه في attSrvJoin)،
+ *  فلا يسقط إدخال يدوي في يوم التفعيل قبل لحظته؛ والحد الأعلى لحظة الإطفاء للفرع المُطفأ (ACC-3a). f = دوال Firestore (تُحقن في الاختبار) */
+function attEvQuery(f, b, m) {
+  const w = [f.where('branchId', '==', b), f.where('atMs', '>=', attEvLoMs(m))]; if (Number(m.off) > 0) w.push(f.where('atMs', '<', Number(m.off)));
+  return f.query(f.collection(f.db, 'att_ev'), ...w);
+}
 async function attEvLoad(b, force) {
-  if (!force && ATT_EV_MC.has(b) && ATT_PRE_MC.has(b)) return true;
-  const c = await ctlIdentity(); const m = ATT_ON.get(b); if (!c || !m) return false;
-  try { const col = c.f.collection(c.f.db, 'att_ev');
-    const [sn, pr] = await ctlTimeout(Promise.all([c.f.getDocs(c.f.query(col, c.f.where('branchId', '==', b), c.f.where('atMs', '>=', m.since || m.at))), c.f.getDoc(c.f.doc(c.f.db, 'att_pre', b))]), 30000);
-    meterAdd('att_ev', Math.max(1, sn.docs.length)); meterAdd('att_pre');
+  if (!force && ATT_EV_MC.has(b) && (ATT_PRE_MC.has(b) || !ATT_ON.has(b))) return true;
+  if (!attEvRange(b)) return false;
+  return attEvFetch(await ctlIdentity(), b);
+}
+/** القراءة بهوية c (ctlIdentity) — أحداث الخادم ولقطة التاريخ (للفرع المفعّل وحده) */
+async function attEvFetch(c, b) {
+  const m = attEvRange(b), on = ATT_ON.has(b); if (!c || !m) return false;
+  try { const [sn, pr] = await ctlTimeout(Promise.all([c.f.getDocs(attEvQuery(c.f, b, m)), on ? c.f.getDoc(c.f.doc(c.f.db, 'att_pre', b)) : null]), 30000);
+    meterAdd('att_ev', Math.max(1, sn.docs.length)); if (on) meterAdd('att_pre');
     ATT_EV_MC.set(b, sn.docs.map(d => ({ id: d.id, ...(d.data() || {}) })));
-    ATT_PRE_MC.set(b, pr.exists() ? attFpSet((pr.data() || {}).fp) : null);
+    if (on) ATT_PRE_MC.set(b, pr.exists() ? attFpSet((pr.data() || {}).fp) : null);
     return true;
   } catch { return false; }
 }
-/** الاستماع اللحظي لأحداث فرع مفعّل (بصمات الكشك من أجهزة أخرى) ⇒ دالة إلغاء */
-async function attEvListen(b, onChange) {
-  const c = await ctlIdentity(); const m = ATT_ON.get(b); if (!c || !m || !c.f.onSnapshot) return null;
-  try { return c.f.onSnapshot(c.f.query(c.f.collection(c.f.db, 'att_ev'), c.f.where('branchId', '==', b), c.f.where('atMs', '>=', m.since || m.at)),
+/** الاستماع اللحظي لأحداث فرع مفعّل (بصمات الكشك من أجهزة أخرى) أو مُطفأ بعد تفعيل (الإلغاءات) ⇒ دالة إلغاء */
+async function attEvListen(b, onChange) { return attEvSub(await ctlIdentity(), b, onChange); }
+function attEvSub(c, b, onChange) {
+  const m = attEvRange(b); if (!c || !m || !c.f.onSnapshot) return null;
+  try { return c.f.onSnapshot(attEvQuery(c.f, b, m),
     (sn) => { meterAdd('att_ev', Math.max(1, sn.docChanges ? sn.docChanges().length : sn.docs.length)); ATT_EV_MC.set(b, sn.docs.map(d => ({ id: d.id, ...(d.data() || {}) }))); onChange && onChange(); }, () => {}); } catch { return null; }
 }
 /** الضم (نقي بذاكرة الوحدة): ملف الفرع المقروء ⇒ حضوره المدمج، والحقل الخام محفوظ في _attLegacy ليمر كما هو عند الكتابة */
 function attJoin(b, v) {
+  if (v && !ATT_ON.has(b) && ATT_PAST.has(b)) {   // ACC-3a: فرع أُطفئ بعد تفعيل — الملف مصدر الكتابة، وأحداث خادم فترته للقراءة فقط
+    return { ...v, attendanceEvents: attPastJoin(Array.isArray(v.attendanceEvents) ? v.attendanceEvents : [], ATT_EV_MC.get(b) || [], ATT_PAST.get(b)), _attPast: true, ...(ATT_EV_MC.has(b) ? {} : { _attMissing: true }) };
+  }
   if (!ATT_ON.has(b) || !v) return v;
   const raw = Object.prototype.hasOwnProperty.call(v, '_attLegacy') ? (v._attLegacy || []) : (Array.isArray(v.attendanceEvents) ? v.attendanceEvents : []);
   const pre = ATT_PRE_MC.has(b) ? ATT_PRE_MC.get(b) : null, m = ATT_ON.get(b);
@@ -1087,15 +1112,22 @@ function attJoin(b, v) {
 }
 async function attJoinR(b, r) { await attEvLoad(b); return { ...r, value: attJoin(b, r.value || {}) }; }
 /** للاختبار: ضبط الحالة دون شبكة */
-function attSrvSetForTest(mode, evs, pre, o) { ATT_ON.clear(); ATT_EV_MC.clear(); ATT_PRE_MC.clear(); ATT_GONE.clear(); ATT_MODE_RAW = ''; ATT_MODE_FAIL = !!(o && o.fail); attModeMap(mode).forEach((v, b) => ATT_ON.set(b, v));
+function attSrvSetForTest(mode, evs, pre, o) { ATT_ON.clear(); ATT_PAST.clear(); ATT_EV_MC.clear(); ATT_PRE_MC.clear(); ATT_GONE.clear(); ATT_MODE_RAW = ''; ATT_MODE_FAIL = !!(o && o.fail); attModeMap(mode).forEach((v, b) => ATT_ON.set(b, v)); attPastMap(mode).forEach((v, b) => ATT_PAST.set(b, v));
   if (o && o.gone) Object.entries(o.gone).forEach(([b, n]) => ATT_GONE.set(b, Number(n) || 0));
   Object.entries(evs || {}).forEach(([b, L]) => ATT_EV_MC.set(b, L)); Object.entries(pre || {}).forEach(([b, fp]) => ATT_PRE_MC.set(b, fp == null ? null : attFpSet(fp))); }
 async function brCompose(b, v) { if (!posSplitOn(v)) return v; const M = await posMonthsRead(b, v, true); return posJoin(v, M.vals); }   // v56.71.1: الاستماع يقرأ الأشهر المفتوحة فقط
 /** v56.274: الاستماع للفرع المنقول — تُضم أرقامه من ذاكرة مستندها (بلا قراءة)؛ وغير المنقول كما هو */
 const pinCompose = (b, v) => PIN_ON.has(b) ? pinJoin(v, PIN_MC.has(b) ? PIN_MC.get(b) : undefined) : v;
 /** كتابة مستند الفرع (مجمّعًا) — المفصول: الأشهر المتغيرة فقط ثم المستند الصغير؛ تعيد 'ok' | 'conflict' | 'fail' */
+/** ACC-3a (الجولة 4): يُسقط من المستند المكتوب أحداث الخادم المضمومة للقراءة (srv) وعلامتي الضم — بلا أي منها يعيد المستند نفسه */
+function attSrvStrip(doc) {
+  if (!doc || typeof doc !== 'object') return doc; const A = doc.attendanceEvents, hasSrv = Array.isArray(A) && A.some(x => x && x.srv);
+  if (!hasSrv && !('_attPast' in doc) && !('_attMissing' in doc)) return doc;
+  const { _attPast, _attMissing, ...d } = doc; return hasSrv ? { ...d, attendanceEvents: A.filter(x => !(x && x.srv)) } : d;
+}
 async function brWrite(b, doc, prev) {
   if (prev && Object.prototype.hasOwnProperty.call(prev, '_attLegacy')) { const { _attLegacy, _attMissing, ...d } = doc || {}; doc = { ...d, attendanceEvents: prev._attLegacy || [] }; }   // v56.341: الفرع المفعّل — الحقل يمر كما قُرئ
+  else doc = attSrvStrip(doc);   // ACC-3a (الجولة 4): أحداث الخادم المضمومة للقراءة (فرع أُطفئ بعد تفعيل) لا تُكتب في ملف الفرع
   if (prev && prev._pinSrc !== undefined) {   // v56.274: الفرع المنقول — الأرقام إلى مستندها، والحقل القديم يمرّ كما هو
     const P = await pinWritePart(b, doc, prev);
     if (!P.doc) return P.r;
@@ -6791,7 +6823,7 @@ function PlatformApp() {
     // v56.274 (HR-07): الفرع المنقول — مستند أرقامه يُستمع له وحده ويُضم في المخبأ (بلا قراءة إضافية)
     ctx.myBrIds.filter(b => pinModeOf().includes(b)).forEach(b => { const un = cloud.subscribe?.(hrPinKey(b), (v) => { pinMcPut(b, v); const cur = docsCache.current.br[b]; if (cur) { docsCache.current.br[b] = pinJoin(cur, v); cacheRecompose(); } }); if (un) subs.push(un); });
     // v56.341 (R1 م2): الفرع المفعّل — أحداث الخادم تصل لحظيًا وتُضم في المخبأ (بصمات الكشك من أجهزة أخرى)
-    ctx.myBrIds.filter(b => ATT_ON.has(b)).forEach(b => { let un = null, dead = false; subs.push(() => { dead = true; if (un) un(); });
+    ctx.myBrIds.filter(b => ATT_ON.has(b) || ATT_PAST.has(b)).forEach(b => { let un = null, dead = false; subs.push(() => { dead = true; if (un) un(); });   // ACC-3a: والمُطفأ بعد تفعيل
       attEvListen(b, () => { const cur = docsCache.current.br[b]; if (cur) { docsCache.current.br[b] = attJoin(b, cur); cacheRecompose(); } }).then(u => { if (dead && u) u(); else un = u; }); });
     if (subs.length) setLive(true);
     return () => subs.forEach(u => u());
@@ -23404,7 +23436,7 @@ const OPSH_SPECS = Object.fromEntries(OPSH_KINDS.map(k => [k, k === 'attendanceE
 const opshHook = (org, B, A) => opshOn(org) && OPSH_KINDS.some(k => A && Array.isArray(A[k]) && A[k] !== (B && B[k]));
 const opshPlan = (before, after) => opsrPlan(attSrvPlain(before), attSrvPlain(after), OPSH_KINDS);
 /** v56.341: att_ev مرجع الفرع المفعّل — أحداثه (والتاريخ المضموم) لا تُنسخ إلى ops_rec */
-const attSrvPlain = (o) => !o || !ATT_ON.size || !Array.isArray(o.attendanceEvents) ? o : { ...o, attendanceEvents: o.attendanceEvents.filter(x => !(x && ATT_ON.has(x.branchId))) };
+const attSrvPlain = (o) => !o || (!ATT_ON.size && !ATT_PAST.size) || !Array.isArray(o.attendanceEvents) ? o : { ...o, attendanceEvents: o.attendanceEvents.filter(x => !(x && (x.srv || ATT_ON.has(x.branchId)))) };   // ACC-3a: وأحداث الخادم المضمومة لفرع مُطفأ
 let _opshState = { at: 0, ok: 0, fail: 0, skip: 0, lastErr: '' };
 const opshState = () => _opshState;
 let _opshLogSt = null;
@@ -23688,7 +23720,7 @@ function hrDelBlock(org, before, after, central) {
 const hrDelMsg = (list) => { const L = list || []; if (!L.length) return ''; const f = L[0]; if (f.why === 'mark') return HRD_MARK_MSG; return hrdMsg(f.kind, f.month, f.why, L.length - 1); };
 export { HRD_EDIT, hrCentralOf, hrMarkBackfillPlan, hrMarkBackfillApply, hrMarkSame, HRD_KINDS, HRD_KIND_AR, HRD_WHY_AR, HRD_FIX_AR, HRD_REASON_MSG, HRD_MARK_MSG, hrdMonthOf, hrdMonthsOf, hrMarkWant, syncHrMarks, hrMonthFrozen, hrdMsg, hrDelHeld, hrDelHeldFn, hrDelBlock, hrDelMsg };
 export { attMs, attMin, attToday, attIndex, attEvsOn, attEmpDays, attShiftDay, attSpan, attNextType, ATT_MAX_MS, ATT_REVIEW_MS, attKioskPlan, attLongOuts };
-export { attSrvApi, ATT_OFFLINE_MSG, attSrvOn, attJoin, attSrvSetForTest, attSrvPlain, attModeLoad, attEvLoad, attHold, attGoneOf, ATT_HOLD_MODE_MSG, ATT_HOLD_EV_MSG, ATT_LKG_KEY };   // v56.341 (R1 م2)
+export { attSrvApi, ATT_OFFLINE_MSG, attSrvOn, attJoin, attSrvSetForTest, attSrvPlain, attModeLoad, attEvLoad, attHold, attGoneOf, ATT_HOLD_MODE_MSG, ATT_HOLD_EV_MSG, ATT_LKG_KEY, attEvQuery, attEvFetch, attEvSub, attSrvStrip };   // v56.341 (R1 م2)
 /* ══════ v56.77 — المرحلة 3: تحويل قراءة سجلات المخزون (ops_rec) — الفترة المفتوحة فقط (§2.5، §3.1 الخطوة 3، §3.4، §8.2) ══════
    • المفتاح org.opsRecords.inv.read — مطفأ افتراضيًا ويتطلب inv.on. مطفأ ⇒ ops المعروضة = الملف نفسه (المرجع نفسه، بايتًا ببايت).
    • النافذة (قرار المجلس — الأقل مخاطرة أولًا): ما بعد تاريخ الإقفال (fpLockedTo) فقط. الأشهر المقفلة تُقرأ من الملف كما اليوم حرفيًا،

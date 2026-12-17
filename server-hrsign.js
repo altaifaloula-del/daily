@@ -65,24 +65,8 @@ export function attPinMatch(pin, stored) {
   return crypto.createHash('sha256').update(String(pin) + '::rms8').digest('hex') === st;
 }
 const empKey = (branchId, employeeId) => crypto.createHash('sha256').update(branchId + '|' + employeeId).digest('hex').slice(0, 40);
-/** v56.341 ش4: هل الرقم = رقم التوقيع المخزّن لهذا الموظف؟ (لتفرّد رقم الحضور الخادمي عن رقم التوقيع) — S أي مخزن يقرأ hr_sign_pins، K مفاتيح التوقيع */
-export async function signPinMatchStore(S, K, branchId, employeeId, pin) {
-  if (!S || !K || !/^[0-9]{6}$/.test(String(pin || ''))) return false;
-  const d = await S.get('hr_sign_pins/' + empKey(branchId, employeeId)); if (!d || d.kid !== K.kid || !d.salt) return false;
-  return eqHex(pinHash(pin, d.salt, K), d.h);
-}
-/** v56.341 J1ب (الجولة 3): حارس تفرّد رقم الحضور عن رقم التوقيع **بلا كشف**: رقم التوقيع المقفل ⇒ 'locked' بلا مقارنة؛
- *  والتطابق ⇒ 'match' ويُحتسب محاولة خاطئة على رقم التوقيع (tryReserve: 5 ⇒ 15 دقيقة، 10 يوميًا ⇒ قفل يفكه صاحب صلاحية الرواتب) مع سطر attmatch في hr_slip_log.
- *  بلا مقارنة ممكنة (لا مخزن أو مفتاح) ⇒ '' */
-export async function signPinGuardStore(S, K, branchId, employeeId, pin, by, t) {
-  if (!S || !K || !/^[0-9]{6}$/.test(String(pin || ''))) return '';
-  const k = empKey(branchId, employeeId);
-  if (!tryAllowed(await S.get('hr_pin_tries/' + k), t).ok) return 'locked';
-  if (!(await signPinMatchStore(S, K, branchId, employeeId, pin))) return '';
-  await S.tx(async (X) => { const st = await X.get('hr_pin_tries/' + k); X.set('hr_pin_tries/' + k, tryReserve(st, t));
-    X.add('hr_slip_log', { kind: 'attmatch', emp: employeeId, br: branchId, by: String(by || ''), at: t }); });
-  return 'match';
-}
+/* v56.341 M1 (الجولة 4): أُزيلت signPinMatchStore/signPinGuardStore — ضبط رقم الحضور لم يعد يقارن برقم التوقيع (المقارنة تكشفه لمن يضبط الأرقام).
+   التفرّد يُفحص هنا وحده في /enroll بعد التحقق من الرمز واستهلاكه (attPinCheck). */
 const actKey = (s) => 'a_' + crypto.createHash('sha256').update(String(s)).digest('hex').slice(0, 40);
 
 /** هل يملك العضو صلاحية الرواتب؟ (مطابق لـ hrpGranted في القواعد: مركزي والدور ممنوح sal، أو مسؤول المنصة) */

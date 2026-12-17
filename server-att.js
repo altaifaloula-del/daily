@@ -5,14 +5,16 @@
  * الجولة 2 (مراجعات الأمن والمحاسبة والتصميم): البصمة وقائمة الموظفين لحساب الكشك المخصص وحده (ش3)، وكل مسار آخر يرفض الكشك (server-auth kioskPathOk)،
  * بذرة ما قبل التفعيل (م1)، تجميد الأشهر الممسوسة كلها (م2)، إعادة التفعيل لا تعيد اللقطة (ش7)، att_last ذري (ش10).
  * الجولة 3: قرارات المالك 2026-12-17 (DECISION_LOG) — لا أحد يصحّح حضوره أو يفك قفل رقمه بنفسه (J3)، فك القفل لمدير الفرع والإدارة مدقَّقًا،
- * التفعيل والإطفاء في أول الشهر فقط، البصمة من حساب الكشك المخصص وحده، وQR لا يكفي وحده. ورقم التوقيع لا يُستكشف من ضبط رقم الحضور (J1ب)،
+ * التفعيل والإطفاء في أول الشهر فقط، البصمة من حساب الكشك المخصص وحده، وQR لا يكفي وحده.
+ * الجولة 4: ضبط رقم الحضور لا يقرأ رقم التوقيع إطلاقًا (M1 — التفرّد يُفحص في تسجيل رقم التوقيع وحده بعد استهلاك الرمز)،
+ *   والربط بسجل الموظف يُفرض وقت التشغيل في التصحيح والإلغاء وفك القفل (M2)، وأشهر التصحيح تحسب تاريخ اللقطة (ACC-2)،
  * والتفعيل يشترط ربط كل من يصحّح بسجل موظف أو إعلانه «بلا سجل وظيفي» (J2)، وأي تغيير في org.attSrv يُكشف ويُدقَّق (att_cfg)،
  * والإطفاء يشترط تجميد كل شهر فيه أحداث خادم (ACC-4)، والإدخال اليدوي من بداية يوم التفعيل (ACC-4b).
  *
  *   POST /api/att/ready     {}                                   — مسؤول النظام بالخطوتين: جاهزية المفتاح والمخزن (لا يكشف قيمة)
  *   POST /api/att/roster    { branchId }                         — الكشك: موظفو الفرع النشطون + حالة آخر حدث (بلا أرقام ولا تجزئات)
  *   POST /api/att/punch     { branchId, employeeId, pin, badge?, idem, choice? } — الكشك: تحقق الرقم ⇒ حدث بوقت الخادم في att_ev
- *   POST /api/att/pin       { branchId, employeeId, pin }        — HR_PIN_WRITERS للفرع: ضبط/إعادة تعيين الرقم (6 أرقام) في التخزين الخادمي
+ *   POST /api/att/pin       { branchId, employeeId, pin }        — HR_PIN_WRITERS للفرع: ضبط/إعادة تعيين الرقم (6 أرقام) في التخزين الخادمي — لا يقرأ مخزن التوقيع (M1)
  *   POST /api/att/pins      { branchId }                         — HR_PIN_WRITERS: حالة الأرقام (مضبوط/غير مضبوط/بطاقة) — بلا قيم
  *   POST /api/att/badge     { branchId, employeeId }             — HR_PIN_WRITERS: سر بطاقة QR بـ crypto يُعرض مرة (يُستعمل مع الرقم لا وحده)
  *   POST /api/att/unlock    { branchId, employeeId }             — فك القفل اليومي: org.attSrv.unlockRoles وإلا مدير الفرع والإدارة (قرار المالك) — لا لنفسه، مدقَّق مع تنبيه للمركز
@@ -21,7 +23,7 @@
  *   POST /api/att/alerts    { branchId }                         — تنبيهات المحاولات الخاطئة والقفل لمدير الفرع والمركز (آخر 7 أيام)
  *   POST /api/att/mode      { branchId, on, ack? }               — مسؤول النظام بالخطوتين: تفعيل/إطفاء فرع (شروط التفعيل أدناه)
  *
- * • الرقم: scrypt بملح لكل موظف + سر الخادم (HMAC pepper) — نمط hr_sign_pins. لا يُعاد في أي رد، ولا يقرؤه أي عميل (المجموعات خادمية).
+ * • الرقم: scrypt بملح لكل موظف + سر الخادم (HMAC pepper) — نمط أرقام توقيع القسائم. لا يُعاد في أي رد، ولا يقرؤه أي عميل (المجموعات خادمية).
  * • الحد لكل حساب يُفحص **قبل** scrypt (حماية معالج Render)، ومحاولة الموظف تُحجز في معاملة قبل التحقق؛ 3 خاطئة ⇒ 15 دقيقة، 6 في اليوم ⇒ قفل.
  *   كل قفل أو بلوغ حد الحساب ⇒ تنبيه في att_log (يقرؤه مدير الفرع والمركز عبر /alerts) وسجل التدقيق audit_log.
  * • الخادم يحدد حضور/انصراف من آخر حدث نشط (att_last) داخل المعاملة نفسها، ودقيقتان على الأقل بين بصمتين، ومفتاح منع تكرار (att_idem).
@@ -33,7 +35,7 @@ import { capAllowed, capFail } from './hr-sign.js';
 import { pinHash, newSalt } from './server-hrsign.js';
 import { attIdOk, attIdemOk, attPinErr, attTryAllowed, attTryReserve, attTrySuccess, ATT_TRY_RESET, attSrvPlan, attLastOf, attKioskOk, attFixOk, attPinWriterOk,
   attUnlockOk, attModeMap, attPreSnap, attPreFp, attFpMerge, attSeedMap, attSrvMonths, attSrvFrozen, ATT_FROZEN_AR, attEvCanon, attSrvDay, attSrvMs, attMonthStartOnly, attIsMonthStart, attMonthStartMs,
-  attSelfFixBlocked, attIsSelf, attDayStartMs, attCfgOf, attLinkGaps, attOffBlockMonths, ATT_ACTOR_HOUR, ATT_ACTOR_BLOCK_MS, ATT_TENANT_HOUR, ATT_MIN_CV, ATT_PRE_MAX, ATT_ROLE_KIOSK } from './att-srv.js';
+  attSelfFixBlocked, attIsSelf, attDayStartMs, attCfgOf, attLinkGaps, attOffBlockMonths, attActorLinked, attHistFor, attFpSet, ATT_ACTOR_HOUR, ATT_ACTOR_BLOCK_MS, ATT_TENANT_HOUR, ATT_MIN_CV, ATT_PRE_MAX, ATT_ROLE_KIOSK } from './att-srv.js';
 
 export const ATT_DENY = 'تعذّر التحقق — تأكد من الرقم، أو راجع المدير';
 const DUMMY_SALT = '00'.repeat(16);
@@ -64,9 +66,9 @@ export const attPreFpNode = (x) => crypto.createHash('sha256').update(JSON.strin
  *   mode() ⇒ platform/attmode · get(path) · evs(b, e) ⇒ أحداث att_ev للموظف · since(b, ms) ⇒ أحداث الفرع منذ لحظة
  *   logs(b, days[]) ⇒ att_log للفرع في الأيام · tx(async X => …) — X.get/set/add
  */
-/* signPinGuard (J1ب، الجولة 3): (req, b, e, pin, by, t) ⇒ '' | 'match' | 'locked' — يقرأ مخزن التوقيع: 'locked' إن كان رقم التوقيع مقفلًا (لا مقارنة)،
- *   و'match' إن طابق الرقم رقم التوقيع **ويُحتسب محاولة خاطئة على رقم التوقيع** (hr_pin_tries بقفله) مع سطر في hr_slip_log. signPinMatch القديم احتياط بلا احتساب. */
-export function mountAtt(app, { express, requireMember, rateLimit, storeFor, secretFor, keySrcFor = (req) => (secretFor(req) ? 'ATT_SRV_KEY' : ''), signPinMatch = null, signPinGuard = null, now = Date.now, log = console }) {
+/* M1 (الجولة 4، مدقق الأمن): لا مقارنة برقم التوقيع من هذا المسار — أي مقارنة يجريها من يضبط الأرقام تكشف رقم التوقيع (ولو احتُسبت محاولة خاطئة)،
+ *   فأُزيلت كليًا (ومعها مسار 423). تفرّد الرقمين يُفحص في /api/hr/sign/enroll وحده بعد التحقق من رمز التسجيل واستهلاكه (attPinMatchStore). */
+export function mountAtt(app, { express, requireMember, rateLimit, storeFor, secretFor, keySrcFor = (req) => (secretFor(req) ? 'ATT_SRV_KEY' : ''), now = Date.now, log = console }) {
   const json = express.json({ limit: '16kb' });
   const lim = rateLimit({ windowMs: 60 * 1000, max: 40, keyFn: (r) => 'att:' + String((r.user && r.user.tenant) || 'default') + ':' + String((r.user && r.user.email) || '').toLowerCase() });
   const noStore = (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); };
@@ -89,6 +91,10 @@ export function mountAtt(app, { express, requireMember, rateLimit, storeFor, sec
       X.add('audit_log', { email: P.email, role: P.role || (P.M.admin ? 'system_admin' : ''), actionType: 'update', targetType: 'attendance', targetId: 'org.attSrv', title: 'تغيّرت إعدادات الحضور عبر الخادم (org.attSrv)', details: 'قبل: ' + pv + ' · بعد: ' + cfg + ' · كشفه الخادم عند طلب ' + P.email, at: t, _ts: true }); }); };
   const fail = (res, e, where) => { log.error('att ' + where, e && e.message); return res.status(502).json({ error: 'تعذّر إكمال العملية' }); };
   const empOf = (org, b, e) => (org.employees || []).find(x => x && x.id === e && (x.branchId || '') === b && x.isActive !== false);
+  // M2 (الجولة 4): منع التصحيح الذاتي مفعّل ⇒ الفاعل مربوط بسجل موظف موجود أو مُعلَن «بلا سجل وظيفي» — وإلا 409 (المسؤول أيضًا: يلزمه مستند عضوية)
+  const linkOk = (P, res) => { if (!attSelfFixBlocked(P.org) || attActorLinked(P.M.m, P.org)) return true;
+    res.status(409).json({ unlinked: true, error: !P.M.m ? 'حسابك بلا عضوية في المنشأة — أنشئ له عضوية من «المستخدمون» مربوطة بسجل موظف أو معلَّمة «بلا سجل وظيفي» قبل التصحيح أو الإلغاء أو فك القفل'
+      : 'حسابك غير مربوط بسجل موظف ولا معلَّم «بلا سجل وظيفي» — اربطه من «المستخدمون» أولًا (منع التصحيح الذاتي يعتمد على الربط)' }); return false; };
   const notKiosk = (P, res) => { if (P.role === ATT_ROLE_KIOSK) { res.status(403).json({ error: 'حساب الكشك لا يملك هذه العملية' }); return false; } return true; };
   const alert = (X, P, t, o) => { X.add('att_log', { ...o, by: P.email, at: t, bd: o.br + '|' + attSrvDay(t), alert: true });
     X.add('audit_log', { email: P.email, role: P.role || (P.M.admin ? 'system_admin' : ''), actionType: 'update', targetType: 'attendance', targetId: String(o.emp || o.br || ''), title: 'تنبيه حضور عبر الخادم: ' + ({ lock: 'قفل مؤقت لرقم موظف', hard: 'قفل يومي لرقم موظف', cap: 'محاولات خاطئة كثيرة من حساب' })[o.kind], details: 'الفرع ' + o.br + ' · الحساب ' + P.email, at: t, _ts: true }); };
@@ -101,6 +107,14 @@ export function mountAtt(app, { express, requireMember, rateLimit, storeFor, sec
   // م2: الأشهر الممسوسة كلها (شهر الوردية + الشهر المحلي + أي حدث تغيّر يوم ورديته) — أيّها مجمّد ⇒ رفض
   const frozenAny = async (S, b, months) => { if (!months.length) return ''; const [org, core, br] = await Promise.all([S.org(), S.core(), S.branch(b)]);
     for (const ym of months) { const f = attSrvFrozen(org || {}, core || {}, br || {}, ym); if (f) return f; } return ''; };
+  // ACC-2 (الجولة 4): تاريخ ملف الفرع المقبول في لقطة التفعيل (قبل لحظة آخر تفعيل وفي att_pre) لهذا الموظف — كما يراه مفصل القراءة attSrvJoin.
+  //   يدخل حساب الأشهر الممسوسة: إدخال يوم التفعيل قبل لحظته قد يغيّر وردية حدث تاريخي (انصراف بعد منتصف الليل لدخول الشهر السابق)
+  const histOf = async (P, b, e) => { const cut = Number((((P.modeDoc || {}).br || {})[b] || {}).at) || 0; if (!cut) return [];
+    const [brD, pre] = await Promise.all([P.S.branch(b), P.S.get('att_pre/' + b)]); if (!pre) return [];
+    return attHistFor((brD || {}).attendanceEvents, attFpSet(pre.fp), b, e, cut); };
+  // مجموعة حساب الأشهر = أحداث الخادم النشطة + التاريخ المقبول H؛ والبذرة إن كانت حدث خادم غير مكرر. بذرة التاريخ (pre:) تُستبدل بـ H متى قُرئ
+  const monthsSet = (L, sd, H) => { const ids = new Set(L.map(x => String(x.id))), S0 = seedL(sd), isPre = (x) => String(x.id).startsWith('pre:');
+    return [...L, ...S0.filter(x => !isPre(x) && !ids.has(String(x.id))), ...(H.length ? H : S0.filter(isPre))]; };
 
   app.post('/api/att/ready', requireMember, lim, noStore, json, async (req, res) => {
     try { if (Object.keys(req.body || {}).length) return res.status(400).json({ error: 'حقول غير متوقعة' });
@@ -187,16 +201,7 @@ export function mountAtt(app, { express, requireMember, rateLimit, storeFor, sec
       if (!attPinWriterOk(P.M.m, b, P.M.admin)) return res.status(403).json({ error: 'ضبط أرقام الحضور لمدير الفرع والمركز' });
       const pe = attPinErr(pin); if (pe) return res.status(422).json({ error: pe });
       const org = P.org; if (!empOf(org, b, e)) return res.status(404).json({ error: 'الموظف غير موجود في هذا الفرع' });
-      // ش4: رقم الحضور ≠ رقم التوقيع (hr_sign_pins بمفاتيح التوقيع) — تفرّد الرقمين قائم للفرع المفعّل أيضًا
-      // J1ب (الجولة 3): التطابق يكشف رقم التوقيع لمن يضبط الأرقام ⇒ يُحتسب محاولة خاطئة على رقم التوقيع (قفل 15 دقيقة بعد 5 و قفل يومي بعد 10)،
-      //   مع تنبيه للمركز وسجل تدقيق؛ والرد عام لا يذكر التوقيع. ورقم التوقيع المقفل يوقف ضبط رقم الحضور للموظف حتى يفكه المركز.
-      const t0 = now();
-      const sg = signPinGuard ? await signPinGuard(req, b, e, pin, P.email, t0) : (signPinMatch && await signPinMatch(req, b, e, pin)) ? 'match' : '';
-      if (sg) { await P.S.tx(async (X) => { X.add('att_log', { kind: sg === 'locked' ? 'signlock' : 'signmatch', emp: e, br: b, by: P.email, at: t0, alert: true, bd: b + '|' + attSrvDay(t0) });
-          X.add('audit_log', { email: P.email, role: P.role || (P.M.admin ? 'system_admin' : ''), actionType: 'update', targetType: 'attendance', targetId: e,
-            title: sg === 'locked' ? 'ضبط رقم حضور موظف رقمُ توقيعه مقفل' : 'رقم حضور مرفوض لمطابقته رقم التوقيع (محاولة خاطئة على رقم التوقيع)', details: 'الفرع ' + b + ' · الموظف ' + e + ' · بواسطة ' + P.email, at: t0, _ts: true }); });
-        return sg === 'locked' ? res.status(423).json({ error: 'لا يمكن ضبط رقم الحضور لهذا الموظف الآن — راجع المركز', lock: 'sign' })
-          : res.status(422).json({ error: 'هذا الرقم غير مقبول — اختر رقمًا آخر' }); }
+      // M1 (الجولة 4): لا قراءة لمخزن التوقيع هنا — تفرّد الرقمين يُفحص عند تسجيل رقم التوقيع وحده (بعد استهلاك الرمز)
       const k = attEmpKey(b, e), t = now(), salt = newSalt(), h = pinHash(pin, salt, P.K);
       await P.S.tx(async (X) => { const cur = await X.get('att_pins/' + k);
         X.set('att_pins/' + k, { h, salt, kid: P.K.kid, at: t, by: P.email, emp: e, br: b, ...(cur && cur.bh && cur.kid === P.K.kid ? { bh: cur.bh, bAt: cur.bAt } : {}) });
@@ -238,6 +243,7 @@ export function mountAtt(app, { express, requireMember, rateLimit, storeFor, sec
       // J3 (قرار المالك 2026-12-17): لا يفك أحد قفل رقمه بنفسه — يفكه غيره (مدير الفرع أو الإدارة)
       const emp0 = (org.employees || []).find(x => x && x.id === e) || null;
       if (!attUnlockOk(P.M.m, b, P.M.admin, org, P.email, emp0)) return res.status(403).json({ error: 'لا يفك أحد قفل رقمه بنفسه — يفكه المركز أو مدير آخر' });
+      if (!linkOk(P, res)) return;
       const k = attEmpKey(b, e), t = now();
       // قرار المالك 2026-12-17: الفك مدقَّق، وتنبيه للمركز في /alerts (alert:true) وسجل التدقيق
       await P.S.tx(async (X) => { X.set('att_tries/' + k, { ...ATT_TRY_RESET }); X.add('att_log', { kind: 'unlock', emp: e, br: b, by: P.email, at: t, alert: true, bd: b + '|' + attSrvDay(t) });
@@ -252,6 +258,7 @@ export function mountAtt(app, { express, requireMember, rateLimit, storeFor, sec
       if (!attIdOk(b) || !attIdOk(e) || !['in', 'out'].includes(type) || !attIdemOk(idem) || typeof at !== 'string' || at.length > 40) return res.status(400).json({ error: 'طلب غير صالح' });
       if (why.length < 3 || why.length > 300) return res.status(400).json({ error: 'السبب إلزامي (3 أحرف على الأقل)' });
       if (!attFixOk(P.M.m, b, P.M.admin)) return res.status(403).json({ error: 'التصحيح لمدير الفرع والإدارة فقط' });
+      if (!linkOk(P, res)) return;
       const md = P.mode.get(b); if (!md) return res.status(409).json({ error: 'الحضور عبر الخادم غير مفعّل لهذا الفرع', off: true });
       const t = now(), ms = attSrvMs(at);
       if (!Number.isFinite(ms) || ms > t + 60000) return res.status(400).json({ error: 'وقت غير صالح أو في المستقبل' });
@@ -263,10 +270,11 @@ export function mountAtt(app, { express, requireMember, rateLimit, storeFor, sec
       const id = 'av_' + crypto.randomBytes(10).toString('hex'), iso = new Date(ms).toISOString();
       const ev = { id, branchId: b, employeeId: e, employeeName: String(emp.name || ''), type, at: iso, atMs: ms, via: 'manual', by: P.email, status: 'active', reason: why, fixOf: '', kid: P.K.kid, recAt: t };
       ev.seal = attSeal(ev, P.K);
+      const H = await histOf(P, b, e);
       const r = await P.S.tx(async (X) => { const done = await X.get('att_idem/' + ik); if (done) return { dup: done };
         const [L0, sd] = await Promise.all([evsTx(X, P.S, b, e), X.get('att_seed/' + k), X.get('att_last/' + k)]);
         const before = [...live(L0), ...seedL(sd)], after = [...before, ev];
-        const fz = await frozenAny(P.S, b, attSrvMonths(before, after, id)); if (fz) return { frozen: fz };
+        const fz = await frozenAny(P.S, b, attSrvMonths(monthsSet(live(L0), sd, H), monthsSet([...live(L0), ev], sd, H), id)); if (fz) return { frozen: fz };
         X.set('att_ev/' + id, ev); X.set('att_last/' + k, lastDocOf(after)); X.set('att_idem/' + ik, { at: t, ev: { id, type, at: iso } });
         X.add('att_log', { kind: 'fix', emp: e, br: b, by: P.email, at: t, id, why, bd: b + '|' + attSrvDay(t) });
         X.add('audit_log', { email: P.email, role: P.role || 'system_admin', actionType: 'create', targetType: 'attendance', targetId: id, title: 'إدخال حضور يدوي عبر الخادم', details: (type === 'in' ? 'حضور' : 'انصراف') + ' · ' + iso + ' · السبب: ' + why, at: t, _ts: true });
@@ -284,14 +292,16 @@ export function mountAtt(app, { express, requireMember, rateLimit, storeFor, sec
       if (why.length < 3 || why.length > 300) return res.status(400).json({ error: 'السبب إلزامي (3 أحرف على الأقل)' });
       const ev0 = await P.S.get('att_ev/' + id); if (!ev0) return res.status(404).json({ error: 'الحدث غير موجود' });
       if (!attFixOk(P.M.m, ev0.branchId, P.M.admin)) return res.status(403).json({ error: 'الإلغاء لمدير الفرع والإدارة فقط' });
+      if (!linkOk(P, res)) return;
       const org = P.org;
       const emp0 = (org.employees || []).find(x => x && x.id === ev0.employeeId) || null;
       if (attSelfFixBlocked(org) && attIsSelf(P.M.m, P.email, emp0)) return res.status(403).json({ error: 'لا يلغي أحد حدث حضوره بنفسه — يلغيه المركز' });
-      const t = now(), k = attEmpKey(ev0.branchId, ev0.employeeId);
+      const t = now(), k = attEmpKey(ev0.branchId, ev0.employeeId), H = await histOf(P, ev0.branchId, ev0.employeeId);
       const r = await P.S.tx(async (X) => { const d = await X.get('att_ev/' + id); if (!d || d.status === 'void') return { ok: false };
         const [L0, sd] = await Promise.all([evsTx(X, P.S, d.branchId, d.employeeId), X.get('att_seed/' + k), X.get('att_last/' + k)]);
         const before = [...live(L0).filter(x => x.id !== id), d, ...seedL(sd)], after = before.filter(x => x.id !== id);
-        const fz = await frozenAny(P.S, d.branchId, attSrvMonths(before, after, id)); if (fz) return { ok: false, frozen: fz };
+        const L1 = [...live(L0).filter(x => x.id !== id), d];
+        const fz = await frozenAny(P.S, d.branchId, attSrvMonths(monthsSet(L1, sd, H), monthsSet(L1.filter(x => x.id !== id), sd, H), id)); if (fz) return { ok: false, frozen: fz };
         X.update('att_ev/' + id, { status: 'void', voidReason: why, voidBy: P.email, voidAt: new Date(t).toISOString() });
         X.set('att_last/' + k, lastDocOf(after));
         X.add('att_log', { kind: 'void', emp: d.employeeId, br: d.branchId, by: P.email, at: t, id, why, bd: d.branchId + '|' + attSrvDay(t) });
@@ -346,7 +356,10 @@ export function mountAtt(app, { express, requireMember, rateLimit, storeFor, sec
       if (keySrcFor(req) !== 'ATT_SRV_KEY') return res.status(409).json({ error: 'اضبط ATT_SRV_KEY على الخادم أولًا — لا يُفعَّل الحضور بمفتاح التوقيع الاحتياطي', keySrc: keySrcFor(req) || '' });
       if (new Set(Array.isArray(cur0.on) ? cur0.on : []).has(b)) return res.json({ ok: true, already: true });
       // J2 (الجولة 3): منع التصحيح الذاتي يعتمد على ربط العضوية بالموظف — كل من يصحّح أو يلغي أو يفك القفل لهذا الفرع مربوط بسجل موظف أو مُعلَن «بلا سجل وظيفي»
-      { const gaps = attLinkGaps(P.S.members ? await P.S.members() : [], b, org);
+      //   M2 (الجولة 4): فشل مغلق — مخزن بلا قراءة العضويات، أو قراءة بلغت حدها (قد تكون ناقصة) ⇒ لا تفعيل
+      { if (typeof P.S.members !== 'function') return res.status(409).json({ error: 'تعذّر التحقق من ربط العضويات بسجلات الموظفين على هذا الخادم — لا تفعيل' });
+        const ML = await P.S.members(); if (!ML || !Array.isArray(ML.rows) || ML.capped) return res.status(409).json({ error: 'عدد العضويات النشطة بلغ حد القراءة — تعذّر التحقق من ربطها كلها، فلا تفعيل (يحتاج قرار المالك)', capped: true });
+        const gaps = attLinkGaps(ML.rows, b, org);
         if (gaps.length) return res.status(409).json({ error: 'اربط كل مستخدم يصحّح الحضور أو يفك القفل لهذا الفرع بسجل الموظف، أو علّمه «بلا سجل وظيفي» من «المستخدمون» أولًا (' + gaps.length + ')', unlinked: gaps }); }
       const rel = await P.S.release(); if (!(rel && Number(rel.minCv) >= ATT_MIN_CV)) return res.status(409).json({ error: 'ارفع الإصدار الإلزامي أولًا (الأجهزة الأقدم تكتب الحضور في ملف الفرع)', needCv: ATT_MIN_CV });
       const emps = (org.employees || []).filter(x => x && x.isActive !== false && (x.branchId || '') === b);
@@ -393,7 +406,7 @@ export function memoryAttStore(init = {}) {
     org: async () => clone(init.org || {}), core: async () => clone(init.core || {}), branch: async (b) => clone((init.branches || {})[b] || {}),
     pinDoc: async (b) => clone((init.pinDocs || {})[b] || null), release: async () => clone(init.release || null),
     member: async (email) => clone((init.members || {})[email] || { m: null, admin: false }),
-    members: async () => Object.entries(init.members || {}).filter(([, v]) => v && v.m).map(([email, v]) => ({ email, m: clone(v.m) })),
+    members: async () => ({ rows: Object.entries(init.members || {}).filter(([, v]) => v && v.m).map(([email, v]) => ({ email, m: clone(v.m) })), capped: false }),
     mode: async () => clone(D.get('platform/attmode') || null),
     get: async (p) => clone(D.get(p)),
     evs: async (b, e) => [...D.entries()].filter(([k, v]) => k.startsWith('att_ev/') && v.branchId === b && v.employeeId === e).map(([, v]) => clone(v)),
@@ -438,9 +451,10 @@ export function firestoreAttStore({ api, root, token, fetchImpl = fetch, timeout
     member: async (email) => { const [m, ad] = await Promise.all([plain('members/' + encodeURIComponent(email)), plain('platform/admins')]);
       const em = (ad && ad.emails) || []; return { m, admin: em.some(e => String(e || '').toLowerCase() === email) && (!m || (m.active === true && m.role !== 'kiosk')) }; },   // ش11: الكشك ليس مديرًا ولو أُدرج بريده
     get: async (p) => dec(p, await getRaw(p)),
-    // J2: العضويات النشطة (للتحقق من الربط بسجل الموظف عند التفعيل)
-    members: async () => { const r = await call('/documents:runQuery', { structuredQuery: { from: [{ collectionId: 'members' }], where: eq('active', true), limit: 2000 } });
-      return (Array.isArray(r) ? r : []).filter(x => x && x.document).map(x => ({ email: decodeURIComponent(String(x.document.name).split('/').pop()), m: VF({ mapValue: { fields: x.document.fields || {} } }) })); },
+    // J2: العضويات النشطة (للتحقق من الربط بسجل الموظف عند التفعيل) ⇒ { rows, capped } — M2 (الجولة 4): بلوغ الحد = قراءة قد تكون ناقصة ⇒ capped (يرفض التفعيل)
+    members: async () => { const LIM = 2000; const r = await call('/documents:runQuery', { structuredQuery: { from: [{ collectionId: 'members' }], where: eq('active', true), limit: LIM } });
+      const rows = (Array.isArray(r) ? r : []).filter(x => x && x.document).map(x => ({ email: decodeURIComponent(String(x.document.name).split('/').pop()), m: VF({ mapValue: { fields: x.document.fields || {} } }) }));
+      return { rows, capped: rows.length >= LIM }; },
     evs: (b, e) => query('att_ev', [eq('branchId', b), eq('employeeId', e)]),
     since: (b, ms) => query('att_ev', [eq('branchId', b), { fieldFilter: { field: { fieldPath: 'atMs' }, op: 'GREATER_THAN_OR_EQUAL', value: FV(ms) } }]),
     logs: (b, days) => query('att_log', [{ fieldFilter: { field: { fieldPath: 'bd' }, op: 'IN', value: FV(days.map(d => b + '|' + d)) } }], 500),

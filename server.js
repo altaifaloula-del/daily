@@ -26,7 +26,7 @@ import { mountUserAdmin } from './server-users.js';
 import { mountLedger } from './server-ledger.js';
 import { mountZatcaChain } from './server-zatca-chain.js';
 import { mountComms } from './server-comms.js';   // v56.50 إرسال الرسائل للعملاء (المحوّل التجريبي وحده)
-import { mountHrSign, firestoreHrStore, signPinGuardStore, keysOf as hrKeysOf } from './server-hrsign.js';
+import { mountHrSign, firestoreHrStore } from './server-hrsign.js';
 import { mountAtt, firestoreAttStore, attPinMatchStore, attKeysOf } from './server-att.js';   // v56.341 (R1 م2) الحضور المتحقق منه في الخادم — مطفأ (platform/attmode + ATT_SRV_KEY)   // v56.252 (H3a) توقيع القسائم عبر الخادم — مطفأ (platform/hrmode + HR_SIGN_KEY)
 import { mountPosCredit } from './server-poscredit.js';   // v56.46 تفويض البيع الآجل من نقطة البيع   // v56.15 D5 الترحيل إلى الدفتر المخزّن من الخادم
 import { mountPosDevices } from './server-posdev.js';
@@ -273,7 +273,7 @@ mountZatcaChain(app, { requireMember, rateLimit, T: TENANTS });
 mountPosCredit(app, { express, requireMember, rateLimit, T: TENANTS });
 // v56.252 (H3a): مفتاح التوقيع لكل منشأة مشتق من HR_SIGN_KEY ومعرّفها (لا يُفك توقيع منشأة بمفتاح أخرى)؛ بلا مفتاح أو حساب خدمة ⇒ 409
 // v56.341 (R1 المرحلة 2): مفتاح الحضور لكل منشأة من ATT_SRV_KEY (أو HR_SIGN_KEY احتياطًا للتشغيل فقط — التفعيل يشترط ATT_SRV_KEY نفسه ش8) ومعرّفها
-// ش4: رقم التوقيع ≠ رقم الحضور في الاتجاهين — كل مسار يقرأ رقم الآخر بمفاتيحه (المخزنان على قاعدة المنشأة نفسها بحساب الخدمة)
+// ش4/M1: رقم التوقيع ≠ رقم الحضور — يُفحص عند تسجيل رقم التوقيع وحده (يقرأ رقم الحضور بمفاتيحه بعد استهلاك الرمز)؛ ضبط رقم الحضور لا يقرأ رقم التوقيع
 { const hrStores = new Map(), attStores = new Map();
   const hrSecret = (req) => { const k = process.env.HR_SIGN_KEY || ''; if (k.length < 32) return ''; const t = tenantOf(req); return k + '|' + t.id; };
   const attSrc = () => ((process.env.ATT_SRV_KEY || '').length >= 32 ? 'ATT_SRV_KEY' : (process.env.HR_SIGN_KEY || '').length >= 32 ? 'HR_SIGN_KEY' : '');
@@ -288,9 +288,8 @@ mountPosCredit(app, { express, requireMember, rateLimit, T: TENANTS });
     return attStores.get(t.id); };
   mountHrSign(app, { express, requireMember, rateLimit, secretFor: hrSecret, storeFor: hrStoreFor,
     attPinCheck: (req, b, e, pin) => attPinMatchStore(attStoreFor(req), attKeysOf(attSecret(req)), b, e, pin) });
-  mountAtt(app, { express, requireMember, rateLimit, secretFor: attSecret, storeFor: attStoreFor, keySrcFor: () => attSrc(),
-    // v56.341 J1ب: التطابق مع رقم التوقيع يُحتسب محاولة خاطئة عليه (قفل) — لا كشف مجاني
-    signPinGuard: (req, b, e, pin, by, t) => signPinGuardStore(hrStoreFor(req), hrKeysOf(hrSecret(req)), b, e, pin, by, t) }); }
+  // v56.341 M1 (الجولة 4): ضبط رقم الحضور لا يقرأ رقم التوقيع إطلاقًا — التفرّد يُفحص في تسجيل رقم التوقيع وحده (attPinCheck أعلاه، بعد استهلاك الرمز)
+  mountAtt(app, { express, requireMember, rateLimit, secretFor: attSecret, storeFor: attStoreFor, keySrcFor: () => attSrc() }); }
 mountPosDevices(app, { express, requireMember, rateLimit, T: TENANTS });
 mountAppSettings(app, { express, requireMember, rateLimit, T: TENANTS, cv: SERVER_CV });   // v56.72 — يعمل فقط حين يفعّل مسؤول النظام org.appSettingsUi.on ويضع مفوَّضين   // v56.54 — يعمل فقط حين يفعّل مسؤول النظام org.posCfg.devReg
 mountComms(app, { express, requireMember, rateLimit, T: TENANTS });   // v56.50 — يعمل فقط حين يفعّل مسؤول النظام org.mkt.comms.sendOn، والمحوّل dryrun لا يرسل شيئًا   // v56.46 — يعمل فقط حين يفعّل المالك org.posCfg.credit

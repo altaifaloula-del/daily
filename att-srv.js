@@ -130,6 +130,16 @@ export function attModeMap(doc) {
     if (Number.isFinite(at) && at > 0) M.set(b, { at, since: Number.isFinite(f) && f > 0 && f <= at ? f : at }); });
   return M;
 }
+/** ACC-3a (الجولة 4): فروع أُطفئت بعد تفعيل ⇒ Map(فرع ⇒ { at, since, off }) — أحداث خادمها في [بداية يوم أول تفعيل، لحظة الإطفاء) تبقى مقروءة
+ *  (للقراءة فقط) كي لا تسقط من الرواتب إن أُلغي استحقاق شهرها لاحقًا. platform/attmode يحفظ br[b] (at, first, offAt) عند الإطفاء */
+export function attPastMap(doc) {
+  const M = new Map(); const d = doc || {}; const on = new Set(Array.isArray(d.on) ? d.on : []), br = d.br && typeof d.br === 'object' ? d.br : {};
+  Object.keys(br).forEach(b => { if (!attIdOk(b) || on.has(b)) return; const x = br[b] || {}, at = Number(x.at), f = Number(x.first), off = Number(x.offAt);
+    if (!(Number.isFinite(at) && at > 0 && Number.isFinite(off) && off > 0)) return;
+    const since = Number.isFinite(f) && f > 0 && f <= at ? f : at; if (off <= since) return;
+    M.set(b, { at: since, since, off }); });
+  return M;
+}
 /** قرار المالك 2026-12-17 (DECISION_LOG): التفعيل والإطفاء في أول يوم من الشهر (الرياض) فقط — org.attSrv.monthStartOnly (الافتراضي true؛ أي تغيير يُدقَّق — attCfgOf) */
 export const attMonthStartOnly = (org) => !(org && org.attSrv && org.attSrv.monthStartOnly === false);
 export const attIsMonthStart = (ms) => attSrvDay(ms).slice(8, 10) === '01';
@@ -137,6 +147,9 @@ export const attIsMonthStart = (ms) => attSrvDay(ms).slice(8, 10) === '01';
 export const attMonthStartMs = (ms) => Date.parse(attSrvDay(ms).slice(0, 8) + '01T00:00:00+03:00');
 /** ACC-4b (الجولة 3): بداية يوم الرياض للحظة (ms) — الإدخال اليدوي مسموح من بداية يوم التفعيل (00:00) لا من لحظته، ولا قبله */
 export const attDayStartMs = (ms) => Date.parse(attSrvDay(ms) + 'T00:00:00+03:00');
+/** ACC-1 (الجولة 4): الحد الأدنى لأحداث الخادم المقروءة لفرع = بداية يوم الرياض لأول تفعيل (m = { at, since }) — حد واحد لاستعلام الواجهة (att_ev)
+ *  ومفصل القراءة attSrvJoin وقراءة ما بعد الإطفاء (attPastJoin)، فلا يُسقط إدخال يدوي في يوم التفعيل قبل لحظته */
+export const attEvLoMs = (m) => { const at = Number(m && m.at), s = Number(m && m.since); const x = s > 0 ? Math.min(s, at) : at; return Number.isFinite(x) ? attDayStartMs(x) : NaN; };
 /** J2 (الجولة 3): إعدادات org.attSrv التي تغيّر الضوابط — صيغة قانونية لكشف أي تغيير وتدقيقه في الخادم (المستند يكتبه العميل) */
 export const ATT_CFG_KEYS = ['adminKioskTest', 'monthStartOnly', 'selfFixBlocked', 'unlockRoles'];
 export function attCfgOf(org) {
@@ -148,7 +161,13 @@ export function attCfgOf(org) {
 export function attLinkGaps(list, b, org) {
   return (list || []).filter(x => { const m = x && x.m; if (!m || m.active !== true || m.role === ATT_ROLE_KIOSK) return false;
     if (!(attFixOk(m, b, false) || attUnlockOk(m, b, false, org))) return false;
-    return !(m.employeeId && attIdOk(m.employeeId)) && m.noEmpRec !== true; }).map(x => String(x.email || '').toLowerCase()).sort();
+    return !attActorLinked(m, org); }).map(x => String(x.email || '').toLowerCase()).sort();
+}
+/** M2 (الجولة 4): هل عضوية الفاعل مربوطة بسجل موظف **موجود** في المنشأة (members.employeeId) أو مُعلَنة «بلا سجل وظيفي» (members.noEmpRec === true)؟
+ *  منع التصحيح الذاتي لا يعمل لمن لا يُعرف موظفه — يُفرض وقت التشغيل في التصحيح والإلغاء وفك القفل (لا عند التفعيل وحده). بلا عضوية (m null) ⇒ false */
+export function attActorLinked(m, org) {
+  if (!m) return false; if (m.noEmpRec === true) return true;
+  const id = m.employeeId; return !!(id && attIdOk(id) && ((org && org.employees) || []).some(x => x && x.id === id));
 }
 /** ACC-4 (الجولة 3): أشهر فيها أحداث خادم نشطة (شهر الوردية والشهر المحلي) غير مجمّدة بالاستحقاق أو الصرف أو القفل — الإطفاء ممنوع حتى تُجمَّد
  *  (بعد الإطفاء تُقرأ الرواتب من ملف الفرع ولا تظهر أحداث الخادم، فلا يُترك شهر بأحداث خادم لم يُرحَّل). تجميد الأداء وحده لا يكفي. ⇒ [YYYY-MM] */
@@ -208,11 +227,27 @@ export function attEvToOps(e, brName) {
  *  أي حدث أُضيف إلى ملف الفرع بعد التفعيل — بوقت لاحق أو بتاريخ رجعي أو بتعديل حدث قديم — يُتجاهل.
  *  pre = { at, fp:Set|null } — fp null (اللقطة لم تُقرأ) ⇒ فشل مغلق: لا أحداث تاريخية بدل قبول ما لا يُتحقق منه. */
 export function attSrvJoin(branchEvents, srvEvents, pre, brName) {
-  const at = Number(pre && pre.at), fp = pre && pre.fp instanceof Set ? pre.fp : null, since0 = Number(pre && pre.since) > 0 ? Math.min(Number(pre.since), at) : at;
-  const since = Number.isFinite(since0) ? attDayStartMs(since0) : since0;   // ACC-4b: الإدخال اليدوي من بداية يوم التفعيل يُقرأ
+  const at = Number(pre && pre.at), fp = pre && pre.fp instanceof Set ? pre.fp : null;
+  const since = attEvLoMs(pre);   // ACC-4b/ACC-1: الإدخال اليدوي من بداية يوم التفعيل يُقرأ — الحد نفسه في استعلام الواجهة
   const hist = !Number.isFinite(at) || !fp ? [] : (branchEvents || []).filter(x => x && attSrvMs(x.at) < at && fp.has(attPreFp(x))).map(x => ({ ...x, pre: true }));
   const live = (srvEvents || []).filter(e => e && e.status !== 'void' && attSrvMs(e.at) >= since).map(e => attEvToOps(e, brName));
   return hist.concat(live).sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+}
+/** ACC-3a (الجولة 4): فرع أُطفئ بعد تفعيل — أحداث ملف الفرع كما هي (المصدر بعد الإطفاء) + أحداث الخادم غير الملغاة في [attEvLoMs(past)، past.off)
+ *  موسومة srv (للقراءة فقط: لا تُكتب في الملف — attSrvStrip — ولا تُنسخ إلى ops_rec). ما سبق ضمّه (srv) يُستبعد قبل الضم (لا تكرار)،
+ *  وحدث خادم نُسخ إلى الملف بمعرّفه لا يُكرَّر. ترتيب الملف محفوظ وأحداث الخادم بعده */
+export function attPastJoin(branchEvents, srvEvents, past, brName) {
+  const lo = attEvLoMs(past), off = Number(past && past.off);
+  const L = (branchEvents || []).filter(x => !(x && x.srv)), ids = new Set(L.filter(Boolean).map(x => String(x.id)));
+  const live = (srvEvents || []).filter(e => { if (!e || e.status === 'void' || ids.has(String(e.id))) return false; const ms = attSrvMs(e.at); return ms >= lo && ms < off; }).map(e => attEvToOps(e, brName));
+  return L.concat(live);
+}
+/** ACC-2 (الجولة 4): تاريخ ملف الفرع المقبول في لقطة التفعيل لموظف (قبل لحظة التفعيل cutMs وفي البصمات fp) — كما يراه مفصل القراءة attSrvJoin —
+ *  بصيغة أحداث الخادم لحساب الأشهر الممسوسة في التصحيح والإلغاء (attSrvMonths) */
+export function attHistFor(branchEvents, fp, b, e, cutMs) {
+  if (!(fp instanceof Set) || !(Number(cutMs) > 0)) return [];
+  return (branchEvents || []).filter(x => x && x.branchId === b && x.employeeId === e && ['in', 'out'].includes(x.type) && attSrvMs(x.at) < cutMs && fp.has(attPreFp(x)))
+    .map(x => ({ id: 'pre:' + String(x.id || ''), employeeId: e, type: x.type, at: new Date(attSrvMs(x.at)).toISOString(), atMs: attSrvMs(x.at), status: 'active' }));
 }
 export const attFpSet = (s) => new Set(String(s || '').split(',').filter(x => /^[0-9a-f]{16}$/.test(x)));
 
