@@ -1577,6 +1577,22 @@ html,body{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .einv-dev.on{border-color:rgba(79,178,134,.45)}
 .einv-dev-n{flex:1;min-width:160px;display:flex;flex-direction:column;gap:2px}
 .einv-dev-n small{font-size:11.5px;color:var(--dim)}
+/* v56.343 — متابعة الفواتير المرسلة إلى «فاتورة» */
+.zmon-list{display:flex;flex-direction:column;gap:8px}
+.zmon-row{padding:10px 12px;border:1px solid var(--line);border-inline-start-width:4px;border-radius:12px}
+.zmon-row.zmon-rejected,.zmon-row.zmon-overdue,.zmon-row.zmon-draft{border-inline-start-color:var(--rose)}
+.zmon-row.zmon-alert,.zmon-row.zmon-awaiting,.zmon-row.zmon-pending{border-inline-start-color:var(--amber)}
+.zmon-row.zmon-corrected{border-inline-start-color:var(--mint)}
+.zmon-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;cursor:pointer}
+.zmon-head small{color:var(--dim);font-size:11.5px}
+.zmon-why{font-size:12.5px;margin-top:6px;line-height:1.7}
+.zmon-body{margin-top:8px;display:flex;flex-direction:column;gap:6px}
+.zmon-steps{margin:0;padding-inline-start:20px;font-size:12.5px;line-height:1.8}
+.zmon-msgs{display:flex;flex-direction:column;gap:6px}
+.zmon-msg{padding:8px 10px;border:1px solid var(--line);border-radius:10px;font-size:12.5px;line-height:1.7}
+.zmon-msg small{color:var(--dim)}
+.zmon-off{font-family:monospace;font-size:11px;color:var(--dim);text-align:left;margin-top:4px;word-break:break-word}
+.zmon-meta small{color:var(--dim);font-size:11px;word-break:break-all}
 
 /* v38.5 — صيانة النظام */
 .mt-list{display:flex;flex-direction:column;gap:6px}

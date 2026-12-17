@@ -36,6 +36,20 @@ const val = (f) => !f ? undefined : 'stringValue' in f ? f.stringValue : 'intege
 const fieldsOf = (d) => { const o = {}; Object.entries((d && d.fields) || {}).forEach(([k, f]) => { o[k] = val(f); }); return o; };
 const enc = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined).map(([k, v]) => [k, typeof v === 'number' ? I(v) : S(v)]));
 
+/** v56.343: رقم الفاتورة وتاريخها من النص الموقّع نفسه (لا من الطالب) — للعرض في شاشة المتابعة */
+const unesc = (v) => v.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+export const metaOf = (xml) => { const m = /<cbc:ProfileID>[^<]*<\/cbc:ProfileID><cbc:ID>([^<]{1,200})<\/cbc:ID>(?:<cbc:UUID>[^<]*<\/cbc:UUID>)?<cbc:IssueDate>(\d{4}-\d{2}-\d{2})<\/cbc:IssueDate>(?:<cbc:IssueTime>(\d{2}:\d{2}:\d{2})<)?/.exec(String(xml || ''));
+  return m ? { invId: unesc(m[1]).slice(0, 120), issueDate: m[2], ...(m[3] ? { issueTime: m[3] } : {}) } : {}; };
+const ALERT_KEYS = new Set(['csid', 'clearance-off', 'already-submitted']);
+/** v56.343: معلومات آخر محاولة (رسائل المنصة كما هي، 10 على الأكثر، بحدود طول) — warn='1' إن كان فيها تحذير */
+export function lastTryInfo(extra = {}) {
+  const raw = Array.isArray(extra && extra.msgs) ? extra.msgs.slice(0, 10) : [];
+  const msgs = raw.filter(m => m && typeof m === 'object').map(m => ({ type: String(m.type || '').slice(0, 20), code: String(m.code || '').slice(0, 60), category: String(m.category || '').slice(0, 60), message: String(m.message || '').slice(0, 300) }));
+  const http = Number.isSafeInteger(extra && extra.http) && extra.http >= 0 && extra.http < 1000 ? extra.http : 0;
+  const alert = extra && ALERT_KEYS.has(extra.alert) ? extra.alert : '';
+  return { msgs: JSON.stringify(msgs), http, alert, warn: msgs.some(m => /warn/i.test(m.type)) ? '1' : '0' };
+}
+
 export function makeChainStore({ fetchImpl = fetch, now = () => new Date().toISOString() } = {}) {
   const tokens = new Map();
   const tok = (t) => { if (!tokens.has(t.id)) tokens.set(t.id, saTokenSource(t.sa, { fetchImpl })); return tokens.get(t.id)(); };
@@ -110,20 +124,51 @@ export function makeChainStore({ fetchImpl = fetch, now = () => new Date().toISO
         if (d && d.state !== 'reserved') { if (d.hash === hash && d.kind === kind && (digest == null || d.digest === digest)) return { ret: { icv: d.icv, existing: true }, writes: [] }; throw err('sealed', 'المستند مختوم بتجزئة أخرى'); }
         const n = sealDoc(c, uuid, { hash, kind, at: now() });
         // التصحيح مرة واحدة لكل مرفوض: علامة لا تُنشأ إن وُجدت (تمنع تصحيحين متزامنين)
-        const mark = replaces ? [{ path: 'zatca_chain_repl/' + c.egsId + '__' + replaces, fields: { chain: c.egsId, rejected: replaces, by: uuid }, pre: { exists: false } }] : [];
-        return { ret: { icv: n.docs[uuid].icv }, writes: [head(n, ''), { ...docW(n, uuid, true, { xml, ...(digest ? { digest } : {}), ...(replaces ? { replaces } : {}) }), pre: { exists: true } }, ...mark] };
+        const mark = replaces ? [{ path: 'zatca_chain_repl/' + c.egsId + '__' + replaces, fields: { chain: c.egsId, rejected: replaces, by: uuid }, pre: { exists: false } },
+          // v56.343: المرفوضة تُعلَّم «صُحّحت» فتخرج من استعلام المتابعة (needFix) — لا يكبر مع تاريخ السلسلة
+          { path: docPath(c.egsId, replaces), mask: true, fields: { needFix: '0', replacedBy: uuid }, pre: { exists: true } }] : [];
+        return { ret: { icv: n.docs[uuid].icv }, writes: [head(n, ''), { ...docW(n, uuid, true, { xml, ...metaOf(xml), ...(digest ? { digest } : {}), ...(replaces ? { replaces } : {}) }), pre: { exists: true } }, ...mark] };
       });
     },
     /** نتيجة المنصة: REPORTED | CLEARED | REJECTED | NETWORK */
     /** extra.clearedXml: نص الفاتورة الضريبية المختوم من المنصة بعد اعتمادها — هو ما يُسلَّم للمشتري */
+    /** v56.343: extra.msgs (رسائل المنصة كما هي، 10 على الأكثر) وextra.alert وextra.http تُحفظ مع آخر محاولة لشاشة المتابعة */
     result: (t, ref, uuid, status, extra = {}) => {
       const cx = extra && extra.clearedXml; if (cx != null && (status !== 'CLEARED' || typeof cx !== 'string' || cx.length > XML_MAX)) return Promise.reject(err('bad-cleared', 'نص الاعتماد غير صالح'));
-      return txn(t, ref, uuid, (c) => { const n = applyResult(c, uuid, { status, at: now() }); return { ret: { state: n.docs[uuid].state }, writes: [{ ...docW(n, uuid, true, cx ? { clearedXml: cx } : {}), pre: { exists: true } }] }; });
+      const info = lastTryInfo(extra);
+      return txn(t, ref, uuid, (c) => { const n = applyResult(c, uuid, { status, at: now() });
+        const fix = n.docs[uuid].state === 'rejected' ? { needFix: '1' } : {};
+        return { ret: { state: n.docs[uuid].state }, writes: [{ ...docW(n, uuid, true, { ...(cx ? { clearedXml: cx } : {}), ...info, ...fix, leaseUntil: '' }), pre: { exists: true } }] }; });
     },
     /** إلغاء مسودة محجوزة لم تُختم، مع أثر تدقيق. شرط على مسار الإصدار (G3): لا يُسلَّم ولا يُطبع ولا يُرسل شيء قبل الختم. */
     release: (t, ref, uuid, why = '') => txn(t, ref, uuid, (c) => { const d = c.docs[uuid]; const n = releaseDraft(c, uuid);
       return { ret: { icv: n.icv }, writes: [head(n, ''), { path: docPath(c.egsId, uuid), del: true },
         { path: 'zatca_chain_void/' + c.egsId + '__' + uuid + '__' + d.icv, fields: { chain: c.egsId, uuid, icv: d.icv, pih: d.pih, at: now(), why: String(why).slice(0, 200) }, pre: { exists: false } }] }; }),
+    /** v56.343 — قفل إرسال قصير (60 ثانية) داخل معاملة قبل إعادة الإرسال: نقرتان أو تبويبان لا يرسلان المستند مرتين معًا */
+    lease: (t, ref, uuid, secs = 60) => txn(t, ref, uuid, (c) => {
+      const d = c.docs[uuid];
+      if (!d) throw err('not-found', 'المستند غير موجود');
+      if (d.state !== 'queued') throw err('not-queued', 'المستند ليس معلّقًا');
+      const n0 = Date.parse(now());
+      if (d.leaseUntil && Date.parse(d.leaseUntil) > n0) throw err('busy', 'المستند يُرسل الآن من جلسة أخرى — حدّث الشاشة بعد دقيقة');
+      const until = new Date(n0 + secs * 1000).toISOString();
+      return { ret: { until }, writes: [{ path: docPath(c.egsId, uuid), mask: true, fields: { leaseUntil: until }, pre: { exists: true } }] };
+    }),
+    /** v56.343 — شاشة المتابعة: المعلّق والمرفوض والمقبول مع تحذير لهذا الجهاز، بلا النص الموقّع (select يستثني xml).
+     *  ثلاثة استعلامات مساواة (لا تحتاج فهرسًا مركّبًا)، وحد لكل منها مع إعلام صريح عند تجاوزه. */
+    async monitor(t, ref) {
+      const ck = chainKey(ref), LIM = 300;
+      const F = ['uuid', 'icv', 'kind', 'state', 'sealedAt', 'tries', 'lastTry', 'doneAt', 'msgs', 'alert', 'http', 'invId', 'issueDate', 'issueTime', 'replaces', 'replacedBy', 'leaseUntil'];
+      const q = (coll, field, value, fields) => call(t, '/documents:runQuery', { structuredQuery: { from: [{ collectionId: coll }], limit: LIM + 1, ...(fields ? { select: { fields: fields.map(f => ({ fieldPath: f })) } } : {}),
+        where: { compositeFilter: { op: 'AND', filters: [{ fieldFilter: { field: { fieldPath: 'chain' }, op: 'EQUAL', value: S(ck) } }, { fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value: S(value) } }] } } } })
+        .then(rows => (Array.isArray(rows) ? rows : []).filter(r => r.document).map(r => { const o = fieldsOf(r.document); delete o.xml; delete o.clearedXml; delete o.digest; return o; }));   // احتياط فوق select
+      // المرفوضة التي لم تُصحَّح فقط (needFix='1')؛ التصحيح يجعلها '0' في معاملة الختم نفسها
+      const [queued, rejected, warned, h] = await Promise.all([q('zatca_chain_docs', 'state', 'queued', F), q('zatca_chain_docs', 'needFix', '1', F), q('zatca_chain_docs', 'warn', '1', F), getDoc(t, headPath(ck))]);
+      const seen = new Set(); const docs = [];
+      [...queued.slice(0, LIM), ...rejected.slice(0, LIM), ...warned.slice(0, LIM)].forEach(d => { if (!d.uuid || seen.has(d.uuid)) return; seen.add(d.uuid); docs.push(d); });
+      const head0 = h ? fieldsOf(h) : null;
+      return { docs, openDraft: (head0 && head0.open) || '', chainReady: !!head0, truncated: [queued, rejected, warned].some(a => a.length > LIM) };
+    },
     /** الطابور: المستندات المختومة بانتظار الإرسال لهذا الجهاز */
     async queue(t, ref) {
       const ck = chainKey(ref), LIM = 500;

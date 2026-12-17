@@ -159,7 +159,7 @@ test('ترجمة رد المنصة ووقت الرياض وبصمة المدخل
 
 test('المسار: للمفوَّضين فقط، ويرد بالخطأ المفهوم', async () => {
   const { I } = setup(); const routes = {};
-  const app = { post: (p, ...h) => (routes[p] = h) };
+  const app = { post: (p, ...h) => (routes[p] = h), get: (p, ...h) => (routes[p] = h) };
   const users = { owner: { email: 'o@x.sa', role: 'system_admin', tenant: 'default' }, cash: { email: 'c@x.sa', role: 'cashier', tenant: 'default' } };
   const requireMember = (req, res, next) => { req.user = users[req.who]; next(); };
   mountZatcaIssue(app, { env: { ZATCA_ISSUE: '1', ZATCA_CHAIN: '1' }, requireMember, T: { byId: () => T0, def: T0 }, issuer: I, log: { log() {}, error() {} } });
@@ -212,7 +212,7 @@ test('مراجعة مستقلة: الضريبية في الطابور بلا QR 
 });
 
 test('مراجعة مستقلة: أخطاء Firestore لا يُعاد نصها للطالب', async () => {
-  const routes = {}; const app = { post: (p, ...h) => (routes[p] = h) };
+  const routes = {}; const app = { post: (p, ...h) => (routes[p] = h), get: (p, ...h) => (routes[p] = h) };
   const boom = Object.assign(new Error('internal firestore detail projects/x'), { status: 403, code: 'PERMISSION_DENIED' });
   const issuer = { issue: async () => { throw boom; }, initChain: async () => { throw boom; } };
   mountZatcaIssue(app, { env: { ZATCA_ISSUE: '1', ZATCA_CHAIN: '1' }, requireMember: (q, r, n) => { q.user = { role: 'system_admin', tenant: 'default' }; n(); }, T: { byId: () => T0, def: T0 }, issuer, log: { log() {}, error() {} } });
