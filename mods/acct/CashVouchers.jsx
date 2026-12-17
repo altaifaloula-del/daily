@@ -6,7 +6,7 @@ import { cvLive, cvNeedsAppr, cvApprOpenFrom, cvApprove, jeOwner, jePoster, canA
 import { cvLegacyBlock, payRunStale, offsetStale } from '../../App.jsx';   // v56.113: payRunStale = إعادة فحص متبقي فواتير المورد على أحدث نسخة   // v56.67 (قرار المجلس ب) منع السداد الجديد لفاتورة متأثرة بخلل السداد القديم
 import { whtNonRes, whtOkTypes, whtApply, whtAmtOf } from '../../App.jsx';   // v56.47 (E7) ضريبة الاستقطاع
 import { rcmSupOf, rcmApply, rcmRate, whtSettleWarn } from '../../App.jsx';   // v56.51 الاحتساب العكسي وتحذير التسوية
-import { Receipt, Plus, Printer, Download, Check, Scale, X, Copy } from 'lucide-react';
+import { Receipt, Plus, Printer, Download, Check, Scale, X, Copy, AlertTriangle } from 'lucide-react';
 import { loanLeft, isLoanInst } from '../../App.jsx';   // v56.186 سداد قرض الموظف نقدًا
 import { cvCopyOn, cvCopyForm } from '../../App.jsx';   // v56.117 نسخ سند مطابق (معطّل افتراضيًا)
 import { PayRun } from './PayRun.jsx';   // v56.107 ت4
@@ -17,6 +17,7 @@ import { InfoNote } from '../ui/InfoTip.jsx';
 import { jeMemoOf, memoFix, memoClean, piiMask, CC_HQ } from '../../App.jsx';   // v56.98 (§11.1): بيان السند بالإخفاء ومركز التكلفة لسندي القبض والصرف — org.jeMemo (معطّل افتراضيًا)
 import { CvApp } from '../shell/CvApp.jsx';   // v56.92 «واجهة العمل v2» الدفعة 2 — لا يُرسم إلا مع shell
 import { L as shvL } from '../shell/ShellV2.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { soAdvRvWarn } from '../../App.jsx';   // v56.326 تنبيه القبض «على الحساب» لعميل له أمر بيع مفتوح بلا دفعة مقدمة (قرار المالك 5)
 import { PartyPick } from '../ui/PartyPick.jsx';   // v56.286 البحث بالاسم في قوائم الموردين والعملاء (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك 2026-12-15، يُطفأ بـ false)
 import { AcctPick } from '../ui/AcctPick.jsx';   // v56.223 البحث برقم الحساب أو اسمه (org.uiCfg.acctPick، مطفأ افتراضيًا)
 
@@ -199,6 +200,7 @@ export function CashVouchers({ org, ops, me, commit, commitOrg, say, shell, puls
           {f.kind !== 'tv' && f.kind !== 'ov' && projList(org).length > 0 && <Field label="المشروع (اختياري)"><select className="sel" aria-label="مشروع السند" value={f.projectId || ''} onChange={e => setF(x => ({ ...x, projectId: e.target.value }))}><option value="">—</option>{projList(org).map(p => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select></Field>}
           {party && party.key && (party.t === 'sup' || party.t === 'cust') && <PartyBalNote org={org} ops={ops} kind={party.t} partnerKey={party.key} />}
           {f && (f.kind === 'pv' || f.kind === 'rv') && (f.pt === 'sup' || f.pt === 'cust' || f.pt === 'emp') && <QuickAddPartner org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} kind={f.pt} onCreated={(k) => setF(x => ({ ...x, key: k }))} />}
+          {f.kind === 'rv' && party && party.t === 'cust' && r2(f.amount) - allocSum > 0.004 && (() => { const W = soAdvRvWarn(org, ops, party.key); return W.length ? <div className="note row" data-cv-soadv style={{ marginTop: 8, borderColor: 'var(--amber)', gap: 6, alignItems: 'flex-start', flexWrap: 'nowrap' }}><AlertTriangle size={15} color="var(--amber)" style={{ flexShrink: 0, marginTop: 3 }} /><span style={{ flex: 1, minWidth: 0 }}>{'تنبيه (لا يمنع الحفظ): للعميل أمر بيع مفتوح بلا دفعة مقدمة ('}{W.map((n, i) => <span key={n + i}>{i ? '، ' : ''}<bdi style={{ unicodeBidi: 'isolate', whiteSpace: 'nowrap' }}>{n}</bdi></span>)}{'). إن كان هذا المبلغ مقدمًا عن الأمر فسجّله من الأمر نفسه بـ«استلام دفعة مقدمة» لتصدر فاتورته الضريبية، لا سند قبض على الحساب.'}</span></div> : null; })()}
           {docs.length > 0 && <div style={{ marginTop: 8 }} data-cvalloc>
             <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}><span className="lbl">التوزيع على الفواتير المفتوحة (والباقي على الحساب)</span><button className="btn sm gh" onClick={autoAlloc} data-cvauto>توزيع تلقائي (الأقدم أولًا)</button></div>
             {docs.map(d => <div key={d.id} className="row" style={{ gap: 8, marginBottom: 4, alignItems: 'center', fontSize: 12 }}>
