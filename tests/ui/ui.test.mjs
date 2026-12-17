@@ -12964,3 +12964,50 @@ test('v56.337 مؤشرات الحضور: مطفأ ⇒ لا لوحة؛ بلا ن�
     assert.equal(await r.p.locator('[data-attw-card], [data-attw-needmirror]').count(), 0, 'مدير الفرع لا يرى اللوحة');
     assert.deepEqual(r.errs, []); await r.ctx.close(); }
 });
+
+/* v56.343 — متابعة الفواتير المرسلة إلى «فاتورة»: مطفأة افتراضيًا؛ عند التفعيل تعرض المرفوضة بسببها وخطوات إصلاحها، والمعلّقة مع «أعد الإرسال».
+   بيانات اصطناعية ومنصة وهمية. اللقطات: PROJECT_AUDIT/V56/design/zatca-monitor-343/ عند ZMON343_SHOTS */
+const ZMON_NOW = new Date().toISOString(), zAgo = (h) => new Date(Date.now() - h * 3600e3).toISOString();
+const ZMON_DOCS = () => [
+  { uuid: '00000000-0000-4000-8000-000000000011', icv: 11, kind: 'simplified', state: 'rejected', sealedAt: zAgo(3), tries: 1, http: 400, invId: 'INV-2026-0011', issueDate: ZMON_NOW.slice(0, 10),
+    msgs: JSON.stringify([{ type: 'ERROR', code: 'BR-KSA-37', category: 'KSA', message: 'The seller address building number must contain 4 digits.' }, { type: 'ERROR', code: 'BR-KSA-67', category: 'KSA', message: 'Buyer postal code must be 5 digits.' }]) },
+  { uuid: '00000000-0000-4000-8000-000000000012', icv: 12, kind: 'simplified', state: 'queued', sealedAt: zAgo(25), tries: 4, http: 503, invId: 'INV-2026-0012' },
+  { uuid: '00000000-0000-4000-8000-000000000013', icv: 13, kind: 'standard', state: 'queued', sealedAt: zAgo(1), tries: 1, http: 401, alert: 'csid', invId: 'INV-2026-0013' },
+  { uuid: '00000000-0000-4000-8000-000000000014', icv: 14, kind: 'simplified', state: 'queued', sealedAt: zAgo(21), tries: 2, invId: 'INV-2026-0014' },
+  { uuid: '00000000-0000-4000-8000-000000000015', icv: 15, kind: 'simplified', state: 'reported', sealedAt: zAgo(30), tries: 1, http: 202, invId: 'INV-2026-0015',
+    msgs: JSON.stringify([{ type: 'WARNING', code: 'BR-KSA-98', category: 'KSA', message: 'The simplified invoice should be submitted within 24 hours of issuing the invoice' }]) }];
+const zmonShot = async (p, n) => { if (!process.env.ZMON343_SHOTS) return; const d = path.resolve(root, process.env.ZMON343_SHOTS); fs.mkdirSync(d, { recursive: true }); await p.screenshot({ path: path.join(d, n + '.png'), fullPage: true }); };
+for (const w of [1440, 390]) test('v56.343 متابعة فواتير «فاتورة»: مطفأة افتراضيًا، والمرفوضة بسببها وإصلاحها، وإعادة إرسال المعلّقة — ' + w, async () => {
+  const ctx = await browser.newContext(w === 390 ? devices['iPhone 13'] : { viewport: { width: w, height: 1000 } }); const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+  const resent = []; let monCalls = 0;
+  await p.route('http://zatca.test/api/zatca/config', r => r.fulfill({ json: { vault: true, envs: ['sandbox', 'simulation'], canOnboard: true } }));
+  await p.route('http://zatca.test/api/zatca/monitor**', r => { monCalls++; const u = new URL(r.request().url()); assert.equal(u.searchParams.get('env'), 'simulation'); assert.equal(u.searchParams.get('branchId'), 'b1');
+    r.fulfill({ json: { docs: ZMON_DOCS().filter(d => !resent.includes(d.uuid)), openDraft: '', chainReady: true, truncated: false } }); });
+  await p.route('http://zatca.test/api/zatca/resend', r => { const b = JSON.parse(r.request().postData()); resent.push(b.uuid); r.fulfill({ json: { uuid: b.uuid, icv: 14, state: 'reported', messages: [], deliverable: true, qr: '' } }); });
+  await p.goto(base + 'live/Accounting/admin/einv'); await p.waitForTimeout(400); await settle(p);
+  await p.evaluate(() => window.setOrg(g => ({ ...g, einvCfg: { name: 'منشأة تجريبية', vat: '399999999900003', crn: '1010010000', industry: 'Restaurants', address: { building: '1234', street: 'شارع تجريبي', district: 'حي تجريبي', city: 'الرياض', postal: '12345' } },
+    zatcaEgs: { b1: { simulation: { env: 'simulation', egsId: 'b1', vault: 'v1.a.b.c', cert: { serial: '123456789012', validTo: 'Jan  9 09:19:30 2029 GMT' }, by: 'ماهر' } } } }))); await p.waitForTimeout(300);
+  // مطفأة افتراضيًا: لا بطاقة ولا طلب للخادم
+  assert.equal(await p.locator('[data-zmon]').count(), 0); assert.equal(monCalls, 0);
+  assert.equal(await p.locator('[data-zmon-toggle="off"]').count(), 1);
+  await p.locator('[data-zmon-toggle] button').click(); await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => window.curOrg.zatcaMon.on), true);
+  await p.locator('[data-zmon-row]').first().waitFor();
+  assert.deepEqual(await p.locator('[data-zmon-row]').evaluateAll(es => es.map(e => e.getAttribute('data-zmon-row'))), ['rejected', 'overdue', 'alert', 'awaiting', 'warned']);
+  assert.equal(await p.locator('[data-zmon-open]').getAttribute('data-zmon-open'), '4');
+  const rej = p.locator('[data-zmon-row="rejected"]');
+  assert.match(await rej.innerText(), /رقم مبنى المنشأة ليس 4 أرقام/);
+  await rej.locator('.zmon-head').click(); await p.waitForTimeout(150);
+  const t = await rej.innerText();
+  assert.match(t, /كيف تُصلحها/); assert.match(t, /بيانات المنشأة/); assert.match(t, /بطاقة العميل/); assert.match(t, /فاتورة مصحّحة جديدة/); assert.match(t, /BR-KSA-37/); assert.match(t, /must contain 4 digits/);
+  assert.equal(await rej.locator('[data-zmon-resend]').count(), 0, 'المرفوضة لا يُعاد إرسالها');
+  assert.match(await p.locator('[data-zmon-row="awaiting"]').innerText(), /شهادة جهاز الإصدار/);
+  await zmonShot(p, 'ar-' + w);
+  await p.locator('[data-zmon-row="alert"] [data-zmon-resend]').click(); await p.waitForTimeout(400);
+  assert.deepEqual(resent, ['00000000-0000-4000-8000-000000000014']);
+  assert.match(await p.evaluate(() => window.lastSay || ''), /قُبلت/);
+  assert.equal(await p.locator('[data-zmon-row="alert"]').count(), 0, 'بعد القبول تختفي من القائمة');
+  // التصفية بالشارة
+  await p.locator('[data-zmon-chip="rejected"]').click(); assert.equal(await p.locator('[data-zmon-row]').count(), 1);
+  assert.deepEqual(errs, []); await ctx.close();
+});
