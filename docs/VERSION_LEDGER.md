@@ -230,7 +230,7 @@ node scripts/reserve-version.mjs "موضوع العمل"
 | v56.330 | محجوز | claude/sales-orders | أوامر البيع والتسليم (بدل v56.323 الذي سبقه main v56.325) |
 | v56.326 | ملغى (أُعيد الترقيم إلى v56.334) | claude/sales-advances | الدفعات المقدمة على أوامر البيع (المرحلة 2ب) |
 | v56.333 | ملغى (تصادم مع claude/po-merge-invoice) | claude/sales-advances | الدفعات المقدمة على أوامر البيع (المرحلة 2ب) بدل v56.326 الذي سبقه main v56.330 |
-| v56.334 | محجوز | claude/sales-advances | الدفعات المقدمة على أوامر البيع (المرحلة 2ب) بدل v56.326 الذي سبقه main v56.330 |
+| v56.334 | ملغى (أُعيد الترقيم إلى v56.349) | claude/sales-advances | الدفعات المقدمة على أوامر البيع (المرحلة 2ب) بدل v56.326 الذي سبقه main v56.330 |
 | v56.335 | محجوز | claude/pr-preview | معاينة كاملة لكل طلب دمج على مشروع Firebase تجريبي منفصل |
 | v56.338 | محجوز | claude/doc-codes | رموز ترقيم MISC/BILL/INV |
 | v56.324 | محجوز | claude/att-server-verify | attendance suspicious-indicators report (R1 phase 1) |

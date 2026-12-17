@@ -125,6 +125,7 @@ const EN_ = {
   "سبب عدم خصم الباقي (إلزامي)": "Reason for not deducting the rest (required)",
   "سبب عدم خصم باقي المقدم": "Reason for not deducting the rest of the advance",
   "). إن كان هذا المبلغ مقدمًا عن الأمر فسجّله من الأمر نفسه بـ«استلام دفعة مقدمة» لتصدر فاتورته الضريبية، لا سند قبض على الحساب.": "). If this amount is an advance for the order, record it from the order itself with «Receive advance payment» so its tax invoice is issued — not as an on-account receipt voucher.",
+  "قبل الضريبة غير مخصوم — يبقى في 2108 حتى يُرد أو يُنقل.": "before VAT remains undeducted — it stays in 2108 until refunded or transferred.",
 };
 export default EN_;
 export const RX = [
