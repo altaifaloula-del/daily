@@ -24,5 +24,10 @@ const EN_ = {
   "لم يُعثر على رمز QR ضريبي في المستند": "No tax QR code was found in the document",
   "— أدخل الفاتورة يدويًا": "— enter the invoice manually",
   " أو استخدم القراءة الذكية": " or use AI reading",
+  "صفحة واحدة": "one page",
+  "صفحتان": "two pages",
+  "قُرئت": "Read",
+  "(تُجوزت": "(skipped",
+  "فارغة)": "blank)",
 };
 export default EN_;

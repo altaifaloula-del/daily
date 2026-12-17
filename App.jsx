@@ -15463,10 +15463,10 @@ function zatcaQrParse(text) {
   const S = {}; try { [1, 2, 3, 4, 5].forEach(k => { S[k] = memoClean(dec.decode(tags[k])); }); } catch { return null; }   // المنظِّف نفسه لنص المستخدم (ش-2)
   const vatNo = normDigits(S[2]).replace(/\D/g, '');
   // الفاصلة العشرية (1150,00) تُعامل فاصلة عشرية لا فاصل آلاف — وإلا تضاعف المبلغ 100 مرة
-  const amt = (v) => { const x = normDigits(v).replace(/\s/g, ''); return aiInvNum(/^\d+,\d{1,2}$/.test(x) ? x.replace(',', '.') : x); };
+  const amt = (v) => { const x = normDigits(v).replace(/\s/g, ''); return aiInvNum(/^\d+,\d{1,2}$/.test(x) ? x.replace(',', '.') : /^\d{1,3}(\.\d{3})+,\d{1,2}$/.test(x) ? x.replace(/\./g, '').replace(',', '.') : x); };   // 1.150,00 الأوروبية
   const total = amt(S[4]), vat = amt(S[5]);
   // إجمالي صفر أو سالب أو ضريبة سالبة ⇒ لا مقترح (المبالغ في رمز الفاتورة والإشعار موجبة)
-  if (!vatNo || total == null || vat == null || total <= 0 || vat < 0) return null;
+  if (!vatNo || total == null || vat == null || total <= 0 || vat < 0 || vat > total) return null;   // الضريبة أكبر من الإجمالي ⇒ صافٍ سالب: لا مقترح
   // التاريخ: إن حمل الوقت منطقة زمنية (Z أو ±hh:mm) يُحوَّل إلى توقيت السعودية (+3) ثم يؤخذ اليوم؛ بغيرها يؤخذ اليوم كما كُتب
   const ts = normDigits(S[3]).slice(0, 40); let date = null;
   const m = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)(Z|[+-]\d{2}:?\d{2})?)?$/.exec(ts);

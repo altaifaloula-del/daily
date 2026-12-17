@@ -13,7 +13,7 @@ const AI_BUDGET = 2.4 * 1024 * 1024;      // أقل من حد الخادم 2.5MB
 
 export const isPdf = (fl) => !!fl && (fl.type === 'application/pdf' || /\.pdf$/i.test(fl.name || ''));
 // أنواع الصور المقبولة (لا SVG): ما يفكّه المتصفح ويعاد ترميزه JPEG
-export const isImg = (fl) => !!fl && /^image\/(jpeg|pjpeg|png|webp|gif|bmp|heic|heif|avif)$/i.test(fl.type || '');
+export const isImg = (fl) => !!fl && /^image\/(jpeg|jpg|pjpeg|png|x-png|webp|gif|bmp|tiff|heic|heif|avif)$/i.test(fl.type || '');
 const MAX_PX = 40e6;   // سقف بكسلات الصورة قبل الرسم (صورة صغيرة الحجم بأبعاد هائلة تُسقط التبويب)
 
 const loadImage = (src) => new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = src; });
@@ -28,8 +28,8 @@ const b64Bytes = (u) => Math.floor((u.length - u.indexOf(',') - 1) * 3 / 4);
 /* مكتبات فك الصور داخل الـPDF (JBIG2 وCCITT للمسح بالأبيض والأسود، وJPEG 2000، وألوان ICC): أصول من الموقع نفسه بأسماء Vite المجزّأة.
    pdf.js يطلبها باسم الملف، فنعطيه مصنعًا يحوّل الاسم إلى رابط الأصل — لا طلب لأي جهة خارجية. */
 // import.meta.glob يحلّه Vite وقت البناء (أسماء مجزّأة من الموقع نفسه)؛ أدوات البناء الأخرى (محرك الاختبار) تتركه بلا تحميل
-const WASM_GLOB = import.meta.glob(['/node_modules/pdfjs-dist/wasm/*.wasm', '/node_modules/pdfjs-dist/wasm/*_nowasm_fallback.js'], { query: '?url', import: 'default' });
-const WASM = Object.fromEntries(Object.entries(WASM_GLOB).map(([k, f]) => [k.split('/').pop(), f]).filter(([n]) => !/^quickjs/.test(n)));
+const WASM_GLOB = import.meta.glob(['/node_modules/pdfjs-dist/wasm/jbig2.wasm', '/node_modules/pdfjs-dist/wasm/openjpeg.wasm', '/node_modules/pdfjs-dist/wasm/jbig2_nowasm_fallback.js', '/node_modules/pdfjs-dist/wasm/openjpeg_nowasm_fallback.js'], { query: '?url', import: 'default' });
+const WASM = Object.fromEntries(Object.entries(WASM_GLOB).map(([k, f]) => [k.split('/').pop(), f]));
 class AssetDataFactory {
   constructor(o) { this.o = o || {}; }
   async fetch({ kind, filename }) {
@@ -70,16 +70,17 @@ export async function filesToPages(files) {
       BinaryDataFactory: AssetDataFactory, wasmUrl: 'asset/', useWorkerFetch: false });
     try {
       let doc; try { doc = await task.promise; } catch (e) { throw pdfErr(e); }
-      const n = Math.min(doc.numPages, SCAN_MAX_PAGES); const pages = [];
-      for (let i = 1; i <= n; i++) { const pg = await doc.getPage(i); const v0 = pg.getViewport({ scale: 1 });
+      const pages = []; let skipped = 0;
+      for (let i = 1; i <= doc.numPages && pages.length < SCAN_MAX_PAGES && i <= SCAN_MAX_PAGES + 3; i++) { const pg = await doc.getPage(i); const v0 = pg.getViewport({ scale: 1 });
         const sc = Math.min(3, 2000 / Math.max(v0.width, v0.height)); const vp = pg.getViewport({ scale: sc });
         const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
         const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
         await pg.render({ canvasContext: g, viewport: vp, annotationMode: 0 }).promise;
-        // الصفحة الأولى فارغة ⇒ غالبًا صورة مسح لم تُفك: رفض واضح بدل أرشفة صفحة بيضاء. صفحة لاحقة فارغة (ظهر الورقة) تُتجاوز
-        if (blankCanvas(c)) { if (i === 1) throw new Error('تعذّر رسم الصفحة الأولى من الملف (ظهرت فارغة) — احفظ المسح بصيغة أخرى أو صوّر الفاتورة'); continue; }
+        // الصفحة الفارغة (ظهر ورقة أو غلاف) تُتجاوز؛ وإن لم تبقَ صفحة فيها محتوى ⇒ غالبًا مسح لم يُفك: رفض واضح بدل أرشفة صفحة بيضاء
+        if (blankCanvas(c)) { skipped++; continue; }
         pages.push(c); }
-      return { pages, total: doc.numPages };
+      if (!pages.length) throw new Error('صفحات الملف ظهرت فارغة — احفظ المسح بصيغة أخرى أو صوّر الفاتورة');
+      return { pages, total: doc.numPages, skipped };
     } finally { try { await task.destroy(); } catch { /* تنظيف فقط */ } }
   }
   const imgs = list.slice(0, SCAN_MAX_PAGES); const pages = [];

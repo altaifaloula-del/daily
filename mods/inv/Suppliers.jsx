@@ -681,14 +681,15 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     const my = ++pickSeq.current;
     try {
       const S = await import('./scan-read.js');
-      const { pages, total } = await S.filesToPages(files);
+      const { pages, total, skipped = 0 } = await S.filesToPages(files);
       const { url, ai } = S.pagesToImages(pages, aiInvOn(org) && AI_INV_ROLES.includes(me.role));
       const tryQr = !!wantQr && qrReadOn(org); let qr = null;
       if (tryQr) for (const c of pages) { if (my !== pickSeq.current) return; qr = await S.findQr(c); if (qr) break; }
       if (my !== pickSeq.current) return;
       const fl = files[0];
       onImg({ url, name: String((fl && fl.name) || 'invoice').replace(/\.[A-Za-z0-9]{1,5}$/, '') + '.jpg', ai, pages: pages.length, total, qrTried: tryQr, qr });
-      if (total > pages.length || pages.length > 1) say((total > pages.length ? 'قُرئت أول ' + pages.length + ' صفحات من ' + total : 'قُرئت ' + pages.length + ' صفحات') + ' — الصفحة الأولى تُحفظ في الأرشيف', 'ok');
+      const pgTxt = (n) => n === 1 ? 'صفحة واحدة' : n === 2 ? 'صفحتان' : n + ' صفحات';
+      if (total > pages.length || pages.length > 1) say('قُرئت ' + pgTxt(pages.length) + (total > pages.length + skipped ? ' من ' + total : '') + (skipped ? ' (تُجوزت ' + pgTxt(skipped) + ' فارغة)' : '') + ' — الصفحة الأولى تُحفظ في الأرشيف', 'ok');
     } catch (e) { if (my === pickSeq.current) say('تعذّرت معالجة الملف: ' + ((e && e.message) || 'صيغة غير مدعومة'), 'no'); }
   };
   const ImgField = ({ img, onImg, qr }) => (

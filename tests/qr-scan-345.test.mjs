@@ -57,7 +57,8 @@ test('zatcaQrParse: المحارف الخفية والاتجاه تُحذف من
 test('zatcaQrParse (مراجعة الجودة): الفاصلة العشرية لا تضاعف المبلغ، والسالب أو الصفر لا يُقترح', () => {
   const r = E.zatcaQrParse(QR({ total: '1150,00', tax: '150,5' })); assert.equal(r.total, 1150); assert.equal(r.vat, 150.5);
   assert.equal(E.zatcaQrParse(QR({ total: '1,150.00', tax: '150.00' })).total, 1150, 'فاصل الآلاف');
-  for (const [t, v] of [['-1150', '-150'], ['0', '0'], ['1150', '-1']]) assert.equal(E.zatcaQrParse(QR({ total: t, tax: v })), null, t + '/' + v);
+  assert.equal(E.zatcaQrParse(QR({ total: '1.150,00', tax: '150,00' })).total, 1150, 'الصيغة الأوروبية');
+  for (const [t, v] of [['-1150', '-150'], ['0', '0'], ['1150', '-1'], ['100', '150']]) assert.equal(E.zatcaQrParse(QR({ total: t, tax: v })), null, t + '/' + v);
 });
 
 test('QR ⇒ aiInvCheck: مطابقة المورد بالرقم الضريبي وفحص النسبة', () => {
