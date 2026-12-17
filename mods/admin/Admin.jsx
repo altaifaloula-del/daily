@@ -11,6 +11,7 @@ import { ProviderConsole, probeProvider } from './ProviderConsole.jsx';
 import { TENANT } from '../../tenant.js';
 import { Building2, Users, Receipt, Truck, ShieldCheck, Grid3x3, Settings, Plus, Store, Lock, Check, Trash2, Activity, Link2 } from 'lucide-react';
 import { Top3Tabs, ui3On } from '../../App.jsx';   // v56.229
+import { brCodeNext, brCodeErr } from '../../je-core.js';   // v56.344 رمز الفرع
 import { EDIT_KINDS, editPermOf, usersApi, ALL_TABS, AppPermsPanel, BranchForm, CategoriesPanel, DeliveryAppsPanel, ROLES, SystemPanel, TAB_AR, UserForm, clr, money, newBranchDraft, sha, today, uid, domCfgOf, catListOf, CAT_FOR, DomainChips, Field } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
@@ -25,8 +26,11 @@ export function Admin({ org, ops, me, commit, commitOrg, say }) {
   const [mfaHold, setMfaHold] = useState(false);
   useEffect(() => { let on = true; if (tab === 'users' && authApi.enabled) authApi.accessMfaBlocked().then(v => { if (on) setMfaHold(!!v); }, () => { }); return () => { on = false; }; }, [tab]);
 
-  const saveBranch = async (b) => {
-    const isNew = !org.branches.some(x => x.id === b.id);
+  const saveBranch = async (b0) => {
+    const isNew = !org.branches.some(x => x.id === b0.id);
+    // v56.344 (طلب المالك): رمز الفرع لفواتير نقاط البيع يتولد تلقائيًا للفرع الجديد B01، B02… ويُعدَّل من النموذج
+    const b = { ...b0, posCode: String(b0.posCode || '').trim().toUpperCase() || (isNew ? brCodeNext(org.branches) : '') }; if (!b.posCode) delete b.posCode;
+    { const e = brCodeErr(org.branches, b); if (e) return say(e, 'no'); }
     // v56.73 (قرار المجلس): ربط حسابات الفروع مفعّل ⇒ صف الفرع الجديد (أو رمز البنك المضاف) يُكتب في الحفظ نفسه
     //   («مستعمل أبدًا» يشمل رموز قيود التاريخ كله، والدفتر المخزّن مفعّل ⇒ يُحمَّل fin_ledger أولًا وإلا يُرفض الحفظ)
     const put = (d) => ({ ...d, branches: isNew ? [...d.branches, b] : d.branches.map(x => x.id === b.id ? b : x) });
@@ -222,6 +226,7 @@ export function Admin({ org, ops, me, commit, commitOrg, say }) {
                 <div>المدينة: {b.city} · المسؤول: {b.managerName}</div>
                 <div>الجوال: <span className="num">{b.phone}</span> · نهاية الوردية: <span className="num">{b.shiftEndTime}</span></div>
                 <div>العهدة الافتراضية: <span className="num" style={{ color: 'var(--brass)' }}>{money(b.defaultFloat)}</span> ر.س</div>
+                {b.posCode && <div data-br-poscode-show>رمز الفرع في فواتير نقاط البيع: <span className="num" dir="ltr" style={{ color: 'var(--brass)' }}>{b.posCode}</span></div>}   {/* v56.344 */}
                 {domCfgOf(org).on && <div data-brdom>المجال: <b style={{ color: 'var(--brass)' }}>{(b.domains || []).length ? b.domains.join('، ') : 'كل المجالات'}</b></div>}
                 {(b.bankName || b.bankIban) && <div>🏦 بنك الفرع: <b style={{ color: 'var(--brass)' }}>{b.bankName || '—'}</b>{b.bankIban ? <> · <span className="num" style={{ direction: 'ltr', unicodeBidi: 'embed' }}>{b.bankIban}</span></> : ''}</div>}
               </div>

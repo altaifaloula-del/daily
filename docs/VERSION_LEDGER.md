@@ -238,3 +238,4 @@ node scripts/reserve-version.mjs "موضوع العمل"
 | v56.339 | محجوز | claude/po-merge-invoice | دمج أوامر الشراء في فاتورة واحدة (إعادة ترقيم 514) |
 | v56.340 | محجوز | claude/doc-codes | رموز ترقيم MISC/BILL/INV (بدل v56.338) |
 | v56.341 | محجوز | claude/att-server-p2 | attendance server-verified punch (R1 phase 2) |
+| v56.344 | محجوز | claude/doc-codes-2 | اختصار الترقيم ورمز فرع لفواتير نقاط البيع |

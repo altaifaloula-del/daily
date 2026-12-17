@@ -8,5 +8,16 @@ const EN_ = {
   "مرتجع المشتريات": "Purchase return",
   "التحويل المخزني": "Stock transfer",
   "مشمولة بالرموز الموحّدة": "Included in unified codes",
+  "ترقيم المستندات": "Document numbering",
+  "ترقيم المستندات يضبطه المدير العام أو مدير النظام.": "Document numbering is set by the general manager or system admin.",
+  "رمز الفرع في فواتير نقاط البيع": "Branch code on POS invoices",
+  "رمز الفرع في فواتير نقاط البيع:": "Branch code on POS invoices:",
+  "يتولد تلقائيًا (B01، B02…)": "Generated automatically (B01, B02…)",
+  "مثل B01": "e.g. B01",
+  "رمز الفرع: من 2 إلى 6 حروف لاتينية كبيرة أو أرقام (مثل B01 أو RYD)": "Branch code: 2 to 6 capital Latin letters or digits (e.g. B01 or RYD)",
+  " (رمز كل فرع)": " (each branch's code)",
 };
 export default EN_;
+export const RX = [
+  [/^رمز الفرع «(.+)» مستعمل لفرع آخر$/, 'Branch code “$1” is used by another branch'],
+];

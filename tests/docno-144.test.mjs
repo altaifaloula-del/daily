@@ -23,6 +23,6 @@ test('فواتير الموردين: الجديدة BILL بسنة تاريخها
 });
 test('نقطة البيع: رقم الفاتورة من عدّاد الجهاز المستمر', () => { assert.equal(posInvNo(2, 'D1', 37), 'INV-2-D1-00000037'); assert.equal(posCrnNo(1, 'K', 5), 'CRN-1-K-00000005'); });
 test('الربط: الدوال مستعملة في مواضعها', () => {
-  const r = (f) => fs.readFileSync(f, 'utf8'); assert.match(r('mods/pos/PosApp.jsx'), /invNo: posInvNo\(bi, devTag, \(prev\.icv \|\| 0\) \+ 1\)/); assert.match(r('mods/pos/PosApp.jsx'), /invNo: posCrnNo\(/);
+  const r = (f) => fs.readFileSync(f, 'utf8'); assert.match(r('mods/pos/PosApp.jsx'), /invNo: posInvNoOf\(org, br, bi, devTag, \(prev\.icv \|\| 0\) \+ 1\)/); assert.match(r('mods/pos/PosApp.jsx'), /invNo: posRetNoOf\(/);   // v56.344: عبر رمز الفرع (بلا الرموز = posInvNo/posCrnNo حرفيًا)
   assert.match(r('mods/inv/Suppliers.jsx'), /docNoNext\(ops\.purchaseOrders, 'poNo', 'PO'/); assert.match(r('mods/acct/CashVouchers.jsx'), /cvNextNo\(d, f\.kind, org, v\.date\)/); assert.match(r('App.jsx'), /pjStamp\(d\.invoices, r\.invoices, orgNow\.current\)/);
 });

@@ -5500,7 +5500,8 @@ const ACCT_SECTIONS = [
   { v: 'ast', ar: 'الأصول والإهلاك' }, { v: 'bank', ar: 'التسوية البنكية' }, { v: 'mclose', ar: 'حزمة الإقفال' },
   { v: 'ctrl', ar: 'الضوابط والتدقيق' }, { v: 'lock', ar: 'الإقفال الشهري' }, { v: 'astl', ar: 'تسوية التطبيقات' },
   { v: 'ob', ar: 'الأرصدة الافتتاحية' }, { v: 'yend', ar: 'إقفال السنة' }, { v: 'chq', ar: 'الشيكات' },
-  { v: 'mizan', ar: 'استيراد البيانات التاريخية' }   // v28.2
+  { v: 'mizan', ar: 'استيراد البيانات التاريخية' },   // v28.2
+  { v: 'docno', ar: 'ترقيم المستندات' }   // v56.344 (طلب المالك): اختصار لبطاقة الترقيم من «الإعداد والأدوات»
 ];
 const acctSecKey = (v) => 'acctsec:' + v;
 // v50.2 — المرحلة 06 (G2 معتمد 2026-11-19): تنظيم أقسام المحاسبة في خمس مجموعات حسب دورة العمل.
@@ -5685,7 +5686,7 @@ const ACCT_GROUPS = [
   { id: 'books', ar: 'الدفاتر', items: ['coa', 'tb', 'gl', 'actmv', 'ob', 'cc', 'prj'] },
   { id: 'reports', ar: 'التقارير', items: ['fs', 'eqs', 'cf', 'fcast', 'bud', 'anl', 'food', 'apage', 'arage', 'suprep'] },
   { id: 'close', ar: 'الإقفال والضريبة', items: ['vat', 'vatreg', 'einv', 'zakat', 'mclose', 'ctrl', 'lock', 'yend'] },
-  { id: 'setup', ar: 'الإعداد والأدوات', items: ['export', 'mizan'] }
+  { id: 'setup', ar: 'الإعداد والأدوات', items: ['export', 'mizan', 'docno'] }
 ];
 const ACCT_SEC_AR = {}; ACCT_SECTIONS.forEach(s => { ACCT_SEC_AR[s.v] = s.ar; });
 // v31.5 — ترتيب حسب دورة العمل: التشغيل اليومي (الإغلاق والمبيعات) ← المخزون والمشتريات وجهات الاتصال ←
@@ -6110,7 +6111,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.341';
+const APP_VER = 'v56.344';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
