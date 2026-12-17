@@ -69,7 +69,8 @@ export function makeChainStore({ fetchImpl = fetch, now = () => new Date().toISO
       const writes = out.writes.map(w => w.del ? { delete: name(t, w.path), currentDocument: { exists: true } }
         : { update: { name: name(t, w.path), fields: enc(w.fields) }, ...(w.mask ? { updateMask: { fieldPaths: Object.keys(w.fields) } } : {}), ...(w.pre ? { currentDocument: w.pre } : {}) });
       try { await call(t, '/documents:commit', { writes, transaction: tx }); return out.ret; }
-      catch (e) { if (e.code === 'ABORTED' || e.status === 409) continue; throw e; }
+      // التزاحم وحده يُعاد؛ «موجود سابقًا» (شرط exists:false) تعارض حقيقي لا تنفع إعادته
+      catch (e) { if (e.code === 'ALREADY_EXISTS') throw err('conflict', 'تعارض: المستند أو العلامة موجودة سابقًا'); if (e.code === 'ABORTED' || e.status === 409) continue; throw e; }
     }
     throw err('contention', 'تزاحم — أعد المحاولة');
   }
@@ -87,6 +88,8 @@ export function makeChainStore({ fetchImpl = fetch, now = () => new Date().toISO
     },
     /** المسودة المحجوزة غير المختومة (للاستعادة بعد انقطاع: تُختم أو تُلغى) */
     async openDraft(t, ref) { const ck = chainKey(ref); const h = fieldsOf(await getDoc(t, headPath(ck))); return h.open || ''; },
+    /** المستند الذي صحّح مستندًا مرفوضًا (إن وُجد) */
+    async replacedBy(t, ref, uuid) { const ck = chainKey(ref); checkUuid(uuid); const d = await getDoc(t, 'zatca_chain_repl/' + ck + '__' + uuid); return d ? String(fieldsOf(d).by || '') : ''; },
     /** النص الموقّع المحفوظ لإعادة إرساله كما هو */
     async signed(t, ref, uuid) { const ck = chainKey(ref); checkUuid(uuid); const d = await getDoc(t, docPath(ck, uuid)); return d ? fieldsOf(d) : null; },
     /** يحجز العداد والتجزئة السابقة — إعادة الطلب للمستند نفسه تعيد رقمه بلا كتابة */
@@ -97,18 +100,26 @@ export function makeChainStore({ fetchImpl = fetch, now = () => new Date().toISO
     }),
     /** يثبّت تجزئة المستند ونصه الموقّع بعد توقيعه على الخادم — وقت الختم من ساعة الخادم.
      *  آمن للإعادة: إن خُتم سابقًا بالتجزئة والنوع نفسيهما يعيد النجاح بلا كتابة، وإن اختلفا فخطأ صريح. */
-    seal: (t, ref, uuid, { hash, kind, xml }) => {
+    seal: (t, ref, uuid, { hash, kind, xml, digest, replaces }) => {
+      if (replaces != null && (!UUID_RE.test(String(replaces)) || replaces === uuid)) return Promise.reject(err('bad-replaces', 'مرجع المستند المرفوض غير صالح'));
+      if (digest != null && !/^[0-9a-f]{64}$/.test(String(digest))) return Promise.reject(err('bad-digest', 'بصمة المدخلات غير صالحة'));
       if (!HASH_RE.test(String(hash || ''))) return Promise.reject(err('bad-hash', 'تجزئة غير صالحة'));
       if (typeof xml !== 'string' || !xml.startsWith('<?xml') || xml.length > XML_MAX) return Promise.reject(err('bad-xml', 'النص الموقّع مفقود أو أكبر من المسموح'));
       return txn(t, ref, uuid, (c) => {
         const d = c.docs[uuid];
-        if (d && d.state !== 'reserved') { if (d.hash === hash && d.kind === kind) return { ret: { icv: d.icv, existing: true }, writes: [] }; throw err('sealed', 'المستند مختوم بتجزئة أخرى'); }
+        if (d && d.state !== 'reserved') { if (d.hash === hash && d.kind === kind && (digest == null || d.digest === digest)) return { ret: { icv: d.icv, existing: true }, writes: [] }; throw err('sealed', 'المستند مختوم بتجزئة أخرى'); }
         const n = sealDoc(c, uuid, { hash, kind, at: now() });
-        return { ret: { icv: n.docs[uuid].icv }, writes: [head(n, ''), { ...docW(n, uuid, true, { xml }), pre: { exists: true } }] };
+        // التصحيح مرة واحدة لكل مرفوض: علامة لا تُنشأ إن وُجدت (تمنع تصحيحين متزامنين)
+        const mark = replaces ? [{ path: 'zatca_chain_repl/' + c.egsId + '__' + replaces, fields: { chain: c.egsId, rejected: replaces, by: uuid }, pre: { exists: false } }] : [];
+        return { ret: { icv: n.docs[uuid].icv }, writes: [head(n, ''), { ...docW(n, uuid, true, { xml, ...(digest ? { digest } : {}), ...(replaces ? { replaces } : {}) }), pre: { exists: true } }, ...mark] };
       });
     },
     /** نتيجة المنصة: REPORTED | CLEARED | REJECTED | NETWORK */
-    result: (t, ref, uuid, status) => txn(t, ref, uuid, (c) => { const n = applyResult(c, uuid, { status, at: now() }); return { ret: { state: n.docs[uuid].state }, writes: [{ ...docW(n, uuid, true), pre: { exists: true } }] }; }),
+    /** extra.clearedXml: نص الفاتورة الضريبية المختوم من المنصة بعد اعتمادها — هو ما يُسلَّم للمشتري */
+    result: (t, ref, uuid, status, extra = {}) => {
+      const cx = extra && extra.clearedXml; if (cx != null && (status !== 'CLEARED' || typeof cx !== 'string' || cx.length > XML_MAX)) return Promise.reject(err('bad-cleared', 'نص الاعتماد غير صالح'));
+      return txn(t, ref, uuid, (c) => { const n = applyResult(c, uuid, { status, at: now() }); return { ret: { state: n.docs[uuid].state }, writes: [{ ...docW(n, uuid, true, cx ? { clearedXml: cx } : {}), pre: { exists: true } }] }; });
+    },
     /** إلغاء مسودة محجوزة لم تُختم، مع أثر تدقيق. شرط على مسار الإصدار (G3): لا يُسلَّم ولا يُطبع ولا يُرسل شيء قبل الختم. */
     release: (t, ref, uuid, why = '') => txn(t, ref, uuid, (c) => { const d = c.docs[uuid]; const n = releaseDraft(c, uuid);
       return { ret: { icv: n.icv }, writes: [head(n, ''), { path: docPath(c.egsId, uuid), del: true },
