@@ -13381,6 +13381,9 @@ test('v56.345 قراءة الفاتورة من الماسح والكاميرا �
   assert.match(sent[0].image, /^data:image\/jpeg;base64,/);
   assert.ok((sent[0].image.length + sent[0].more[0].length) * 3 / 4 < 2.5 * 1024 * 1024, 'ضمن حد الخادم');
   assert.equal(await p.evaluate(() => window.cur.invoices.length), 0, 'المقترح لا يحفظ');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 /* v56.343 — متابعة الفواتير المرسلة إلى «فاتورة»: مطفأة افتراضيًا؛ عند التفعيل تعرض المرفوضة بسببها وخطوات إصلاحها، والمعلّقة مع «أعد الإرسال».
    بيانات اصطناعية ومنصة وهمية. اللقطات: PROJECT_AUDIT/V56/design/zatca-monitor-343/ عند ZMON343_SHOTS */
 const ZMON_NOW = new Date().toISOString(), zAgo = (h) => new Date(Date.now() - h * 3600e3).toISOString();
