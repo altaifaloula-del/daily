@@ -13,6 +13,7 @@ import { attGeoOn, attGeoSet, ATT_GEO_AR, ATT_GEO_HELP, bdayConsentOn, bdayConse
 import { InfoTip } from '../ui/InfoTip.jsx';
 import { brandV2On, uiV3On, UI3_KEY } from '../../brand-v2.js';   // v56.212 + v56.213
 import { lmOn, lmState, lmQ } from '../../App.jsx';   // v56.235 حماية جوالات الولاء م2
+import { curSymOn, curSymSet, CUR_SYM_AR, CUR_SYM_HELP, SAR_SIGN } from '../../cur-sym.js';   // v56.342
 
 export const INFOTIPS_AR = 'شرح الأقسام خلف زر «i»';
 export const INFOTIPS_HELP = 'فقرات الشرح الطويلة في كل التطبيقات تُطوى في زر «i» صغير يُظهر الشرح عند الضغط. التحذيرات وأخطاء التحقق والشارات وما يمس المال أو البيانات تبقى ظاهرة دائمًا، والمطبوعات وملفات Excel لا تتغير.';
@@ -264,3 +265,22 @@ export function LoyMemSwitch({ org, commitOrg, say, isAdm, audit }) {
     <label className="aps-sw" title={LOY_MEM_AR}><input type="checkbox" role="switch" aria-labelledby="loymem-t" checked={on} disabled={!isAdm || busy} onChange={flip} data-loymem-toggle /></label>
   </div></div>);
 }
+
+/* ——— v56.342: «رمز الريال السعودي ورموز العملات بجانب المبالغ» — org.uiCfg.curSym، مطفأ افتراضيًا (طلب المالك 2026-12-17). عرض فقط ——— */
+export function CurSymSwitch({ org, commitOrg, say, isAdm, audit }) {
+  const on = curSymOn(org); const [busy, setBusy] = useState(false);
+  const flip = async () => {
+    if (!isAdm || busy) return; setBusy(true);
+    try {
+      const log = { actionType: 'settings', targetType: 'system_settings', targetId: 'uiCfg.curSym', title: CUR_SYM_AR + ': ' + (on ? 'مُفعّل ← مُطفأ' : 'مُطفأ ← مُفعّل') };
+      const ok = await commitOrg(o => curSymSet(o, !on), audit ? audit(log) : log);
+      if (ok && say) say(on ? 'أُطفئ رمز الريال — عادت «ر.س» كما كانت' : 'فُعّل رمز الريال ورموز العملات ✓');
+    } finally { setBusy(false); }
+  };
+  return (<div className="aps-it" data-cursym-item><div className="aps-row" data-cursym-row>
+    <div className="aps-tx"><b id="cursym-t">{CUR_SYM_AR}</b><small data-nocur>{CUR_SYM_HELP}</small>
+      <span className="aps-def">الافتراضي: مُطفأ · مثال: <span data-nocur>1,250.00 ر.س</span> ← 1,250.00 {SAR_SIGN}</span></div>
+    <label className="aps-sw" title={CUR_SYM_AR}><input type="checkbox" role="switch" aria-labelledby="cursym-t" checked={on} disabled={!isAdm || busy} onChange={flip} data-cursym-toggle /></label>
+  </div></div>);
+}
+

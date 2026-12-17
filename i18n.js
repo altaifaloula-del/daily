@@ -2604,7 +2604,16 @@ export const EN_RX = [
   [/^أقصى مبلغ متاح (.+) ر\.س — يمكنك تعديله يدوياً$/, 'Max available $1 SAR — you can edit it manually'],
   [/^(\d{1,2}) (يناير|فبراير|مارس|أبريل|مايو|يونيو|يوليو|أغسطس|سبتمبر|أكتوبر|نوفمبر|ديسمبر) (\d{4})$/, (_, d, m, y) => d + ' ' + MONTHS[m] + ' ' + y]
 ];
+/* v56.342: رمز الريال ⃁ (org.uiCfg.curSym) يُقرأ «ر.س» للقاموس، وتعود الترجمة بالرمز نفسه مكان SAR — فلا يتناوب المترجم ومراقب الرمز على العقدة */
+let CUR_FX = null;   // { undo, text } من cur-sym.js — يُحقن من App.jsx (setTrCur) كي يبقى هذا الملف بلا اعتماديات
+export const setTrCur = (undo, text) => { CUR_FX = undo && text ? { undo, text } : null; };
 export function trWord(t) {
+  if (!t || !CUR_FX || !t.includes('\u20C1')) return trWord0(t);
+  const raw = trWord0(t); if (raw != null) return raw;   // نص فيه الرمز أصلًا (شرح المفتاح) — يُترجم كما هو
+  const v = trWord0(CUR_FX.undo(t));
+  return v == null ? null : CUR_FX.text(v, { en: true });
+}
+function trWord0(t) {
   if (!t || !/[؀-ۿ]/.test(t)) return null;
   const k = t.trim(); if (EN[k]) return t.replace(k, EN[k]);
   const m = AFFIX.exec(t); if (m && m[2] && EN[m[2]]) return m[1] + EN[m[2]] + m[3];

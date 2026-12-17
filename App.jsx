@@ -24,7 +24,7 @@ import {
 } from 'recharts';
 import { CSS } from './styles';
 import { LoginFx, WelcomeFx, markWelcome, clearWelcome } from './mods/login/LoginFx.jsx';   // v56.5 تجربة الدخول
-import { TX, getLang, setLangGlobal, isEn, domI18n } from './i18n';
+import { TX, getLang, setLangGlobal, isEn, domI18n, setTrCur } from './i18n';
 import { apsOn, APS_APPS, apsHubApp } from './settings-registry.js';
 import { whLevelOf, whLevelsOn } from './wh-levels-core.js';
 import { negTrfOn, negTrfExempt } from './wh-transfer-core.js';   // v56.309 صرف التحويل بالسالب قبل فاتورة المورد (مطفأ افتراضيًا)   // v56.271 حد كل مستودع فرع (org.whCfg.levels، مطفأ افتراضيًا)   // v56.70 إعدادات التطبيق
@@ -48,6 +48,8 @@ import { meterAdd, auditPoller, pollLoop, LISTEN_PAUSE_MS, VIS_REFRESH_GAP_MS } 
 import { InfoNote } from './mods/ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 import { infoTipsOn, setInfoTips, uiCfgDir } from './infotips.js';
 import { posDirBcs } from './pos-barcode.js';
+import { curSymOn, curSymSetOn, curSymIsOn, domCur, curDocHtml, curPlain, curUndo, curText, sarFaceCss } from './cur-sym.js';   // v56.342 رمز الريال ⃁ ورموز العملات بجانب المبالغ (org.uiCfg.curSym، مطفأ افتراضيًا) — عرض فقط
+setTrCur(curUndo, curText);   // v56.342: مترجم الشاشة يقرأ الرمز ⃁ «ر.س» لقاموسه
 import { posQtyTxt, posDirUnits } from './pos-units.js';   // v56.275 المعارض م2: وحدة السطر في الإيصال (بلا وحدة: الرقم كما كان)   // v56.270 نقطة البيع للمعارض م1: الباركود (org.posCfg.barcode، معطّل افتراضيًا)
 import { attModeMap, attSrvJoin, attFpSet, attSrvBlock, ATT_SRV_BLOCK_MSG, attPreGone, attEvLoMs, attPastMap, attPastJoin, attPastOk, attPreFp, attPastAddBlock, ATT_PAST_ADD_MSG } from './att-srv.js';   // v56.341 (R1 م2) الحضور المتحقق منه في الخادم — مطفأ لكل فرع (platform/attmode)
 import { hrsSplit, hrsStrip, slipSourceAmount } from './hr-sign.js';   // v56.262 (H3d) وضع الفصل: نسخة الفرع بلا مبالغ
@@ -6111,7 +6113,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.350';
+const APP_VER = 'v56.351';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -6300,7 +6302,7 @@ function PlatformApp() {
   const [org, setOrg] = useState(null);
   // v56.239 (H2a): العناصر الحساسة المحمّلة على هذا الجهاز {els, parts} — لا تُخزَّن محليًا ولا تُحفظ في مستند المنشأة في وضع الفصل
   const hrpRef = useRef({ els: [], parts: {} });
-  const orgNow = useRef(null); orgNow.current = org; grrSetOn(org); lmSetOn(org); lypSetOn(org); dhSetOn(org); icSetOn(org); pfSetOn(org);   // v56.17: مفتاح نسخ سجلات النمو لدفتر الولاء   // v29.5: للحارس المركزي للإقفال داخل writeOps
+  const orgNow = useRef(null); orgNow.current = org; grrSetOn(org); lmSetOn(org); lypSetOn(org); dhSetOn(org); icSetOn(org); pfSetOn(org); curSymSetOn(org);   // v56.17: مفتاح نسخ سجلات النمو لدفتر الولاء   // v29.5: للحارس المركزي للإقفال داخل writeOps
   const itipOn = infoTipsOn(org); useLayoutEffect(() => { setInfoTips(itipOn); }, [itipOn]);   // v56.86 شرح الأقسام خلف «i» — مطفأ افتراضيًا
   // v56.54: جهاز موسوم لفتح نقطة البيع دون إنترنت والمفتاح أُطفئ ⇒ يُلغى عامل pos-sw ويُمسح كاشه (متصلًا وبإعدادات منشأة محمّلة فقط)
   const shellOff = posShellOff(org);   // v56.56 (b): غياب posCfg في منشأة محمّلة = مطفأ
@@ -6406,6 +6408,7 @@ function PlatformApp() {
   // v43.0: لغة الواجهة (عربي/إنجليزي) — تفضيل محلي لكل جهاز؛ التبديل يعيد رسم المحتوى
   const [lang, setLang] = useState(getLang);
   useEffect(() => { setLangGlobal(lang); domI18n(lang === 'en'); return () => domI18n(false); }, [lang]);
+  const curOn = curSymOn(org); useEffect(() => { domCur(curOn, isEn); }, [curOn]);   // v56.342 رمز الريال ⃁: استبدال النص المعروض فقط (مطفأ ⇒ لا مراقب ولا تغيير)
   const [, setI18nTick] = useState(0);   // v50.2: إعادة رسم عند وصول حزمة الترجمة الكاملة
   useEffect(() => { const f = () => setI18nTick(t => t + 1); window.addEventListener('mz-i18n', f); return () => window.removeEventListener('mz-i18n', f); }, []);
   const toggleLang = () => setLang(l => { const n = l === 'en' ? 'ar' : 'en'; setLangGlobal(n); return n; });
@@ -14837,8 +14840,10 @@ const docInApp = () => { try { return isStandaloneApp() || isIOSDev() || /Androi
 // v50.3: أُزيل رمز مُكتسَب القديم من المطبوعات (mzSvg) — المطبوعات بشعار المنشأة فقط
 // v50.3 (قرار المالك 2026-11-19): المطبوعات تحمل شعار المنشأة (الطيف) فقط — لا شعار لمُكتسَب مكانه إن لم يُرفع شعار المنشأة
 const MZ_LOGO_HTML = '';
+/* v56.342 — رمز الريال ⃁ ورموز العملات في المستندات المعروضة والمطبوعة (org.uiCfg.curSym): مطفأ ⇒ المستند كما هو حرفيًا */
+const curDocOut = (html) => { if (!curSymIsOn()) return html; let face = ''; try { face = sarFaceCss((f) => new URL(f, document.baseURI).href); } catch { /* */ } return curDocHtml(html, face); };
 const mzBrandDoc = (html) => {
-  html = String(html || '');
+  html = curDocOut(String(html || ''));   // v56.342: رمز الريال ⃁ في كل مستند معروض أو مطبوع (مطفأ ⇒ كما هو) — Excel/CSV من الجداول بـ curPlain
   if (html.includes('data-mzb')) return html;
   const sig = '<span data-mzb style="white-space:nowrap">مُكتسَب</span>';   // v50.3: نص فقط بلا شعار — الشعار في المطبوعات للمنشأة وحدها
   const bi = html.search(/<body[^>]*>/i);
@@ -14871,7 +14876,7 @@ function openDocWin(features) {
   docvPrintCss();
   box.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:#fff;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)';
   const bar = document.createElement('div');
-  bar.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 10px;background:#10294A;color:#fff;font-family:Tahoma,sans-serif;flex:0 0 auto';
+  bar.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 10px;background:#10294A;color:#fff;font-family:MuktasabSAR,Tahoma,sans-serif;flex:0 0 auto';   // v56.342: MuktasabSAR فيه رمز الريال وحده (عنوان المستند)
   const mk = (txt, bg) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = txt; b.style.cssText = 'border:0;border-radius:9px;padding:8px 12px;font-size:13.5px;font-weight:700;cursor:pointer;font-family:inherit;background:' + bg + ';color:' + (bg === '#D9A83E' ? '#10294A' : '#fff'); bar.appendChild(b); return b; };
   const bClose = mk('✕ إغلاق', '#a33');
   const bPrint = mk('طباعة / PDF', '#D9A83E');
@@ -14944,11 +14949,11 @@ async function docPdf(ifr) {
 /* v41.2 — جداول تقرير HTML ⇒ صفوف (للتصدير Excel/CSV): الخلية الرقمية تُحوَّل رقمًا (بلا فواصل الآلاف)، واسم الجدول من أقرب عنوان قبله */
 function docTables(html) {
   try { const d = new DOMParser().parseFromString(String(html || ''), 'text/html'); const out = [];
-    d.querySelectorAll('table').forEach(tb => { const rows = [...tb.querySelectorAll('tr')].map(tr => [...tr.children].flatMap(td => { const t = (td.innerText != null ? td.innerText : td.textContent || '').replace(/\s+/g, ' ').trim();
+    d.querySelectorAll('table').forEach(tb => { const rows = [...tb.querySelectorAll('tr')].map(tr => [...tr.children].flatMap(td => { const t = curPlain((td.innerText != null ? td.innerText : td.textContent || '').replace(/\s+/g, ' ').trim());   // v56.342: Excel/CSV بـ«ر.س» لا بالرمز
         const num = /^[-−]?[\d٠-٩,.]+$/.test(t) && /\d/.test(t) ? Number(t.replace(/−/g, '-').replace(/,/g, '')) : null; const cell = num != null && isFinite(num) ? num : t;
         const span = Math.min(20, Number(td.getAttribute('colspan')) || 1); return [cell, ...Array(span - 1).fill('')]; })).filter(r => r.some(c => c !== ''));
       if (!rows.length) return; let h = tb.previousElementSibling; while (h && !/^H[1-6]$/.test(h.tagName) && h.previousElementSibling) h = h.previousElementSibling;
-      out.push({ name: h && /^H[1-6]$/.test(h.tagName) ? h.textContent.trim() : '', rows }); });
+      out.push({ name: h && /^H[1-6]$/.test(h.tagName) ? curPlain(h.textContent.trim()) : '', rows }); });
     return out; } catch { return []; }
 }
 const docCsv = (T) => T.map(t => [...(t.name ? [[t.name]] : []), ...t.rows].map(r => r.map(csvCell).join(','))   /* v56.94: csvCell — حقن الصيغ والاقتباس */.join('\r\n')).join('\r\n\r\n');

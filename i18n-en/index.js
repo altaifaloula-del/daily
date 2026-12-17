@@ -175,6 +175,8 @@ import * as P141 from './b131-po-merge.js';   // v56.328 دمج عدة أوام�
 parts.push(P141);
 import * as P194 from './b194-mcp-je-ctl.js';   // v56.350 ضوابط قيد Claude المقترح (AC-7)
 parts.push(P194);
+import * as P171 from './b171-cur-sym.js';   // v56.342 رمز الريال ⃁ ورموز العملات بجانب المبالغ
+parts.push(P171);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;
