@@ -99,3 +99,20 @@ test('المصدر: الإعداد معطّل افتراضيًا ولا يُكت
   const sp = rd('mods/inv/Suppliers.jsx');
   assert.match(sp, /landedOn\(org\) && lndPerpFrom0 && i\.source === 'stored'/);
 });
+
+test('الشحن: لا حصة سالبة ولا ترحيل يتجاوز المصدر عند أنصاف الهللات', () => {
+  for (const n of [4, 6, 10, 100]) {
+    const ops = baseOps(false);
+    const receipts = Array.from({ length: n }, (_, i) => ({
+      key: 'sm:m' + i, itemId: 'i1', whId: 'main', qty: 1, unitCost: 10
+    }));
+    const amount = n / 200;
+    const { rows } = E.landedAlloc(receipts, amount, 'qty');
+    assert.ok(rows.every(r => r.amt >= 0));
+    assert.equal(r2(rows.reduce((s, r) => s + r.amt, 0)), amount);
+    assert.deepEqual(E.landedAlloc([...receipts].reverse(), amount, 'qty').rows.reverse(), rows);
+    ops.invoices[1].landed = landed(rows);
+    const entry = E.buildAccounting(baseOrg(true), ops).entries.find(e => e.id === 'lnd:f1');
+    assert.equal(r2(entry.lines.reduce((t, l) => t + l.credit, 0)), amount);
+  }
+});
