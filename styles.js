@@ -1,3 +1,4 @@
+import { sarFaceCss, AMT_CSS } from './cur-sym.js';   // v56.342
 /* تنسيقات المنصة */
 export const CSS = `
 @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap');
@@ -5,6 +6,8 @@ export const CSS = `
 /* v32.4 — خط الأرقام: Inter للأرقام وعلاماتها فقط (unicode-range) — الحروف تبقى بخطوطها العربية في كل مكان */
 @font-face{font-family:'MizanNum';src:url('./fonts/inter-latin.woff2') format('woff2');font-weight:100 900;font-style:normal;font-display:swap;
   unicode-range:U+0030-0039,U+0025,U+0024,U+002B-002E,U+002F,U+003A,U+00D7,U+2212,U+2013}
+/* v56.342 — رمز الريال ⃁ (U+20C1): خطوط البرنامج لا تحويه بعد، فيُضم خط صغير فيه الرمز وحده إلى عائلاتها (unicode-range) — لا يُحمَّل إلا إن ظهر الرمز (org.uiCfg.curSym) */
+${sarFaceCss((f) => './' + f)}${AMT_CSS}
 
 :root{
   /* ===== نظام التصميم الموحّد — الرموز (Design Tokens) ===== */
@@ -1574,6 +1577,22 @@ html,body{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .einv-dev.on{border-color:rgba(79,178,134,.45)}
 .einv-dev-n{flex:1;min-width:160px;display:flex;flex-direction:column;gap:2px}
 .einv-dev-n small{font-size:11.5px;color:var(--dim)}
+/* v56.343 — متابعة الفواتير المرسلة إلى «فاتورة» */
+.zmon-list{display:flex;flex-direction:column;gap:8px}
+.zmon-row{padding:10px 12px;border:1px solid var(--line);border-inline-start-width:4px;border-radius:12px}
+.zmon-row.zmon-rejected,.zmon-row.zmon-overdue,.zmon-row.zmon-draft{border-inline-start-color:var(--rose)}
+.zmon-row.zmon-alert,.zmon-row.zmon-awaiting,.zmon-row.zmon-pending{border-inline-start-color:var(--amber)}
+.zmon-row.zmon-corrected{border-inline-start-color:var(--mint)}
+.zmon-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;cursor:pointer}
+.zmon-head small{color:var(--dim);font-size:11.5px}
+.zmon-why{font-size:12.5px;margin-top:6px;line-height:1.7}
+.zmon-body{margin-top:8px;display:flex;flex-direction:column;gap:6px}
+.zmon-steps{margin:0;padding-inline-start:20px;font-size:12.5px;line-height:1.8}
+.zmon-msgs{display:flex;flex-direction:column;gap:6px}
+.zmon-msg{padding:8px 10px;border:1px solid var(--line);border-radius:10px;font-size:12.5px;line-height:1.7}
+.zmon-msg small{color:var(--dim)}
+.zmon-off{font-family:monospace;font-size:11px;color:var(--dim);text-align:left;margin-top:4px;word-break:break-word}
+.zmon-meta small{color:var(--dim);font-size:11px;word-break:break-all}
 
 /* v38.5 — صيانة النظام */
 .mt-list{display:flex;flex-direction:column;gap:6px}
@@ -2585,6 +2604,46 @@ html[data-ui="v3"] .rms.lang-en .ic-fwd{transform:scaleX(-1)}   /* v56.229: سه
 html[data-ui="v3"] .rms:has(.top3-hub:not(:empty),.top3-appbar:not(:empty)) .page-inner .secpager{display:none}   /* مراجعة 2: «السابق/التالي» يكرر القوائم في الشريط */
 /* ═══ /v56.226 ═══ */
 
+/* ═══ v56.332 — رأس الرئيسية (طلب المالك 2026-12-16): لوحة البيانات مع التحية والتاريخ الميلادي والهجري أعلى الصفحة، والبحث زر صغير بجوار «مهامي» ═══ */
+html[data-ui="v3"] .rms .hh{margin:4px 0 18px}
+html[data-ui="v3"] .rms .hh-band{display:flex;align-items:center;flex-wrap:wrap;gap:12px 16px;padding:16px 20px;border-radius:18px;background:var(--ui3-navy);color:#fff;box-shadow:0 10px 28px rgba(11,25,44,.16)}
+html[data-ui="v3"] .rms .hh-greet{flex:1 1 260px;min-width:0}
+html[data-ui="v3"] .rms .hh-hi{margin:0;font-size:15px;color:rgba(255,255,255,.8)}
+html[data-ui="v3"] .rms .hh-hi b{font-size:22px;color:#fff;font-weight:700}
+html[data-ui="v3"] .rms .hh-date{margin:4px 0 0;font-size:13px;color:rgba(255,255,255,.78);display:flex;flex-wrap:wrap;gap:2px 8px}
+html[data-ui="v3"] .rms .hh-date [data-hh-hijri]{color:var(--ui3-gold)}
+html[data-ui="v3"] .rms .hh-sep{opacity:.5}
+html[data-ui="v3"] .rms .hh-open{flex:0 1 320px;display:flex;align-items:center;gap:10px;min-height:52px;padding:8px 14px;border-radius:14px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.07);color:#fff;font:inherit;cursor:pointer;text-align:start}
+html[data-ui="v3"] .rms .hh-open:hover{background:rgba(255,255,255,.13)}
+html[data-ui="v3"] .rms .hh-open svg{color:var(--ui3-gold);flex-shrink:0}
+html[data-ui="v3"] .rms .hh-open>span:nth-child(2){flex:1;display:flex;flex-direction:column;gap:1px;min-width:0}
+html[data-ui="v3"] .rms .hh-open b{font-size:15px}html[data-ui="v3"] .rms .hh-open small{font-size:12px;color:rgba(255,255,255,.72)}
+html[data-ui="v3"] .rms .hh-go{font-size:18px;color:var(--ui3-gold)}
+html[data-ui="v3"] .rms .hh-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+html[data-ui="v3"] .rms .hh-ic{display:inline-flex;align-items:center;gap:6px;min-height:44px;min-width:44px;padding:0 12px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;font:600 13.5px inherit;font-family:inherit;cursor:pointer;justify-content:center}
+html[data-ui="v3"] .rms .hh-ic:hover{background:rgba(255,255,255,.15)}
+html[data-ui="v3"] .rms .hh-ic kbd{font:600 11px/1 inherit;font-family:inherit;padding:3px 6px;border-radius:6px;border:1px solid rgba(255,255,255,.3);color:rgba(255,255,255,.85)}
+html[data-ui="v3"] .rms .hh-q{display:inline-flex;align-items:center;gap:6px;height:44px;width:210px;max-width:100%;padding:0 6px 0 10px;border-radius:12px;background:#fff;color:#0B192C}
+html[data-ui="v3"] .rms .hh-q:focus-within{box-shadow:0 0 0 2px var(--ui3-gold)}
+html[data-ui="v3"] .rms .hh-q svg{color:#5B6B7E;flex-shrink:0}
+html[data-ui="v3"] .rms .hh-q input::-webkit-search-cancel-button{display:none}
+html[data-ui="v3"] .rms .hh-q input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:inherit;font:inherit;font-size:14px}
+html[data-ui="v3"] .rms .hh-q button{display:inline-grid;place-items:center;width:40px;height:40px;border:0;border-radius:8px;background:transparent;color:#5B6B7E;cursor:pointer}
+html[data-ui="v3"] .rms .hh-q button:hover{background:#EEF1F4}
+html[data-ui="v3"] .rms .hh .lh-tasks{min-height:44px}
+html[data-ui="v3"] .rms .hh button:focus-visible{outline:2px solid var(--ui3-gold);outline-offset:2px}
+html[data-ui="v3"] .rms .hh-q input:focus,html[data-ui="v3"] .rms .hh-q input:focus-visible{outline:0;box-shadow:none;border:0}
+html[data-ui="v3"] .rms .hh .tdy{margin:12px 0 0 !important}
+html[data-ui="v3"] .rms .hh .lh-kpis{margin:12px 0 0}
+@media(max-width:560px){
+  html[data-ui="v3"] .rms .hh-band{padding:14px;gap:10px}
+  html[data-ui="v3"] .rms .hh-hi b{font-size:19px}
+  html[data-ui="v3"] .rms .hh-open{flex-basis:100%}
+  html[data-ui="v3"] .rms .hh-acts{flex-basis:100%}
+  html[data-ui="v3"] .rms .hh-q{flex:1 1 auto;width:auto}
+  html[data-ui="v3"] .rms .hh-ic .hh-lbl,html[data-ui="v3"] .rms .hh-ic kbd{display:none}
+  html[data-ui="v3"] .rms .hh .lh-tasks{margin-inline-start:auto}
+}
 /* v56.86 — شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا) — mods/ui/InfoTip.jsx. رموز الهوية وحدها (لا ألوان جديدة)،
    خصائص منطقية للاتجاهين، وفوق النوافذ (.mask 80) ولوحة الإعدادات (91). الزر 44×44 بهامش سالب 11px فلا يكبر السطر. */
 .itip{display:inline-flex;vertical-align:middle;position:relative}

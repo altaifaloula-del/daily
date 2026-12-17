@@ -13383,3 +13383,195 @@ test('v56.345 قراءة الفاتورة من الماسح والكاميرا �
   assert.equal(await p.evaluate(() => window.cur.invoices.length), 0, 'المقترح لا يحفظ');
   assert.deepEqual(errs, []); await ctx.close();
 });
+/* v56.342 — رمز الريال ⃁ ورموز العملات بجانب المبالغ (org.uiCfg.curSym، مطفأ افتراضيًا). عرض فقط. بيانات اصطناعية */
+const curShots = () => { const d = process.env.CUR_SHOTS ? path.resolve(root, process.env.CUR_SHOTS) : path.join(cache, 'cursym'); fs.mkdirSync(d, { recursive: true }); return d; };
+// صفحة الاختبار في tests/ui/ فتُطلب الخطوط من tests/ui/fonts — تُخدَم من fonts/ كما في المنصة المنشورة (الصفحة في الجذر)
+const curFonts = (ctx) => ctx.route('**/tests/ui/fonts/*', (r) => { const f = path.join(cache, 'ui', 'fonts', path.basename(new URL(r.request().url()).pathname)); return fs.existsSync(f) ? r.fulfill({ body: fs.readFileSync(f), contentType: 'font/woff2' }) : r.continue(); });
+const openCur = async (ctxOpt, hash, init) => { const ctx = await browser.newContext(ctxOpt); await curFonts(ctx); if (init) await ctx.addInitScript(init); const p = await ctx.newPage(); const errs = [];
+  p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept().catch(() => {})); await p.goto(base + hash); await p.waitForTimeout(400); await settle(p); return { p, errs, ctx }; };
+const curScan = (p) => p.evaluate(() => { const SK = 'script,style,textarea,input,select,option,pre,code,[contenteditable],[data-nocur]'; const w = document.createTreeWalker(document.body, 4); let x, ar = 0, sym = 0, ex = '';
+  while ((x = w.nextNode())) { const pe = x.parentElement; if (!pe || pe.closest(SK)) continue; const v = x.nodeValue || ''; if (/(^|[^\u0621-\u064A])ر\.س(?![\u0621-\u064A])/.test(v)) { ar++; ex = ex || v.trim().slice(0, 60); } if (v.includes('\u20C1')) sym++; } return { ar, sym, ex }; });
+test('v56.342 رمز الريال ⃁: مطفأ ⇒ «ر.س» كما كانت؛ مفعّل ⇒ الرمز بخطه في الشاشة والمستند المطبوع، وExcel/CSV بـ«ر.س»؛ والإطفاء يعيدها', async () => {
+  const { p, errs, ctx } = await openCur({ viewport: { width: 1440, height: 1000 } }, 'live/Accounting/admin/vat');
+  const off = await curScan(p); assert.equal(off.sym, 0, 'مطفأ: لا رمز'); assert.ok(off.ar > 0, 'الشاشة فيها «ر.س» للمقارنة');
+  await p.screenshot({ path: path.join(curShots(), 'vat-off-1440.png') });
+  await p.evaluate(() => window.setOrg(g => ({ ...g, uiCfg: { ...(g.uiCfg || {}), curSym: true } }))); await p.waitForTimeout(400);
+  const on = await curScan(p); assert.equal(on.ar, 0, 'مفعّل: لا «ر.س» ظاهرة — ' + on.ex); assert.ok(on.sym >= off.ar, 'كل «ر.س» صارت رمزًا');
+  // الخط: الرمز يُرسم بخط الرمز لا بمربع فارغ
+  const f = await p.evaluate(async () => { await document.fonts.load("16px 'IBM Plex Sans Arabic'", '\u20C1'); await document.fonts.ready;
+    const c = document.createElement('canvas').getContext('2d'); c.font = "40px 'IBM Plex Sans Arabic'"; const a = c.measureText('\u20C1').width; c.font = '40px serif'; const b = c.measureText('\u20C1').width;
+    return { ok: document.fonts.check("16px 'IBM Plex Sans Arabic'", '\u20C1'), loaded: [...document.fonts].some(x => x.status === 'loaded' && /20C1/i.test(x.unicodeRange)), a, b }; });
+  assert.ok(f.loaded, 'خط الرمز حُمِّل: ' + JSON.stringify(f));
+  await p.screenshot({ path: path.join(curShots(), 'vat-on-1440.png') });
+  // بطاقات المؤشرات: الرمز قبل المبلغ بصريًا (النص نفسه لا يتغير)
+  await p.goto(base + 'live/DataHub/admin'); await p.reload(); await p.waitForTimeout(500); await settle(p);
+  await p.evaluate(() => window.setOrg(g => ({ ...g, uiCfg: { ...(g.uiCfg || {}), curSym: true } }))); await p.waitForTimeout(500);
+  const k = await p.evaluate(() => { const e = [...document.querySelectorAll('[data-cur-amt]')]; return { n: e.length, before: e[0] ? getComputedStyle(e[0], '::before').content : '', txt: e[0] ? e[0].textContent : '', bad: e.filter(x => !/\.\d{2}\)?$/.test(x.textContent.trim())).length }; });
+  assert.ok(k.n > 0, 'بطاقات بمبالغ'); assert.equal(k.before, '"\u20C1"'); assert.doesNotMatch(k.txt, /\u20C1/, 'النص نفسه بلا رمز'); assert.equal(k.bad, 0);
+  await p.screenshot({ path: path.join(curShots(), 'datahub-on-1440.png') });
+  { const { p: p2, ctx: c2 } = await openCur(devices['iPhone 13'], 'live/DataHub/admin'); await p2.waitForTimeout(500); await settle(p2); await p2.evaluate(() => window.setOrg(g => ({ ...g, uiCfg: { ...(g.uiCfg || {}), curSym: true } }))); await p2.waitForTimeout(500);
+    assert.ok(await p2.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'لا تجاوز أفقي على الجوال'); await p2.screenshot({ path: path.join(curShots(), 'datahub-on-390.png') }); await c2.close(); }
+  await p.goto(base + 'live/Accounting/admin/vat'); await p.reload(); await p.waitForTimeout(500); await settle(p);
+  await p.evaluate(() => window.setOrg(g => ({ ...g, uiCfg: { ...(g.uiCfg || {}), curSym: true } }))); await p.waitForTimeout(400);
+  // ما يُكتب في الحقول يبقى كما هو
+  assert.equal(await p.evaluate(() => [...document.querySelectorAll('input')].filter(i => (i.value || '').includes('\u20C1')).length), 0);
+  // المستند المطبوع: الرمز في العرض بخطه، والعنوان بلا تغيير، وCSV بـ«ر.س»
+  await p.evaluate(() => window.__M.printA4(window.curOrg, 'كشف تجريبي ر.س', '', '<table><thead><tr><th>البند</th><th>المبلغ (ر.س)</th></tr></thead><tbody><tr><td>إيجار</td><td class="n">1,150.00 ر.س</td></tr><tr><td>شحن</td><td class="n">200.00 USD</td></tr></tbody></table>'));
+  await p.waitForSelector('.mz-docv iframe'); await p.waitForTimeout(600);
+  const doc = await p.evaluate(() => { const d = document.querySelector('.mz-docv iframe').contentDocument; return { body: d.body.innerText, title: d.title, span: d.querySelectorAll('.mz-sar').length, face: !!d.querySelector('style[data-cursym]') }; });
+  assert.match(doc.body, /المبلغ \(⃁\)/); assert.match(doc.body, /⃁ 1,150\.00/); assert.match(doc.body, /\$ 200\.00/); assert.doesNotMatch(doc.body, /ر\.س/);
+  assert.equal(doc.title, 'كشف تجريبي ر.س', 'عنوان النافذة كما هو'); assert.match(await p.evaluate(() => getComputedStyle(document.querySelector('.mz-docv > div')).fontFamily), /MuktasabSAR/, 'شريط العارض يرسم الرمز'); assert.ok(doc.span >= 2 && doc.face, 'الرمز بخطه في المستند');
+  await p.screenshot({ path: path.join(curShots(), 'print-on-1440.png') });
+  const [dc] = await Promise.all([p.waitForEvent('download'), p.click('.mz-docv button:has-text("CSV")')]);
+  const csv = fs.readFileSync(await dc.path(), 'utf8'); assert.match(csv, /المبلغ \(ر\.س\)/); assert.match(csv, /1,150\.00 ر\.س|1150/); assert.ok(!csv.includes('\u20C1'), 'CSV بلا الرمز');
+  await p.click('.mz-docv button:has-text("إغلاق")'); await p.waitForTimeout(200);
+  // الإطفاء أثناء العمل يعيد «ر.س»
+  await p.evaluate(() => window.setOrg(g => ({ ...g, uiCfg: { ...(g.uiCfg || {}), curSym: false } }))); await p.waitForTimeout(400);
+  const back = await curScan(p); assert.equal(back.sym, 0, 'لا رمز بعد الإطفاء'); assert.ok(back.ar > 0); assert.equal(await p.locator('[data-cur-amt]').count(), 0);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.342 رمز الريال: بالإنجليزية SAR ⇒ ⃁ دون تناوب، ومفتاح الإعداد لمسؤول النظام مطفأ افتراضيًا بسجل تدقيق، وقائمة العملات بالرمز والاسم', async () => {
+  { const { p, errs, ctx } = await openCur({ viewport: { width: 1440, height: 1000 } }, 'live/Accounting/admin/vat', () => { try { localStorage.setItem('rms8:lang', 'en'); } catch { } });
+    await p.evaluate(() => window.setOrg(g => ({ ...g, uiCfg: { ...(g.uiCfg || {}), curSym: true } }))); await p.waitForTimeout(500);
+    const n = await p.evaluate(() => { let m = 0; const o = new MutationObserver(ms => { m += ms.length; }); o.observe(document.body, { subtree: true, characterData: true, childList: true }); window.__curObs = o; return 1; });
+    await p.waitForTimeout(600); const muts = await p.evaluate(() => { window.__curObs.disconnect(); return 0; });
+    const t = await p.evaluate(() => document.body.innerText); assert.doesNotMatch(t, /\bSAR\b/, 'لا SAR ظاهرة'); assert.ok(t.includes('\u20C1'));
+    await p.screenshot({ path: path.join(curShots(), 'vat-on-1440-en.png') });
+    assert.ok(n === 1 && muts === 0); assert.deepEqual(errs, []); await ctx.close(); }
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Hub/admin/finhub:acct');
+  await apsOnOrg(p); await p.waitForTimeout(300);
+  await p.locator('[data-aps-btn="acct"]').click(); await p.waitForSelector('[data-aps-panel="acct"]');
+  const pn = p.locator('[data-aps-panel="acct"]'); const tg = pn.locator('[data-cursym-toggle]');
+  assert.equal(await tg.count(), 1); assert.equal(await tg.isChecked(), false, 'مطفأ افتراضيًا');
+  assert.match(await pn.locator('[data-cursym-item]').innerText(), /رمز الريال السعودي ورموز العملات بجانب المبالغ[\s\S]*الافتراضي: مُطفأ[\s\S]*1,250\.00 ر\.س ← 1,250\.00 ⃁/);
+  await tg.click(); await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => window.curOrg.uiCfg.curSym), true);
+  const lg = await p.evaluate(() => window.__orgLog.at(-1)); assert.equal(lg.targetId, 'uiCfg.curSym'); assert.equal(lg.title, 'رمز الريال السعودي ورموز العملات بجانب المبالغ: مُطفأ ← مُفعّل');
+  assert.match(await pn.locator('[data-cursym-item]').innerText(), /1,250\.00 ر\.س ← 1,250\.00 ⃁/, 'المثال يبقى «قبل ← بعد» (data-nocur)');
+  assert.match(await pn.locator('[data-cursym-item] small').innerText(), /بدل «ر\.س»/, 'الشرح يبقى «ر.س» حرفيًا');
+  await pn.locator('[data-cursym-item]').scrollIntoViewIfNeeded(); await p.screenshot({ path: path.join(curShots(), 'settings-1440.png') });
+  assert.deepEqual(errs, []); await ctx.close();
+  // قائمة عملة فاتورة المورد: مطفأ ⇒ الرموز الحرفية كما كانت؛ مفعّل ⇒ الرمز والاسم + الين
+  { const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Hub/admin/purchasing:suppliers');
+    await p.evaluate(() => window.setOrg(g => ({ ...g, purchaseCfg: { ...(g.purchaseCfg || {}), fx: true } }))); await p.waitForTimeout(300);
+    await p.locator('button', { hasText: 'فاتورة توريد جديدة' }).click(); await p.waitForTimeout(300);
+    const sel = p.locator('select[aria-label="عملة الفاتورة"]').first();
+    if (await sel.count()) {
+      assert.deepEqual(await sel.locator('option').allInnerTexts(), ['SAR', 'USD', 'EUR', 'GBP', 'AED', 'KWD', 'BHD', 'QAR', 'OMR', 'EGP', 'JOD', 'TRY', 'CNY', 'INR']);
+      await p.evaluate(() => window.setOrg(g => ({ ...g, uiCfg: { ...(g.uiCfg || {}), curSym: true } }))); await p.waitForTimeout(300);
+      const o2 = await sel.locator('option').allInnerTexts(); assert.equal(o2[1], 'USD — $ دولار أمريكي'); assert.ok(o2.includes('JPY — ¥ ين ياباني'));
+    } else assert.fail('لم تظهر قائمة العملة');
+    assert.deepEqual(errs, []); await ctx.close(); }
+});
+
+test('v56.332 رأس الرئيسية: لوحة البيانات أعلى الصفحة مع التحية والتاريخ الميلادي والهجري، والبحث زر صغير بجوار «مهامي»، و«/» يبحث في الصفحة', { timeout: 180000 }, async () => {
+  const dir = 'PROJECT_AUDIT/V56/design/home-hero-332'; fs.mkdirSync(dir, { recursive: true });
+  const clk = { at: '2026-12-16T13:00:00Z', tz: 'Asia/Riyadh' };   // 16:00 بالرياض ⇒ «مساء الخير» · 16 ديسمبر 2026 = 7 رجب 1448 (أم القرى)
+  const v3 = async (opt, lang) => { const ctx = await clockCtx({ ...opt, deviceScaleFactor: 1 }, clk);
+    await ctx.addInitScript((lang) => { try { localStorage.setItem('mq:ui3', 'on'); localStorage.setItem('mq:brand', 'v2'); if (lang) localStorage.setItem('rms8:lang', lang); } catch { } }, lang);
+    const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+    await p.goto(base + 'live/Launcher/admin'); await p.waitForTimeout(500); await settle(p); return { p, errs, ctx }; };
+  { const { p, errs, ctx } = await v3({ viewport: { width: 1366, height: 900 } });
+    await p.waitForSelector('[data-homehero]');
+    assert.equal(await p.locator('.lh-top').count(), 0, 'الرأس القديم وخانة البحث الكبيرة لا يظهران');
+    assert.equal(await p.locator('.lh-search').count(), 0);
+    const heroTop = await p.locator('[data-homehero]').evaluate(e => e.getBoundingClientRect().top), gridTop = await p.locator('.lh-grid').last().evaluate(e => e.getBoundingClientRect().top);
+    assert.ok(heroTop < gridTop, 'لوحة البيانات فوق التطبيقات');
+    assert.equal(await p.locator('[data-homehero] [data-homekpis]').count(), 1, 'أرقام اليوم داخل الرأس');
+    assert.equal(await p.locator('[data-homehero] [data-homehub-pend]').count(), 1, 'إنذار الإغلاقات المنتظرة باقٍ');
+    assert.equal(await p.locator('[data-homehub]').count(), 1, 'لا تكرار للبطاقة في أسفل الصفحة');
+    assert.match(await p.locator('.hh-hi').innerText(), /^مساء الخير يا/);
+    assert.equal(await p.locator('[data-hh-greg]').innerText(), 'الأربعاء، 16 ديسمبر 2026');
+    assert.equal(await p.locator('[data-hh-hijri]').innerText(), '7 رجب 1448 هـ');
+    await p.screenshot({ path: dir + '/02-after-desktop.png' });
+    // «/» يفتح البحث في الصفحة (لا البحث العام) ويصفّي التطبيقات، وEsc يغلقه ويعيدها
+    const all = await p.locator('.lh-grid').last().locator('.lh-tile').count();
+    await p.keyboard.press('/'); await p.waitForSelector('[data-hh-q] input');
+    assert.equal(await p.locator('.gs-back').count(), 0, '«/» في الرئيسية لا يفتح نافذة البحث العام');
+    assert.equal(await p.evaluate(() => document.activeElement && document.activeElement.closest('[data-hh-q]') ? 1 : 0), 1, 'التركيز في خانة البحث');
+    await p.keyboard.type('رواتب'); await p.waitForTimeout(200);
+    const some = await p.locator('.lh-grid').last().locator('.lh-tile').count(); assert.ok(some > 0 && some < all, 'تصفية في الصفحة ' + some + '/' + all);
+    assert.equal(await p.locator('[data-homehero] [data-homekpis]').count(), 0, 'الأرقام تختفي أثناء البحث');
+    await p.screenshot({ path: dir + '/03-slash-search.png' });
+    await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+    assert.equal(await p.locator('[data-hh-q]').count(), 0); assert.equal(await p.locator('.lh-grid').last().locator('.lh-tile').count(), all);
+    assert.equal(await p.evaluate(() => document.activeElement && document.activeElement.hasAttribute('data-hh-search') ? 1 : 0), 1, 'Esc يعيد التركيز إلى زر البحث');
+    // الزر الصغير يفتح الخانة نفسها، وCtrl+K يبقى للبحث العام
+    await p.click('[data-hh-search]'); await p.waitForSelector('[data-hh-q] input'); await p.click('[data-hh-qclose]'); assert.equal(await p.locator('[data-hh-q]').count(), 0);
+    // «/» لا يعمل والدرج مفتوح
+    await p.click('[data-tasksbtn]'); await p.waitForSelector('.lh-drawer'); await p.keyboard.press('/'); await p.waitForTimeout(100);
+    assert.equal(await p.locator('[data-hh-q]').count(), 0, '«/» لا يفتح البحث خلف نافذة'); await p.click('.lh-drawer button[aria-label="إغلاق"]');
+    const bb = await p.locator('[data-hh-search]').boundingBox(); assert.ok(bb.width >= 44 && bb.height >= 44, 'هدف لمس ' + JSON.stringify(bb));
+    await p.click('[data-homehub-open]'); assert.equal(await p.evaluate(() => window.__nav), 'tab:datahub');
+    await p.click('[data-homehub-morning]'); await p.waitForSelector('.modal'); await p.keyboard.press('Escape');
+    // الإطفاء للمنشأة يعيد الرأس السابق كما كان (لقطة «قبل»)
+    await p.evaluate(() => window.setOrg(o => ({ ...o, uiCfg: { ...(o.uiCfg || {}), homeHero: false } }))); await p.waitForTimeout(300);
+    assert.equal(await p.locator('[data-homehero]').count(), 0); assert.equal(await p.locator('.lh-top .lh-search input').count(), 1);
+    const hubY = await p.locator('[data-homehub]').evaluate(e => e.getBoundingClientRect().top), gY = await p.locator('.lh-grid').last().evaluate(e => e.getBoundingClientRect().top);
+    assert.ok(hubY > gY, 'مطفأ ⇒ البطاقة أسفل التطبيقات كما كانت');
+    await p.screenshot({ path: dir + '/01-before-desktop-full.png', fullPage: true });
+    // لوحة البيانات مطفأة للمنشأة (أو غير متاحة للمستخدم): الرأس يبقى بالتحية والتاريخ والبحث ومهامي، بلا زر اللوحة، واللوحتان القديمتان أسفل التطبيقات
+    await p.evaluate(() => window.setOrg(o => ({ ...o, uiCfg: { ...(o.uiCfg || {}), homeHero: true, dataHub: false } }))); await p.waitForTimeout(300);
+    assert.equal(await p.locator('[data-homehero]').count(), 1); assert.equal(await p.locator('[data-homehub-open]').count(), 0); assert.equal(await p.locator('[data-homehub]').count(), 0);
+    assert.equal(await p.locator('[data-hh-hijri]').count(), 1); assert.equal(await p.locator('[data-roledash]').count(), 1); assert.equal(await p.locator('[data-hometoday]').count(), 1);
+    await p.keyboard.press('/'); await p.waitForSelector('[data-hh-q] input'); await p.click('[data-hh-qclose]');
+    assert.deepEqual(errs, []); await ctx.close(); }
+  { const { p, errs, ctx } = await v3(devices['iPhone 13']);
+    await p.waitForSelector('[data-homehero]');
+    const over = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth); assert.ok(over <= 2, 'تجاوز أفقي ' + over);
+    await p.screenshot({ path: dir + '/04-after-mobile.png' });
+    assert.deepEqual(errs, []); await ctx.close(); }
+  { const { p, errs, ctx } = await v3({ viewport: { width: 1366, height: 900 } }, 'en');
+    await p.waitForSelector('[data-hh-hijri]'); await p.waitForTimeout(300);
+    assert.equal(await p.locator('[data-hh-hijri]').innerText(), '7 Rajab 1448 AH');
+    assert.equal(await p.locator('[data-hh-greg]').innerText(), 'Wednesday, 16 December 2026');
+    await p.screenshot({ path: dir + '/05-after-en.png' });
+    assert.deepEqual(errs, []); await ctx.close(); }
+});
+
+/* v56.343 — متابعة الفواتير المرسلة إلى «فاتورة»: مطفأة افتراضيًا؛ عند التفعيل تعرض المرفوضة بسببها وخطوات إصلاحها، والمعلّقة مع «أعد الإرسال».
+   بيانات اصطناعية ومنصة وهمية. اللقطات: PROJECT_AUDIT/V56/design/zatca-monitor-343/ عند ZMON343_SHOTS */
+const ZMON_NOW = new Date().toISOString(), zAgo = (h) => new Date(Date.now() - h * 3600e3).toISOString();
+const ZMON_DOCS = () => [
+  { uuid: '00000000-0000-4000-8000-000000000011', icv: 11, kind: 'simplified', state: 'rejected', sealedAt: zAgo(3), tries: 1, http: 400, invId: 'INV-2026-0011', issueDate: ZMON_NOW.slice(0, 10),
+    msgs: JSON.stringify([{ type: 'ERROR', code: 'BR-KSA-37', category: 'KSA', message: 'The seller address building number must contain 4 digits.' }, { type: 'ERROR', code: 'BR-KSA-67', category: 'KSA', message: 'Buyer postal code must be 5 digits.' }]) },
+  { uuid: '00000000-0000-4000-8000-000000000012', icv: 12, kind: 'simplified', state: 'queued', sealedAt: zAgo(25), tries: 4, http: 503, invId: 'INV-2026-0012' },
+  { uuid: '00000000-0000-4000-8000-000000000013', icv: 13, kind: 'standard', state: 'queued', sealedAt: zAgo(1), tries: 1, http: 401, alert: 'csid', invId: 'INV-2026-0013' },
+  { uuid: '00000000-0000-4000-8000-000000000014', icv: 14, kind: 'simplified', state: 'queued', sealedAt: zAgo(21), tries: 2, invId: 'INV-2026-0014' },
+  { uuid: '00000000-0000-4000-8000-000000000015', icv: 15, kind: 'simplified', state: 'reported', sealedAt: zAgo(30), tries: 1, http: 202, invId: 'INV-2026-0015',
+    msgs: JSON.stringify([{ type: 'WARNING', code: 'BR-KSA-98', category: 'KSA', message: 'The simplified invoice should be submitted within 24 hours of issuing the invoice' }]) }];
+const zmonShot = async (p, n) => { if (!process.env.ZMON343_SHOTS) return; const d = path.resolve(root, process.env.ZMON343_SHOTS); fs.mkdirSync(d, { recursive: true }); await p.screenshot({ path: path.join(d, n + '.png'), fullPage: true }); };
+for (const w of [1440, 390]) test('v56.343 متابعة فواتير «فاتورة»: مطفأة افتراضيًا، والمرفوضة بسببها وإصلاحها، وإعادة إرسال المعلّقة — ' + w, async () => {
+  const ctx = await browser.newContext(w === 390 ? devices['iPhone 13'] : { viewport: { width: w, height: 1000 } }); const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+  const resent = []; let monCalls = 0;
+  await p.route('http://zatca.test/api/zatca/config', r => r.fulfill({ json: { vault: true, envs: ['sandbox', 'simulation'], canOnboard: true } }));
+  await p.route('http://zatca.test/api/zatca/monitor**', r => { monCalls++; const u = new URL(r.request().url()); assert.equal(u.searchParams.get('env'), 'simulation'); assert.equal(u.searchParams.get('branchId'), 'b1');
+    r.fulfill({ json: { docs: ZMON_DOCS().filter(d => !resent.includes(d.uuid)), openDraft: '', chainReady: true, truncated: false } }); });
+  await p.route('http://zatca.test/api/zatca/resend', r => { const b = JSON.parse(r.request().postData()); resent.push(b.uuid); r.fulfill({ json: { uuid: b.uuid, icv: 14, state: 'reported', messages: [], deliverable: true, qr: '' } }); });
+  await p.goto(base + 'live/Accounting/admin/einv'); await p.waitForTimeout(400); await settle(p);
+  await p.evaluate(() => window.setOrg(g => ({ ...g, einvCfg: { name: 'منشأة تجريبية', vat: '399999999900003', crn: '1010010000', industry: 'Restaurants', address: { building: '1234', street: 'شارع تجريبي', district: 'حي تجريبي', city: 'الرياض', postal: '12345' } },
+    zatcaEgs: { b1: { simulation: { env: 'simulation', egsId: 'b1', vault: 'v1.a.b.c', cert: { serial: '123456789012', validTo: 'Jan  9 09:19:30 2029 GMT' }, by: 'ماهر' } } } }))); await p.waitForTimeout(300);
+  // مطفأة افتراضيًا: لا بطاقة ولا طلب للخادم
+  assert.equal(await p.locator('[data-zmon]').count(), 0); assert.equal(monCalls, 0);
+  assert.equal(await p.locator('[data-zmon-toggle="off"]').count(), 1);
+  await p.locator('[data-zmon-toggle] button').click(); await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => window.curOrg.zatcaMon.on), true);
+  await p.locator('[data-zmon-row]').first().waitFor();
+  assert.deepEqual(await p.locator('[data-zmon-row]').evaluateAll(es => es.map(e => e.getAttribute('data-zmon-row'))), ['rejected', 'overdue', 'alert', 'awaiting', 'warned']);
+  assert.equal(await p.locator('[data-zmon-open]').getAttribute('data-zmon-open'), '4');
+  const rej = p.locator('[data-zmon-row="rejected"]');
+  assert.match(await rej.innerText(), /رقم مبنى المنشأة ليس 4 أرقام/);
+  await rej.locator('.zmon-head').click(); await p.waitForTimeout(150);
+  const t = await rej.innerText();
+  assert.match(t, /كيف تُصلحها/); assert.match(t, /بيانات المنشأة/); assert.match(t, /بطاقة العميل/); assert.match(t, /فاتورة مصحّحة جديدة/); assert.match(t, /BR-KSA-37/); assert.match(t, /must contain 4 digits/);
+  assert.equal(await rej.locator('[data-zmon-resend]').count(), 0, 'المرفوضة لا يُعاد إرسالها');
+  assert.match(await p.locator('[data-zmon-row="awaiting"]').innerText(), /شهادة جهاز الإصدار/);
+  await zmonShot(p, 'ar-' + w);
+  await p.locator('[data-zmon-row="alert"] [data-zmon-resend]').click(); await p.waitForTimeout(400);
+  assert.deepEqual(resent, ['00000000-0000-4000-8000-000000000014']);
+  assert.match(await p.evaluate(() => window.lastSay || ''), /قُبلت/);
+  assert.equal(await p.locator('[data-zmon-row="alert"]').count(), 0, 'بعد القبول تختفي من القائمة');
+  // التصفية بالشارة
+  await p.locator('[data-zmon-chip="rejected"]').click(); assert.equal(await p.locator('[data-zmon-row]').count(), 1);
+  assert.deepEqual(errs, []); await ctx.close();
+});

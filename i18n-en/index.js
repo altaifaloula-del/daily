@@ -161,6 +161,8 @@ import * as P109 from './b102-act-log.js';   // v56.316 سجل النشاط لم
 parts.push(P109);
 import * as P110 from './b103-bank-links.js';   // v56.317 (كان v56.290 ثم v56.302 ثم v56.316) روابط الحسابات البنكية في إعدادات المنشأة (بدل قائمة ثابتة في الكود)
 parts.push(P110);
+import * as P142 from './b132-home-hero.js';   // v56.332 رأس الرئيسية: لوحة البيانات مع التحية والتاريخ الهجري، وبحث «/» في الصفحة
+parts.push(P142);
 import * as P121 from './b104-so-flow.js';   // v56.300 أوامر البيع والتسليم (b104/P121)
 parts.push(P121);
 import * as P155 from './b145-doc-codes.js';   // v56.338 الرموز الموحّدة MISC / BILL / INV (b145/P155)
@@ -175,6 +177,12 @@ import * as P141 from './b131-po-merge.js';   // v56.328 دمج عدة أوام�
 parts.push(P141);
 import * as P194 from './b194-mcp-je-ctl.js';   // v56.350 ضوابط قيد Claude المقترح (AC-7)
 parts.push(P194);
+import * as P171 from './b171-cur-sym.js';   // v56.342 رمز الريال ⃁ ورموز العملات بجانب المبالغ
+parts.push(P171);
+import * as P160 from './b146-zatca-monitor.js';   // v56.343 متابعة الفواتير المرسلة إلى «فاتورة» (b146/P160)
+parts.push(P160);
+import * as accountingDelivery from './b354-accounting-delivery.js';
+parts.push(accountingDelivery);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;

@@ -9,3 +9,6 @@ Readex Pro (ReadexPro-Arabic-wght.woff2, ReadexPro-Latin-wght.woff2) — variabl
 Licensed under the SIL Open Font License 1.1 (see ReadexPro-LICENSE.txt). Source: @fontsource-variable/readex-pro 5.3.1.
 Used by the new Mutawazin interface (v56.213, html[data-ui="v3"], off by default) for Arabic, Latin and digits in one family.
 
+sar-sign-regular.woff2, sar-sign-bold.woff2 — the official Saudi Riyal sign (U+20C1) only, subset from "Saudi Riyal Font" by Emran Alhaddad
+(https://github.com/emran-alhaddad/Saudi-Riyal-Font, npm @emran-alhaddad/saudi-riyal-font 1.1.0). Licensed under the SIL Open Font License 1.1 (see sar-sign-LICENSE.txt).
+Used (v56.342, org.uiCfg.curSym, off by default) via unicode-range U+20C1 so the app's own fonts keep every other character.
