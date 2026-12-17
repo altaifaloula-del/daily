@@ -13269,3 +13269,32 @@ test('v56.341 كشف الإضافي: «يدوي» بصيغة العدد الصح
   assert.equal(await p.locator('[data-ot-hold], [data-ot-pre-gone]').count(), 0);
   await ctx.close(); assert.deepEqual(errs, []);
 });
+
+test('v56.344 اختصار الترقيم في المالية + رمز لكل فرع: يتولد تلقائيًا للفرع الجديد، ويُعدَّل، ويرفض المكرر، ويظهر في صيغة فاتورة نقطة البيع', async () => {
+  { const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Accounting/admin/docno');
+    await p.waitForSelector('[data-docno-card]');
+    assert.equal(await p.locator('[data-doccodes]').isChecked(), false, 'مطفأة افتراضيًا');
+    await p.locator('[data-doccodes]').click(); await p.waitForTimeout(300);
+    const brs = await p.evaluate(() => window.curOrg.branches.map(b => b.posCode));
+    assert.ok(brs.length && brs.every(c => /^B\d{2}$/.test(c)), 'التفعيل يملأ رموز الفروع: ' + brs.join(','));
+    assert.equal(new Set(brs).size, brs.length, 'لا تكرار');
+    assert.match(await p.locator('[data-docno-pos]').innerText(), /INV-B01-D1-00000001/);
+    if (process.env.SHOT344) await p.locator('[data-docno-card]').screenshot({ path: process.env.SHOT344 + '-acct.png' });
+    assert.deepEqual(errs, []); await ctx.close(); }
+  { const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Admin/admin');
+    await p.evaluate(() => window.setOrg(g => ({ ...g, branches: g.branches.map((b, i) => ({ ...b, posCode: 'B0' + (i + 1) })) }))); await p.waitForTimeout(300);
+    const n = await p.evaluate(() => window.curOrg.branches.length);
+    await p.locator('button:has-text("فرع جديد")').first().click(); await p.waitForTimeout(400); await settle(p);
+    await p.locator('input[placeholder="فرع ..."]').fill('فرع الاختبار');
+    assert.equal(await p.locator('[data-br-poscode]').inputValue(), '', 'فارغ يعني تلقائي');
+    await p.locator('button:has-text("حفظ الفرع")').click(); await p.waitForTimeout(400);
+    const c = await p.evaluate(() => window.curOrg.branches.find(x => x.name === 'فرع الاختبار').posCode);
+    assert.equal(c, 'B' + String(n + 1).padStart(2, '0'), 'الرمز التالي تلقائيًا');
+    assert.match(await p.locator('[data-br-poscode-show]').last().innerText(), new RegExp(c + '$'), 'الرمز ظاهر في بطاقة الفرع');
+    await p.locator('.card').filter({ has: p.locator('.card-t', { hasText: 'فرع الاختبار' }) }).locator('button:has-text("تعديل")').last().click(); await p.waitForTimeout(400); await settle(p);
+    await p.locator('[data-br-poscode]').fill('b01'); await p.locator('button:has-text("حفظ الفرع")').click(); await p.waitForTimeout(400);
+    assert.match(await say(p), /مستعمل لفرع آخر/, 'المكرر مرفوض');
+    await p.locator('[data-br-poscode]').fill('ryd'); await p.locator('button:has-text("حفظ الفرع")').click(); await p.waitForTimeout(400);
+    assert.equal(await p.evaluate(() => window.curOrg.branches.find(x => x.name === 'فرع الاختبار').posCode), 'RYD', 'يُعدَّل بحروف كبيرة');
+    assert.deepEqual(errs, []); await ctx.close(); }
+});

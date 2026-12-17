@@ -155,3 +155,27 @@ export function codesStamp(prev, next, org, td) {
   if (Array.isArray(r.salesInvoices) && r.salesInvoices !== (prev || {}).salesInvoices) { const s = codesStampSub((prev || {}).salesInvoices, r.salesInvoices, 'receipts', 'RCPT', 'y', td); if (s !== r.salesInvoices) r = { ...r, salesInvoices: s }; }
   return r;
 }
+
+/* v56.344 — طلب المالك 2026-12-17: «رمز الفواتير الخاصة بنقاط البيع كل فرع وله رمز معين، وعند إنشاء أي فرع يتولد الرمز تلقائيًا».
+   رمز الفرع posCode (حروف لاتينية كبيرة وأرقام، 2–6) يُعطى تلقائيًا للفرع الجديد B01، B02… (بعد أعلى رقم مستعمل، لا يُعاد) ويُعدَّل من نموذج الفرع.
+   مع الرموز الموحّدة: فاتورة نقطة البيع INV-<رمز الفرع>-<الجهاز>-<عدّاد الجهاز> ومرتجعها RINV-…؛ العدّاد (ICV) نفسه بلا تغيير. */
+export const POS_CODE_RE = /^[A-Z0-9]{2,6}$/;
+export function brCodeNext(branches) {
+  let mx = 0; (branches || []).forEach((b, i) => { const g = /^B(\d{2,4})$/.exec(String((b && b.posCode) || '')); mx = Math.max(mx, g ? +g[1] : 0); });
+  return 'B' + String(mx + 1).padStart(2, '0');
+}
+/** يملأ رمز كل فرع بلا رمز (بالترتيب) — يرجع القائمة نفسها إن لم يتغير شيء */
+export function brCodesFill(branches) {
+  if (!Array.isArray(branches) || branches.every(b => !b || b.posCode)) return branches;
+  const L = branches.slice(); L.forEach((b, i) => { if (b && !b.posCode) L[i] = { ...b, posCode: brCodeNext(L) }; }); return L;
+}
+/** خطأ رمز الفرع أو '' (الصيغة والتكرار) */
+export function brCodeErr(branches, b) {
+  const c = String((b && b.posCode) || '');
+  if (!c) return ''; if (!POS_CODE_RE.test(c)) return 'رمز الفرع: من 2 إلى 6 حروف لاتينية كبيرة أو أرقام (مثل B01 أو RYD)';
+  return (branches || []).some(x => x && x.id !== b.id && x.posCode === c) ? 'رمز الفرع «' + c + '» مستعمل لفرع آخر' : '';
+}
+/** رمز الفرع في الفاتورة: المحفوظ، وإلا ترتيب الفرع (كما كان) */
+export const brPosCode = (org, br) => (br && br.posCode) || ('B' + String(Math.max(1, ((org && org.branches) || []).findIndex(b => b && br && b.id === br.id) + 1)).padStart(2, '0'));
+export const posInvNoOf = (org, br, bi, dev, icv) => docCodesOn(org) ? 'INV-' + brPosCode(org, br) + '-' + dev + '-' + String(icv).padStart(8, '0') : posInvNo(bi, dev, icv);
+export const posRetNoOf = (org, br, bi, dev, icv) => docCodesOn(org) ? 'RINV-' + brPosCode(org, br) + '-' + dev + '-' + String(icv).padStart(8, '0') : posCrnNo(bi, dev, icv);
