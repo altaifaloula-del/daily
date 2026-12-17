@@ -10,7 +10,7 @@ const EN_ = {
 "متابعة الفواتير المرسلة إلى «فاتورة»": "Invoices sent to FATOORA",
 "لا جهاز إصدار مسجّل في هذه البيئة — سجّل جهاز الفرع أولًا من القسم أعلاه.": "No e-invoicing device registered in this environment — register the branch device first in the section above.",
 "سلسلة جهاز هذا الفرع لم تُهيّأ بعد — لم تُرسل منه أي فاتورة.": "This branch device's chain is not initialised yet — no invoice has been sent from it.",
-"⚠️ العدد أكبر من حد العرض — تظهر أول 300 من كل نوع.": "⚠️ More than the display limit — showing the first 300 of each type.",
+"⚠️ العدد أكبر من حد العرض — تظهر أول 300 من كل نوع (معلّقة، مرفوضة، مقبولة مع تحذير).": "⚠️ More than the display limit — showing the first 300 of each type (pending, rejected, accepted with warning).",
 "لا فواتير معلّقة ولا مرفوضة لهذا الفرع ✓": "No pending or rejected invoices for this branch ✓",
 "كيف تُصلحها": "How to fix it",
 "رسائل المنصة": "Platform messages",

@@ -29,7 +29,7 @@ export const CATALOG = {
   // ——— بيانات البائع (المنشأة)
   'BR-08': { title: 'عنوان المنشأة في الفاتورة ناقص', fix: 'أكمل العنوان الوطني للمنشأة كاملًا ثم احفظ.', at: 'seller' },
   'BR-KSA-09': { title: 'حقل ناقص في عنوان المنشأة (الشارع، المبنى، الرمز البريدي، المدينة، الحي)', fix: 'أكمل حقول العنوان الوطني للمنشأة كلها.', at: 'seller' },
-  'BR-KSA-08': { title: 'معرّف المنشأة (السجل التجاري) مكرر أو بنوع غير صحيح أو فيه رموز', fix: 'أبقِ معرّفًا واحدًا (السجل التجاري 10 أرقام) بلا رموز أو مسافات.', at: 'seller' },
+  'BR-KSA-08': { title: 'معرّف المنشأة (السجل التجاري) مكرر أو بنوع غير صحيح أو فيه رموز', fix: 'أبقِ معرّفًا واحدًا من الأنواع المقبولة (السجل التجاري CRN، أو ترخيص MOM/MLS/SAG، أو OTH) بأرقام وحروف فقط بلا رموز أو مسافات.', at: 'seller' },
   'BR-KSA-37': { title: 'رقم مبنى المنشأة ليس 4 أرقام', fix: 'اكتب رقم المبنى 4 أرقام كما في العنوان الوطني.', at: 'seller' },
   'BR-KSA-39': { title: 'الرقم الضريبي للمنشأة غير موجود', fix: 'أدخل الرقم الضريبي للمنشأة.', at: 'seller' },
   'BR-KSA-40': { title: 'الرقم الضريبي للمنشأة غير صحيح', fix: 'الرقم الضريبي 15 رقمًا يبدأ بـ3 وينتهي بـ3.', at: 'seller' },
@@ -53,7 +53,7 @@ export const CATALOG = {
   'BR-E-10': { title: 'بند معفى بلا سبب إعفاء', fix: 'أضف رمز سبب الإعفاء ونصه في بطاقة الصنف.', at: 'item' },
   'BR-O-09': { title: 'بند «خارج نطاق الضريبة» عليه ضريبة', fix: 'اجعل ضريبة البند صفرًا.', at: 'item' },
   'BR-KSA-69': { title: 'بند بنسبة صفر بلا سبب', fix: 'أضف رمز السبب ونصه في بطاقة الصنف.', at: 'item' },
-  'BR-KSA-CL-04': { title: 'رمز سبب الإعفاء أو النسبة الصفرية غير موجود', fix: 'أضف رمز السبب في بطاقة الصنف.', at: 'item' },
+  'BR-KSA-CL-04': { title: 'رمز سبب الإعفاء أو النسبة الصفرية غير موجود أو ليس من قائمة الهيئة (VATEX-SA)', fix: 'اختر رمز السبب من قائمة الهيئة في بطاقة الصنف.', at: 'item' },
   'BR-KSA-CL-05': { title: 'نص سبب الإعفاء أو النسبة الصفرية غير موجود', fix: 'أضف نص السبب في بطاقة الصنف.', at: 'item' },
   'BR-KSA-DEC-01': { title: 'نسبة الخصم خارج 0–100 أو بأكثر من منزلتين', fix: 'اكتب نسبة خصم رقمية بين 0 و100 بمنزلتين على الأكثر.', at: 'doc' },
   'BR-KSA-DEC-04': { title: 'مبلغ البند شاملًا الضريبة بأكثر من منزلتين عشريتين', fix: 'خلل تقريب في توليد الفاتورة — أبلغ الدعم الفني.', at: 'system' },
@@ -91,8 +91,9 @@ export function explainMsg(m = {}) {
 
 /** تنبيهات إعداد يرجعها الخادم مع الحالة المعلّقة (لا يحلّها التكرار) */
 export const ALERTS = {
-  csid: { title: 'شهادة جهاز الإصدار منتهية أو ملغاة (رفضت المنصة الدخول)', fix: 'أعد تسجيل جهاز هذا الفرع برمز OTP جديد، ثم أعد الإرسال. السلسلة تكمل من حيث توقفت.', at: 'device' },
-  'clearance-off': { title: 'المنصة أوقفت الاعتماد مؤقتًا ووجّهت للإبلاغ', fix: 'لا تسلّم الفاتورة الضريبية للعميل بعد. أبلغ الدعم الفني، وأعد الإرسال لاحقًا.', at: 'system' }
+  csid: { title: 'رفضت المنصة الدخول (401): غالبًا شهادة جهاز الإصدار منتهية أو ملغاة', fix: 'تحقق من تاريخ شهادة الجهاز؛ إن انتهت أعد تسجيل جهاز الفرع برمز OTP جديد ثم أعد الإرسال. إن كانت سارية، أو رُفضت بعد إعادة التسجيل لسبب في التوقيع، أبلغ الدعم الفني.', at: 'device' },
+  'clearance-off': { title: 'المنصة أوقفت الاعتماد مؤقتًا (303)', fix: 'تعليمات الهيئة في هذه الحالة: تُرسل الفاتورة الضريبية عبر الإبلاغ بدل الاعتماد — هذا غير مدعوم بعد في مُكتسَب. لا تسلّمها للعميل، وأبلغ الدعم الفني.', at: 'system' },
+  'already-submitted': { title: 'المنصة تقول إنها استلمت هذه الفاتورة سابقًا (409) — ضاع ردّها الأول', fix: 'لا تُعِد الإرسال. طابِق حالتها في بوابة «فاتورة»، وأبلغ الدعم الفني لتسجيل النتيجة الصحيحة.', at: 'system' }
 };
 
 // تصنيف الصف: cat ⇒ العنوان والدرجة (الأخطر أولًا)
@@ -130,7 +131,9 @@ export function monitorRows(docs = [], { now = new Date().toISOString(), openDra
     const d = d0 && typeof d0 === 'object' ? d0 : {};
     const msgs = parseMsgs(d.msgs).map(explainMsg);
     const errs = msgs.filter(m => m.level === 'error'), warns = msgs.filter(m => m.level === 'warning');
-    const ageHours = d.sealedAt ? hoursBetween(d.sealedAt, now) : 0;
+    // المهلة تُحسب من وقت إصدار الفاتورة (بتوقيت الرياض) — للمصحّحة هو تاريخ المرفوضة الأصلي؛ وإلا من وقت الختم
+    const issuedAt = d.issueDate && d.issueTime ? d.issueDate + 'T' + d.issueTime + '+03:00' : d.sealedAt;
+    const ageHours = issuedAt && Number.isFinite(Date.parse(issuedAt)) ? hoursBetween(issuedAt, now) : 0;
     let cat = null;
     if (d.state === 'rejected') cat = d.replacedBy ? 'corrected' : 'rejected';
     else if (d.state === 'queued') cat = d.kind === 'standard' ? 'awaiting' : ageHours >= DEADLINE_HOURS ? 'overdue' : ageHours >= ALERT_HOURS ? 'alert' : 'pending';
@@ -151,16 +154,17 @@ export function monitorRows(docs = [], { now = new Date().toISOString(), openDra
       why = whyPending(d, cat, ageHours);
       const al = d.alert && ALERTS[d.alert];
       steps = al ? [al.fix + ' (' + WHERE[al.at] + ')'] : ['أعد الإرسال: يُرسل النص الموقّع نفسه برقمه نفسه — لا فاتورة جديدة.'];
+      if (d.leaseUntil && Date.parse(d.leaseUntil) > Date.parse(now)) steps.unshift('تُرسل الآن من جلسة أخرى — حدّث الشاشة بعد دقيقة.');
       if (cat === 'overdue') steps.push('تجاوزت 24 ساعة: أرسلها الآن، وستُقبل غالبًا مع تحذير التأخير (BR-KSA-98). عالج سبب الانقطاع حتى لا يتكرر.');
       if (cat === 'alert') steps.push('بقي أقل من ' + Math.max(0, Math.ceil(DEADLINE_HOURS - ageHours)) + ' ساعة على مهلة الإبلاغ.');
       if (cat === 'awaiting') steps.push('لا تسلّم الفاتورة الضريبية للعميل قبل اعتمادها.');
     }
     rows.push({ uuid: d.uuid, icv: d.icv, invId: d.invId || '', issueDate: d.issueDate || '', kind: d.kind, state: d.state, cat, ...CATS[cat],
       ageHours: Math.round(ageHours * 10) / 10, tries: d.tries || 0, lastTry: d.lastTry || '', http: Number(d.http) || 0, alert: d.alert || '',
-      why, steps, msgs, canResend: d.state === 'queued', replaces: d.replaces || '', replacedBy: d.replacedBy || '' });
+      why, steps, msgs, canResend: d.state === 'queued' && d.alert !== 'already-submitted', replaces: d.replaces || '', replacedBy: d.replacedBy || '' });
   }
   if (openDraft) rows.push({ uuid: openDraft, icv: null, invId: '', issueDate: '', kind: '', state: 'reserved', cat: 'draft', ...CATS.draft, ageHours: 0, tries: 0, lastTry: '', http: 0, alert: '',
-    why: 'حُجز لها رقم في سلسلة الجهاز ولم تُختم (انقطع الخادم أثناء التوقيع). تمنع إصدار أي فاتورة بعدها من هذا الجهاز.',
+    why: 'حُجز لها رقم في سلسلة الجهاز ولم تُختم. إن بقيت بعد تحديث الشاشة بدقائق فقد انقطع الخادم أثناء التوقيع، وهي تمنع إصدار أي فاتورة بعدها من هذا الجهاز.',
     steps: ['أعد طلب إصدار الفاتورة نفسها بالمعرّف نفسه من مصدرها: تُكمل بالرقم المحجوز نفسه.', 'إن لم يتم ذلك أبلغ الدعم الفني لإلغاء المسودة بأثر تدقيق (لم تُسلَّم ولم تُرسل).'],
     msgs: [], canResend: false, replaces: '', replacedBy: '' });
   rows.sort((a, b) => a.rank - b.rank || (a.icv || 0) - (b.icv || 0));

@@ -60,7 +60,7 @@ export function ZatcaMonitor({ org, env, base, say, now: nowProp }) {
       {!branches.length && <div className="empty">لا جهاز إصدار مسجّل في هذه البيئة — سجّل جهاز الفرع أولًا من القسم أعلاه.</div>}
       {data && data.err && <div className="note" style={{ borderColor: 'rgba(224,164,88,.5)' }}>⚠️ {data.err}</div>}
       {res && data.chainReady === false && <div className="note">سلسلة جهاز هذا الفرع لم تُهيّأ بعد — لم تُرسل منه أي فاتورة.</div>}
-      {res && data.truncated && <div className="note" style={{ borderColor: 'rgba(224,164,88,.5)' }}>⚠️ العدد أكبر من حد العرض — تظهر أول 300 من كل نوع.</div>}
+      {res && data.truncated && <div className="note" style={{ borderColor: 'rgba(224,164,88,.5)' }}>⚠️ العدد أكبر من حد العرض — تظهر أول 300 من كل نوع (معلّقة، مرفوضة، مقبولة مع تحذير).</div>}
       {res && res.total > 0 && <div className="row zmon-chips" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
         <button className={'btn sm' + (!cat ? ' pri' : ' gh')} onClick={() => setCat('')}>الكل <span className="num">{res.total}</span></button>
         {Object.keys(CATS).filter(k => res.counts[k]).map(k => <button key={k} data-zmon-chip={k} className={'btn sm' + (cat === k ? ' pri' : ' gh')} onClick={() => setCat(cat === k ? '' : k)}>{CATS[k].label} <span className="num">{res.counts[k]}</span></button>)}

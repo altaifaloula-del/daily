@@ -131,10 +131,11 @@ test('حفظ سبب المحاولة: رسائل محدودة الطول وال�
   assert.equal(lastTryInfo({ http: 1e9 }).http, 0); assert.equal(lastTryInfo().msgs, '[]');
   assert.deepEqual(metaOf('<cbc:ProfileID>reporting:1.0</cbc:ProfileID><cbc:ID>INV-7</cbc:ID><cbc:UUID>u</cbc:UUID><cbc:IssueDate>2026-12-16</cbc:IssueDate>'), { invId: 'INV-7', issueDate: '2026-12-16' });
   assert.deepEqual(metaOf('nothing'), {});
+  assert.deepEqual(metaOf('<cbc:ProfileID>reporting:1.0</cbc:ProfileID><cbc:ID>A&amp;B</cbc:ID><cbc:UUID>u</cbc:UUID><cbc:IssueDate>2026-12-16</cbc:IssueDate><cbc:IssueTime>09:30:00</cbc:IssueTime>'), { invId: 'A&B', issueDate: '2026-12-16', issueTime: '09:30:00' });
 });
 
 test('على الخادم: المرفوضة تظهر بسببها الرسمي ورقمها، والمقبولة مع تحذير تظهر، والسليمة لا', async () => {
-  const { I, z } = setup({ mode: 'reject' });
+  const { I, z, f } = setup({ mode: 'reject' });
   await I.initChain(T0, { env: 'simulation', branchId: 'b1' });
   await I.issue(T0, { env: 'simulation', branchId: 'b1', uuid: U(1), doc: SIMP });
   z.set('warn'); await I.issue(T0, { env: 'simulation', branchId: 'b1', uuid: U(2), doc: { ...SIMP, id: 'INV-2' } });
@@ -147,8 +148,10 @@ test('على الخادم: المرفوضة تظهر بسببها الرسمي �
   assert.equal(r[0].msgs[0].code, 'BR-KSA-37'); assert.match(r[0].why, /رقم مبنى المنشأة/); assert.equal(r[0].issueDate.length, 10);
   // بعد التصحيح بفاتورة جديدة تحمل replaces: تصير «صُحّحت»
   await I.issue(T0, { env: 'simulation', branchId: 'b1', uuid: U(4), doc: { ...SIMP, replaces: U(1) } });
+  // بعد التصحيح تخرج المرفوضة من المتابعة (needFix='0' في معاملة الختم نفسها) ويُحفظ مرجع المصحّحة عليها
   const r2 = monitorRows((await I.monitor(T0, { env: 'simulation', branchId: 'b1' })).docs).rows;
-  assert.equal(r2.find(x => x.uuid === U(1)).cat, 'corrected');
+  assert.equal(r2.some(x => x.uuid === U(1)), false);
+  assert.equal(f.F('zatca_chain_docs/simulation_br1__' + U(1)).replacedBy, U(4)); assert.equal(f.F('zatca_chain_docs/simulation_br1__' + U(1)).needFix, '0');
 });
 
 test('إعادة الإرسال: المعلّقة فقط، بالنص الموقّع نفسه ورقمه نفسه، وسبب الانقطاع محفوظ', async () => {
@@ -182,4 +185,41 @@ test('الإنتاج مرفوض في المتابعة وإعادة الإرسا�
   assert.equal((await call('/api/zatca/resend', 'cash', { body: { env: 'simulation', branchId: 'b1', uuid: U(1) } })).status, 403);
   const p = await call('/api/zatca/monitor', 'owner', { query: { env: 'production', branchId: 'b1' } }); assert.equal(p.status, 400); assert.equal(p.json.code, 'env');
   const ok = await call('/api/zatca/monitor', 'owner', { query: { env: 'simulation', branchId: 'b1' } }); assert.equal(ok.status, 200); assert.equal(ok.json.chainReady, false);
+});
+
+test('مراجعة مستقلة: قفل الإرسال يمنع إرسالين متزامنين، والقفل يُفك بالنتيجة', async () => {
+  const { I, z, store, f } = setup({ mode: '500' });
+  await I.initChain(T0, { env: 'simulation', branchId: 'b1' });
+  await I.issue(T0, { env: 'simulation', branchId: 'b1', uuid: U(1), doc: SIMP });
+  await store.lease(T0, { env: 'simulation', egs: 'br1' }, U(1));   // جلسة أخرى ترسل الآن
+  const n = z.sent.length;
+  await assert.rejects(I.resend(T0, { env: 'simulation', branchId: 'b1', uuid: U(1) }), (e) => e.code === 'busy' && e.status === 409);
+  assert.equal(z.sent.length, n);   // لم يُرسل شيء
+  const row = monitorRows((await I.monitor(T0, { env: 'simulation', branchId: 'b1' })).docs, { now: '2026-12-16T10:00:30.000Z' }).rows[0];
+  assert.match(row.steps[0], /جلسة أخرى/);
+  // بعد انتهاء القفل (ساعة وهمية متقدمة) يُرسل، والنتيجة تفك القفل
+  const s2 = makeChainStore({ fetchImpl: f.fetchImpl, now: () => '2026-12-16T10:05:00.000Z' });
+  const I2 = makeIssuer({ store: s2, loadOrg: async () => ORG(), vaultOf: () => VAULT, api: z.api, now: () => '2026-12-16T10:05:00.000Z' });
+  z.set('ok'); assert.equal((await I2.resend(T0, { env: 'simulation', branchId: 'b1', uuid: U(1) })).state, 'reported');
+  assert.equal(f.F('zatca_chain_docs/simulation_br1__' + U(1)).leaseUntil, '');
+});
+
+test('مراجعة مستقلة: رد 409 (استُلمت سابقًا) ⇐ تنبيه مطابقة، بلا زر إعادة إرسال، والخادم يرفض إعادتها', async () => {
+  const { I, z } = setup({ mode: '500' });
+  await I.initChain(T0, { env: 'simulation', branchId: 'b1' });
+  const api409 = async (env, auth, inv) => { z.sent.push(inv); return { status: 409, ok: false, json: null }; };
+  z.api.reportInvoice = api409;
+  const a = await I.issue(T0, { env: 'simulation', branchId: 'b1', uuid: U(1), doc: SIMP });
+  assert.equal(a.state, 'queued'); assert.equal(a.alert, 'already-submitted');
+  const row = monitorRows((await I.monitor(T0, { env: 'simulation', branchId: 'b1' })).docs, { now: '2026-12-16T10:00:00.000Z' }).rows[0];
+  assert.equal(row.canResend, false); assert.match(row.why, /استلمت/); assert.match(row.steps[0], /لا تُعِد الإرسال/);
+  await assert.rejects(I.resend(T0, { env: 'simulation', branchId: 'b1', uuid: U(1) }), (e) => e.code === 'already-submitted');
+});
+
+test('مراجعة مستقلة: المهلة تُحسب من وقت الإصدار بتوقيت الرياض (المصحّحة تحمل تاريخ المرفوضة)', () => {
+  const now = '2026-12-16T12:00:00.000Z';
+  const d = { uuid: U(1), icv: 1, kind: 'simplified', state: 'queued', sealedAt: '2026-12-16T11:00:00.000Z', issueDate: '2026-12-15', issueTime: '10:00:00', tries: 1 };
+  const r = monitorRows([d], { now }).rows[0];
+  assert.equal(r.cat, 'overdue'); assert.equal(r.ageHours, 29);   // 10:00 الرياض = 07:00Z ⇐ 29 ساعة
+  assert.equal(monitorRows([{ ...d, issueDate: '', issueTime: '' }], { now }).rows[0].cat, 'pending');
 });

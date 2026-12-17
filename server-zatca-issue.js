@@ -43,7 +43,8 @@ export function outcomeOf(r, kind) {
   return 'NETWORK';   // انقطاع، مهلة، 401/303/429/5xx… يبقى في الطابور ويُعاد بالنص نفسه (مع تنبيه للحالتين الأوليين)
 }
 /** تنبيه إعداد لا يحلّه التكرار: 401 شهادة الجهاز منتهية أو ملغاة، 303 الاعتماد موقوف لدى المنصة (يُبلَّغ بدله) */
-export const alertOf = (r) => !r ? '' : r.status === 401 ? 'csid' : r.status === 303 ? 'clearance-off' : '';
+// v56.343: 409 = المنصة استلمت هذا المستند سابقًا (ضاع ردها الأول) — يبقى معلّقًا بتنبيه مطابقة، ولا يُعاد إرساله من الشاشة
+export const alertOf = (r) => !r ? '' : r.status === 401 ? 'csid' : r.status === 303 ? 'clearance-off' : r.status === 409 ? 'already-submitted' : '';
 /** حدود المستند قبل الحجز */
 export function sizeProblems(d) {
   const p = []; const L = Array.isArray(d.lines) ? d.lines : [];
@@ -106,7 +107,10 @@ export function makeIssuer({ store, loadOrg, vaultOf, api = { reportInvoice, cle
       const prev = await store.signed(t, ref, uuid);
       if (!prev) throw err('not-found', 'المستند غير موجود في سلسلة هذا الجهاز', 404);
       if (prev.state !== 'queued') throw err('not-queued', 'المستند ليس معلّقًا (حالته: ' + prev.state + ') — لا يُعاد إرساله', 409);
+      if (prev.alert === 'already-submitted') throw err('already-submitted', 'المنصة استلمت هذا المستند سابقًا — طابِق حالته في بوابة «فاتورة» قبل أي إرسال', 409);
       const sec = secrets(t, env, egs);
+      // قفل إرسال قصير داخل معاملة: لا إرسالان متزامنان للمستند نفسه
+      try { await store.lease(t, ref, uuid); } catch (e) { if (e && e.code === 'busy') throw err('busy', String(e.message).replace(/^busy: /, ''), 409); if (e && e.code === 'not-queued') throw err('not-queued', 'المستند لم يعد معلّقًا — حدّث الشاشة', 409); throw e; }
       const o = await send(t, ref, uuid, env, sec, prev.kind, prev.xml, prev.hash);
       return { uuid, icv: prev.icv, state: o.state, messages: o.messages, ...(o.alert ? { alert: o.alert } : {}), ...view(prev.kind, o.state, prev.xml, o.clearedXml) };
     },
