@@ -4,6 +4,7 @@
 import React, { useState } from 'react';
 import { Check, ClipboardCheck } from 'lucide-react';
 import { Field, Modal, Num, aiInvOn, money, today, whOf } from '../../App.jsx';
+import { qrReadOn } from '../../App.jsx';   // v56.345 قراءة رمز QR الضريبي على الجهاز (معطّلة افتراضيًا)
 import { supBalOn } from '../../App.jsx';   // v56.95 بطاقة رصيد المورد (معطّلة افتراضيًا)
 import { landedOn, landedBy, LANDED_BY } from '../../App.jsx';
 import { costAdjOn } from '../../App.jsx';   // v56.134 مستند تعديل التكلفة (org.costAdjCfg، معطّل افتراضيًا)   // v56.131 التكاليف الإضافية (org.landedCfg، معطّلة افتراضيًا)
@@ -14,7 +15,7 @@ export function purchaseCfgForm(org) {
   const alertPct = pc.priceAlertPct != null ? Number(pc.priceAlertPct) || 0 : 5;
   const varTol = pc.invVarPct != null && pc.invVarPct !== '' ? Math.max(0, Number(pc.invVarPct) || 0) : 2;
   return { approvalLimit: String(Number(pc.approvalLimit) || ''), priceAlertPct: String(alertPct), saleDeduct: !!pc.saleDeductFrom, saleDeductFrom: pc.saleDeductFrom || '',
-    perpetual: !!pc.perpetualFrom, perpetualFrom: pc.perpetualFrom || today().slice(0, 7), inspect: !!pc.inspect, invVarPct: String(varTol), fx: !!pc.fx, aiRead: aiInvOn(org), supBal: supBalOn(org), landed: landedOn(org), landedBy: landedBy(org), costAdj: costAdjOn(org), mergeInv: pc.mergeInv === true, noPoWarn: pc.noPoWarn === true };
+    perpetual: !!pc.perpetualFrom, perpetualFrom: pc.perpetualFrom || today().slice(0, 7), inspect: !!pc.inspect, invVarPct: String(varTol), fx: !!pc.fx, aiRead: aiInvOn(org), supBal: supBalOn(org), landed: landedOn(org), landedBy: landedBy(org), costAdj: costAdjOn(org), mergeInv: pc.mergeInv === true, noPoWarn: pc.noPoWarn === true, qrRead: qrReadOn(org) };
 }
 
 /** النموذج: نافذة في شاشة المشتريات (inline=false)، أو داخل بطاقة «إعدادات التطبيق» (inline) بزر حفظ تحته */
@@ -28,6 +29,8 @@ export function PurchaseCfgEditor({ org, commitOrg, say, onClose, inline }) {
       ...(f.supBal || supBalOn(org) || ((org && org.purchaseCfg) || {}).supBal != null ? { supBal: !!f.supBal } : {}),
       // v56.328: الدمج والتنبيه — لا يُكتب المفتاح إلا إن فُعّل أو كان مكتوبًا من قبل
       ...(f.mergeInv || ((org && org.purchaseCfg) || {}).mergeInv != null ? { mergeInv: !!f.mergeInv } : {}),
+      // v56.345: قراءة رمز QR — لا يُكتب المفتاح إلا إن فُعّل أو كان مكتوبًا من قبل
+      ...(f.qrRead || ((org && org.purchaseCfg) || {}).qrRead != null ? { qrRead: !!f.qrRead } : {}),
       ...(f.noPoWarn || ((org && org.purchaseCfg) || {}).noPoWarn != null ? { noPoWarn: !!f.noPoWarn } : {}) };
     if (next.saleDeductFrom) { const noWh = (org.branches || []).filter(b => b.isActive !== false && !whOf(org).some(w => w.kind === 'branch' && w.branchId === b.id && w.active !== false));
       if (noWh.length && !window.confirm('خصم المبيعات يتم من مستودع الفرع. هذه الفروع بلا مستودع فلن تُخصم مبيعاتها: ' + noWh.map(b => b.name).join('، ') + '\n\nمتابعة؟')) return; }
@@ -38,7 +41,7 @@ export function PurchaseCfgEditor({ org, commitOrg, say, onClose, inline }) {
     // v56.134: لا يُكتب org.costAdjCfg إلا إن فُعّل أو كان مكتوبًا من قبل
     const caW = !!f.costAdj || costAdjOn(org) || (org && org.costAdjCfg) != null, caNext = !!f.costAdj && !!next.perpetualFrom, caChg = caW && caNext !== costAdjOn(org);
     const ok = await commitOrg(d => ({ ...d, purchaseCfg: { ...(d.purchaseCfg || {}), ...next }, ...(lndW ? { landedCfg: { ...(d.landedCfg || {}), ...lndNext } } : {}), ...(caW ? { costAdjCfg: { ...(d.costAdjCfg || {}), on: caNext } } : {}) }), { actionType: 'update', targetType: 'purchase_settings', targetId: 'purchaseCfg', need: 'edit', title: 'إعدادات المشتريات والمخزون',
-      details: 'حد الاعتماد ' + money(next.approvalLimit) + ' · تنبيه السعر ' + next.priceAlertPct + '% · الجرد المستمر ' + (next.perpetualFrom || 'موقوف') + ' · مسار الفحص ' + (next.inspect ? 'مفعّل (تسامح ' + next.invVarPct + '%)' : 'موقوف') + ' · خصم المبيعات من المخزون ' + (next.saleDeductFrom ? 'من ' + next.saleDeductFrom : 'موقوف') + ' · قراءة الفواتير بالذكاء الاصطناعي ' + (next.aiRead ? 'مفعّلة (مقترح فقط)' : 'موقوفة')
+      details: 'حد الاعتماد ' + money(next.approvalLimit) + ' · تنبيه السعر ' + next.priceAlertPct + '% · الجرد المستمر ' + (next.perpetualFrom || 'موقوف') + ' · مسار الفحص ' + (next.inspect ? 'مفعّل (تسامح ' + next.invVarPct + '%)' : 'موقوف') + ' · خصم المبيعات من المخزون ' + (next.saleDeductFrom ? 'من ' + next.saleDeductFrom : 'موقوف') + ' · قراءة الفواتير بالذكاء الاصطناعي ' + (next.aiRead ? 'مفعّلة (مقترح فقط)' : 'موقوفة') + (next.qrRead != null ? ' · قراءة رمز QR الضريبي ' + (next.qrRead ? 'مفعّلة' : 'موقوفة') : '')
         + (next.supBal !== undefined && next.supBal !== supBalOn(org) ? ' · بطاقة رصيد المورد: ' + (next.supBal ? 'مُطفأة ← مُفعّلة' : 'مُفعّلة ← مُطفأة') : '')
         + (next.mergeInv !== undefined && next.mergeInv !== (((org && org.purchaseCfg) || {}).mergeInv === true) ? ' · دمج أوامر الشراء في فاتورة واحدة: ' + (next.mergeInv ? 'مُطفأ ← مُفعّل' : 'مُفعّل ← مُطفأ') : '')
         + (next.noPoWarn !== undefined && next.noPoWarn !== (((org && org.purchaseCfg) || {}).noPoWarn === true) ? ' · تنبيه الفاتورة بلا أمر شراء مستلم: ' + (next.noPoWarn ? 'مُطفأ ← مُفعّل' : 'مُفعّل ← مُطفأ') : '')
@@ -61,9 +64,14 @@ export function PurchaseCfgEditor({ org, commitOrg, say, onClose, inline }) {
       <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', margin: '8px 0' }} data-fxcfg>
         <input type="checkbox" checked={!!F.fx} onChange={e => setF(f => ({ ...f, fx: e.target.checked }))} />تعدد العملات لفواتير الموردين (عملة وسعر صرف لكل فاتورة وسداد — فرق الصرف ربح/خسارة محقّقة)
       </label>
+      <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', margin: '8px 0', alignItems: 'flex-start' }} data-qrcfg>
+        <input type="checkbox" aria-label="قراءة رمز QR الضريبي في فاتورة المورد" checked={!!F.qrRead} onChange={e => setF(f => ({ ...f, qrRead: e.target.checked }))} />
+        <span>قراءة رمز QR الضريبي في فاتورة المورد (مجانًا، على جهازك)
+          <span className="hint" style={{ display: 'block' }}>عند إرفاق صورة الفاتورة أو ملف PDF من الماسح أو تصويرها بالكاميرا يُقرأ رمز QR الضريبي على الجهاز نفسه، ولا يُرسل شيء خارجه. يقترح المورد (بالرقم الضريبي) والتاريخ والإجمالي والضريبة، وتراجعها قبل الحفظ. رقم الفاتورة والبنود ليست في الرمز.</span></span>
+      </label>
       <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', margin: '8px 0', alignItems: 'flex-start' }} data-aicfg>
         <input type="checkbox" aria-label="قراءة فواتير الموردين بالذكاء الاصطناعي" checked={!!F.aiRead} onChange={e => setF(f => ({ ...f, aiRead: e.target.checked }))} />
-        <span>قراءة صورة فاتورة المورد بالذكاء الاصطناعي (مقترح فقط)
+        <span>قراءة فاتورة المورد بالذكاء الاصطناعي (صورة أو PDF حتى 3 صفحات — مقترح فقط)
           <span className="hint" style={{ display: 'block' }}>عند التفعيل تُرسَل صورة الفاتورة إلى مزوّد الذكاء الاصطناعي (خارج المملكة) لقراءتها فقط؛ المنصة لا تحفظ الصورة ولا نتيجة القراءة، وقد يحتفظ المزوّد بالمدخلات مؤقتًا وفق سياسته. النتائج مقترحات تراجعها قبل الحفظ.</span></span>
       </label>
       <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', margin: '8px 0', alignItems: 'flex-start' }} data-supbalcfg>
