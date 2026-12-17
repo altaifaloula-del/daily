@@ -244,3 +244,4 @@ node scripts/reserve-version.mjs "موضوع العمل"
 | v56.331 | محجوز | claude/mcp-je-controls | AC-7 ضوابط قيد Claude المقترح — بدل v56.268 الذي سبقه main |
 | v56.346 | ملغى (تصادم) | claude/mcp-je-controls | AC-7 ضوابط قيد Claude المقترح — بدل v56.331 الذي سبقه main |
 | v56.347 | ملغى (تصادم) | claude/mcp-je-controls | AC-7 ضوابط قيد Claude المقترح — بدل v56.331 الذي سبقه main |
+| v56.348 | محجوز | claude/mcp-je-controls | AC-7 ضوابط قيد Claude المقترح — بدل v56.331 الذي سبقه main |
