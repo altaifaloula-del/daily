@@ -251,3 +251,4 @@ node scripts/reserve-version.mjs "موضوع العمل"
 | v56.348 | ملغى (تصادم) | claude/mcp-je-controls | AC-7 ضوابط قيد Claude المقترح — بدل v56.331 الذي سبقه main |
 | v56.349 | ملغى (تصادم) | claude/mcp-je-controls | AC-7 ضوابط قيد Claude المقترح — بدل v56.331 الذي سبقه main |
 | v56.350 | محجوز | claude/mcp-je-controls | AC-7 ضوابط قيد Claude المقترح — بدل v56.331 الذي سبقه main |
+| v56.354 | محجوز | codex/muktasab-accounting-delivery-deaff7db | ضبط الشحن والتسليم والتسويات وقيود الدفتر |
