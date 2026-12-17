@@ -65,6 +65,12 @@ export function attPinMatch(pin, stored) {
   return crypto.createHash('sha256').update(String(pin) + '::rms8').digest('hex') === st;
 }
 const empKey = (branchId, employeeId) => crypto.createHash('sha256').update(branchId + '|' + employeeId).digest('hex').slice(0, 40);
+/** v56.341 ش4: هل الرقم = رقم التوقيع المخزّن لهذا الموظف؟ (لتفرّد رقم الحضور الخادمي عن رقم التوقيع) — S أي مخزن يقرأ hr_sign_pins، K مفاتيح التوقيع */
+export async function signPinMatchStore(S, K, branchId, employeeId, pin) {
+  if (!S || !K || !/^[0-9]{6}$/.test(String(pin || ''))) return false;
+  const d = await S.get('hr_sign_pins/' + empKey(branchId, employeeId)); if (!d || d.kid !== K.kid || !d.salt) return false;
+  return eqHex(pinHash(pin, d.salt, K), d.h);
+}
 const actKey = (s) => 'a_' + crypto.createHash('sha256').update(String(s)).digest('hex').slice(0, 40);
 
 /** هل يملك العضو صلاحية الرواتب؟ (مطابق لـ hrpGranted في القواعد: مركزي والدور ممنوح sal، أو مسؤول المنصة) */
@@ -83,7 +89,7 @@ export function kioskMember(m, branchId, admin) {
  *   pending(employeeId, branchId) ⇒ [hr_slips معلّقة] · hrmode() ⇒ platform/hrmode أو null · org() ⇒ مستند المنشأة · member(email) ⇒ {m, admin} · perm() ⇒ platform/hrperm
  *   attHashes(branchId, employeeId, org) ⇒ [بصمات رقم الحضور] (من مستند الأرقام للفرع المنقول)
  */
-export function mountHrSign(app, { express, requireMember, rateLimit, storeFor, secretFor, now = Date.now, log = console }) {
+export function mountHrSign(app, { express, requireMember, rateLimit, storeFor, secretFor, attPinCheck = null, now = Date.now, log = console }) {
   const json = express.json({ limit: '64kb' });
   const lim = rateLimit({ windowMs: 60 * 1000, max: 30, keyFn: (r) => 'hs:' + String((r.user && r.user.tenant) || 'default') + ':' + String((r.user && r.user.email) || '').toLowerCase() });
   const noStore = (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); };
@@ -134,7 +140,9 @@ export function mountHrSign(app, { express, requireMember, rateLimit, storeFor, 
       const { branchId, employeeId, code, pin } = P.b;
       if (!ID.test(String(branchId || '')) || !ID.test(String(employeeId || ''))) return res.status(400).json({ error: 'طلب غير صالح' });
       if (!kioskMember(P.M.m, branchId, P.M.admin)) return res.status(403).json({ error: 'لا صلاحية على هذا الفرع' });
-      const att = await P.S.attHashes(branchId, employeeId, P.org); const attMatch = (att || []).some(h => attPinMatch(pin, h));
+      const att = await P.S.attHashes(branchId, employeeId, P.org);
+      // v56.341 ش4: والفرع المفعّل للحضور عبر الخادم — الرقم في att_pins بمفاتيح الحضور (الحقل القديم محذوف شرطًا للتفعيل)
+      const attMatch = (att || []).some(h => attPinMatch(pin, h)) || !!(attPinCheck && await attPinCheck(req, branchId, employeeId, pin));
       const pe = signPinErr(pin, { attMatch }); if (pe) return res.status(422).json({ error: pe });
       if (!empOf(P.org, branchId, employeeId)) return res.status(403).json({ error: DENY });
       const k = empKey(branchId, employeeId), t = now(), salt = newSalt(), h = pinHash(pin, salt, P.K);
@@ -312,7 +320,7 @@ export function firestoreHrStore({ api, root, token, fetchImpl = fetch, timeoutM
     hrmode: async () => { const d = await getRaw('platform/hrmode'); return d ? VF({ mapValue: { fields: d.fields || {} } }) : null; },
     member: async (email) => { const [md, ad] = await Promise.all([getRaw('members/' + encodeURIComponent(email)), getRaw('platform/admins')]);
       const m = md ? VF({ mapValue: { fields: md.fields || {} } }) : null; const em = ad ? (VF({ mapValue: { fields: ad.fields || {} } }).emails || []) : [];
-      return { m, admin: em.some(e => String(e || '').toLowerCase() === email) && (!m || m.active === true) }; },
+      return { m, admin: em.some(e => String(e || '').toLowerCase() === email) && (!m || (m.active === true && m.role !== 'kiosk')) }; },   // v56.341 ش11: الكشك ليس مديرًا
     branchPending: async (branchId) => { const b = await chunked('rms8_br_' + branchId); return new Set(((b && b.hrSignDocs) || []).filter(x => x && x.status === 'pending').map(x => x.id)); },
     // v56.288: الفرع المنقول إلى مستند الأرقام (v56.274 HR-07، org.hrPinDoc.branches) ⇒ الأرقام من rms8_pin_<b> وحده؛ وإلا الحقل القديم بمستند الفرع
     attHashes: async (branchId, employeeId, org) => { const moved = !!(org && org.hrPinDoc && Array.isArray(org.hrPinDoc.branches) && org.hrPinDoc.branches.includes(branchId));

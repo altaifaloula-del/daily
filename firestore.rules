@@ -37,7 +37,9 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/platform/admins)
         && (userEmail() in get(/databases/$(database)/documents/platform/admins).data.emails)
         && (!exists(/databases/$(database)/documents/members/$(userEmail()))
-            || get(/databases/$(database)/documents/members/$(userEmail())).data.active == true);
+            || (get(/databases/$(database)/documents/members/$(userEmail())).data.active == true
+                // [ROLES:KIOSK] v56.341 ش11: حساب كشك الحضور ليس مديرًا أبدًا ولو أُدرج بريده في القائمة
+                && get(/databases/$(database)/documents/members/$(userEmail())).data.get('role', '') != 'kiosk'));
     }
 
     function memberData() {
@@ -129,7 +131,8 @@ service cloud.firestore {
 
     // السياسة يقرؤها كل عضو (لتعرض الواجهة ما يلزمه)، ويكتبها المدير فقط — ولا يُفعّلها على نفسه دون جلسة بخطوتين (منع قفل نفسه)
     match /platform/security {
-      allow read: if isMember() || isAdmin();
+      // v56.341 ش1: وحساب الكشك (الخادم يقرأ السياسة برمزه في verifyMember — بدونها يُرفض policy-read-403). أدوار السياسة لا أسرار فيها
+      allow read: if isMember() || isAdmin() || kioskSelf();
       allow create, update: if isAdmin()
         && request.resource.data.keys().hasOnly(['roles', 'admins', 'at'])
         && request.resource.data.roles is list && request.resource.data.admins is bool
@@ -143,7 +146,10 @@ service cloud.firestore {
     match /members/{memberEmail} {
       allow read: if isAdmin() || (realUser() && userEmail() == memberEmail);
       // v56.63 (م-1): العضويات (الدور والفرع والنطاق والتفعيل) يكتبها المدير بجلسة بخطوتين متى وُجدت سياسة غير فارغة
-      allow write: if isAdmin() && accessMfaOk();
+      allow write: if isAdmin() && accessMfaOk()
+        // v56.341 ش11: لا يُسند دور «كشك الحضور» إلى بريد في قائمة المدراء (يُزال من القائمة أولًا)
+        && (request.resource == null || request.resource.data.get('role', '') != 'kiosk'
+            || !(memberEmail in get(/databases/$(database)/documents/platform/admins).data.emails));
     }
 
     // v45.9: رموز إشعارات الأجهزة (ملخصات الإغلاق والمنصة مغلقة) — كل عضو يدير رموز بريده فقط.
@@ -238,7 +244,7 @@ service cloud.firestore {
     }
     // قائمة المدراء موجودة دائمًا بعد التمهيد — قراءة مباشرة بلا exists (حد 10 قراءات للطلب)؛ غيابها يعني رفضًا وهو الصحيح
     function admOf(m) {
-      return userEmail() in get(/databases/$(database)/documents/platform/admins).data.emails && (m == null || m.get('active', false) == true);
+      return userEmail() in get(/databases/$(database)/documents/platform/admins).data.emails && (m == null || (m.get('active', false) == true && m.get('role', '') != 'kiosk'));   // v56.341 ش11
     }
     function mfaOf(m, adm) {
       let sp = /databases/$(database)/documents/platform/security;

@@ -45,6 +45,20 @@ export function UserForm({ u, org, onSave, onClose, canPw }) {
           </div>
         </Field>
       )}
+      {/* v56.341 (R1 م2، ش2/ش11): حساب «كشك الحضور» — جهاز الفرع المخصص للبصمة عبر الخادم وحده */}
+      {f.role === 'kiosk' && (
+        <div className="note" data-user-kiosk style={{ marginBottom: 8 }}>
+          {'حساب جهاز لا شخص: يفتح شاشة البصمة لفرعه وحده ولا يقرأ أي بيانات. استعمل بريدًا خاصًا بالجهاز (مثل kiosk-الفرع@…) — لا بريد مدير ولا بريد موظف. يعمل للفرع المفعّل في «الحضور عبر الخادم» فقط.'}
+        </div>
+      )}
+      {f.role !== 'kiosk' && (org.employees || []).length > 0 && (
+        <Field label="الموظف المرتبط بهذا الحساب (اختياري — لمنع تصحيح الحضور الذاتي)">
+          <select className="sel" data-user-emp value={f.employeeId || ''} onChange={e => set('employeeId', e.target.value)}>
+            <option value="">{'— لا يوجد —'}</option>
+            {(org.employees || []).filter(e => e && e.isActive !== false).map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
+          </select>
+        </Field>
+      )}
       <Field label={u.name ? 'كلمة سر جديدة (اتركها فارغة للإبقاء على الحالية)' : 'كلمة السر'}>
         <div style={{ position: 'relative' }}>
           <input className="inp" type={showPw ? 'text' : 'password'} value={f.newPass || ''} placeholder={u.name ? 'بدون تغيير' : '6 أحرف على الأقل'}

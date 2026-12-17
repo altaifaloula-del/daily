@@ -56,6 +56,13 @@ export function Admin({ org, ops, me, commit, commitOrg, say }) {
     // v56.3 (V56-019): عند إيقاف التسجيل الذاتي في Firebase يرفض المتصفح الإنشاء، فيُنشأ حساب الدخول
     // من الخادم بحساب الخدمة «بعد» حفظ العضوية (الخادم يشترط أن يكون البريد عضوًا). مع التسجيل مفعّلًا: السلوك السابق كما هو.
     // v56.63 (م-1): سياسة الخطوتين قائمة وجلستك بلا خطوة ثانية ⇒ الخادم يرفض كتابة العضوية — نوقف قبل أي حفظ (لا حفظ نصفي ولا فشل صامت)
+    // v56.341 (ش11): حساب «كشك الحضور» جهاز لفرع واحد — لا يُسند إلى حسابك ولا إلى بريد مدير (القواعد ترفضه أيضًا)
+    if (u.role === 'kiosk') {
+      if (email === String(me.email || '').toLowerCase()) return say('لا يُحوَّل حسابك إلى كشك حضور — أنشئ حسابًا مستقلًا للجهاز', 'no');
+      if (!u.branchId) return say('حدد فرع جهاز الكشك', 'no');
+      const was = org.users.find(x => x.id === u.id);
+      if (was && (ROLES[was.role] || {}).admin) return say('هذا البريد لحساب مدير — لا يصبح كشك حضور. أنشئ حسابًا مستقلًا للجهاز', 'no');
+    }
     if (authApi.enabled && await authApi.accessMfaBlocked()) return say(ACCESS_MFA_MSG + ' — من «حسابي ← التحقق بخطوتين» ثم ادخل بالرمز (لم يُحفَظ شيء)', 'no');
     let viaServer = false; const initPass = u.newPass;
     if (authApi.enabled && isNew && u.newPass) {
@@ -95,7 +102,9 @@ export function Admin({ org, ops, me, commit, commitOrg, say }) {
     // ⇒ جهاز فرعه لا يستطيع قراءة/كتابة بياناته. نُبلغ صراحةً.
     let memOk = true;
     if (authApi.enabled) {
-      memOk = await authApi.upsertMember(email, { active: rec.isActive !== false, editDeny: Object.keys(EDIT_KINDS).filter(k => editPermOf(rec, k).mode === 'deny'), role: rec.role, branchId: rec.branchId || '', branchIds: rec.allowedBranchIds || [], scope: (ROLES[rec.role]?.scope === 'all') ? 'all' : 'branch' });
+      // v56.341 ش11: الكشك يُزال من قائمة المدراء أولًا (القواعد ترفض دور الكشك لبريد في القائمة)
+      if (rec.role === 'kiosk' && !(await authApi.syncAdmin(email, false))) memOk = false;
+      else memOk = await authApi.upsertMember(email, { active: rec.isActive !== false, editDeny: Object.keys(EDIT_KINDS).filter(k => editPermOf(rec, k).mode === 'deny'), role: rec.role, branchId: rec.branchId || '', branchIds: rec.allowedBranchIds || [], scope: (ROLES[rec.role]?.scope === 'all') ? 'all' : 'branch', employeeId: rec.role === 'kiosk' ? '' : (rec.employeeId || '') });
       const admOk = await authApi.syncAdmin(email, !!ROLES[rec.role]?.admin && rec.isActive !== false);   // v28.1: الموقوف يخرج من قائمة المدراء
       if (memOk && !admOk && ROLES[rec.role]?.admin) say('حُفظ المستخدم لكن تعذّر إدراجه في قائمة المدراء على الخادم — نفّذ الحفظ من حساب مسؤول النظام الأول', 'no');
     }
@@ -147,7 +156,7 @@ export function Admin({ org, ops, me, commit, commitOrg, say }) {
     let ok = 0, fail = 0; const failed = [];
     for (const u of (org.users || [])) {
       if (!u.email) continue;
-      const r = await authApi.upsertMember(u.email, { active: u.isActive !== false, editDeny: Object.keys(EDIT_KINDS).filter(k => editPermOf(u, k).mode === 'deny'), role: u.role, branchId: u.branchId || '', branchIds: u.allowedBranchIds || [], scope: (ROLES[u.role]?.scope === 'all') ? 'all' : 'branch' });
+      const r = await authApi.upsertMember(u.email, { active: u.isActive !== false, editDeny: Object.keys(EDIT_KINDS).filter(k => editPermOf(u, k).mode === 'deny'), role: u.role, branchId: u.branchId || '', branchIds: u.allowedBranchIds || [], scope: (ROLES[u.role]?.scope === 'all') ? 'all' : 'branch', employeeId: u.role === 'kiosk' ? '' : (u.employeeId || '') });
       if (r) { ok++; try { await authApi.syncAdmin(u.email, !!ROLES[u.role]?.admin && u.isActive !== false); } catch { } } else { fail++; failed.push(u.name || u.email); }
     }
     setMemSync({ ok, fail, failed });

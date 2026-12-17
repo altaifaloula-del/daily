@@ -103,6 +103,8 @@ const SubCard = React.lazy(() => import('../../mods/admin/SubscriptionCard.jsx')
 // v51.5: لوحة مُكتسَب وصفحة التسجيل العام (الخادم يُحاكى بالتقاط /api/provider و/api/signup)
 const ProvC = React.lazy(() => import('../../mods/admin/ProviderConsole.jsx').then(m => ({ default: m.ProviderConsole })));
 const SignupP = React.lazy(() => import('../../mods/signup/SignupPage.jsx').then(m => ({ default: m.SignupPage })));
+// v56.341 (الجولة 2): #attkiosk — شاشة حساب «كشك الحضور» المخصص كما تعرضها القشرة للعضوية role=kiosk (kioskMem) — الخادم يُحاكى باعتراض /api/att
+const AttKioskP = React.lazy(() => import('../../mods/hr/AttKioskSrv.jsx').then(m => ({ default: m.AttKioskSrv })));
 // v56.5: بوابة الدخول — fbLogin بديلة تسجّل كل استدعاء ولا تنجح إلا بـ Right1234 (لا تجاوز للمصادقة)، وfbMfa بالرمز 123456 فقط
 function GateHost() {
   const [, force] = React.useState(0);
@@ -151,6 +153,7 @@ else if (kind === 'skel') el = React.createElement('div', { className: 'mz-motio
 else if (kind === 'gate') el = React.createElement(GateHost);
 else if (kind === 'live') el = React.createElement(Live);
 else if (kind === 'provider') el = React.createElement(React.Suspense, { fallback: null }, React.createElement(ProvC, { say: (m) => { window.lastSay = m; } }));
+else if (kind === 'attkiosk') el = React.createElement(React.Suspense, { fallback: null }, React.createElement(AttKioskP, { standalone: true, branchId: 'b1', branchName: '', onLogout: () => { window.__kioskOut = (window.__kioskOut || 0) + 1; } }));
 else if (kind === 'signup') el = React.createElement(React.Suspense, { fallback: null }, React.createElement(SignupP));
 else if (kind === 'subcard') el = React.createElement(React.Suspense, { fallback: null }, React.createElement(SubCard, { branches: 2, tenant: { id: 'c2', name: 'مطعم تجريبي', plan: 'pro', region: 'me-central2', status: 'active', firebase: { projectId: 'mithqal-c2' } } }));
 else { const P = { ...base, ops, scoped: ops, me: ME.admin, commit: async () => true, acctIntent: kind === 'acct' ? { v: a, ts: 1 } : null, invIntent: null };

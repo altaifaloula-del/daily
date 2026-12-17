@@ -89,8 +89,10 @@ test('التحقق بخطوتين: من تلزمه السياسة بلا خطو�
 
 test('server.js يرفض الجلسة المحجوبة بخطوتين في requireMember', async () => {
   const fs = await import('node:fs');
-  const src = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+  // v56.341: البوابة نُقلت إلى server-auth.js (memberGate) ويستعملها server.js
+  const src = fs.readFileSync(new URL('../server-auth.js', import.meta.url), 'utf8');
   assert.match(src, /user\.blocked === 'mfa'[^\n]*403[^\n]*mfa-required/);
+  assert.match(fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8'), /const requireMember = memberGate\(\{ verify: \(tok, info\) => verifyMember\(tok, info\)/);
 });
 
 test('خزنة الفوترة لكل منشأة: النموذج على اشتقاقه القديم، ولا يُفك جهاز منشأة بمفتاح أخرى', () => {

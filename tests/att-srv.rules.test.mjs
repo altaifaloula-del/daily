@@ -11,10 +11,12 @@
 import { test, before, after } from 'node:test';
 import fs from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
+import assert from 'node:assert/strict';
+import { createVerifier } from '../server-auth.js';
 import { doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection, query, where, addDoc, serverTimestamp } from 'firebase/firestore';
 
 let env;
-const U = { owner: 'owner@test.com', head: 'head@test.com', view: 'view@test.com', cash: 'cash@test.com', bm: 'bm@test.com', bmB: 'bmb@test.com', kio: 'kio@test.com', kioOff: 'kiooff@test.com' };
+const U = { owner: 'owner@test.com', head: 'head@test.com', view: 'view@test.com', cash: 'cash@test.com', bm: 'bm@test.com', bmB: 'bmb@test.com', kio: 'kio@test.com', kioOff: 'kiooff@test.com', kioAdm: 'kioadm@test.com' };
 const MFA = { firebase: { sign_in_provider: 'password', sign_in_second_factor: 'totp' } };
 const as = (k, mfa = false) => env.authenticatedContext('u-' + k, { email: U[k], ...(mfa ? MFA : {}) }).firestore();
 const EV = (x = {}) => ({ id: 'av_00000000000000000001', branchId: 'A', employeeId: 'e1', employeeName: 'موظف', type: 'in', at: '2026-12-17T05:00:00.000Z', atMs: 1, via: 'pin', by: 'k@x', status: 'active', seal: 'k:x', ...x });
@@ -24,7 +26,7 @@ before(async () => {
   env = await initializeTestEnvironment({ projectId: process.env.RULES_FILE ? 'attsrv-tenant-test' : 'attsrv-test', firestore: { rules: fs.readFileSync(process.env.RULES_FILE || 'firestore.rules', 'utf8') } });
   await env.withSecurityRulesDisabled(async (ctx) => {
     const d = ctx.firestore();
-    await setDoc(doc(d, 'platform', 'admins'), { emails: [U.owner] });
+    await setDoc(doc(d, 'platform', 'admins'), { emails: [U.owner, U.kioAdm] });
     const m = (k, x) => setDoc(doc(d, 'members', U[k]), { email: U[k], active: true, ...x });
     await m('owner', {});
     await m('head', { scope: 'all', role: 'head_office' });
@@ -34,6 +36,7 @@ before(async () => {
     await m('bmB', { scope: 'branch', branchId: 'B', branchIds: [], role: 'branch_manager' });
     await m('kio', { scope: 'branch', branchId: 'A', branchIds: [], role: 'kiosk' });
     await setDoc(doc(d, 'members', U.kioOff), { email: U.kioOff, active: false, scope: 'branch', branchId: 'A', role: 'kiosk' });
+    await m('kioAdm', { scope: 'branch', branchId: 'A', branchIds: [], role: 'kiosk' });   // ش11: بريد كشك أُدرج في قائمة المدراء (بيانات قديمة)
     await setDoc(doc(d, 'platform', 'release'), { minCv: 594100, cutover: '2026-11-13', at: 1, by: U.owner });
     await setDoc(doc(d, 'platform', 'attmode'), { on: ['A'], br: { A: { at: 1, by: U.owner } }, at: 1, by: U.owner });
     await setDoc(doc(d, 'platform', 'rms8_br_A'), { value: '{}', parts: 1, cv: 594100 });
@@ -119,4 +122,46 @@ test('ATT 6: المجموعات الخادمية (الأرقام والمحاو�
     await assertFails(getDocs(collection(as('head'), c)), c + ' استعلام');
     await assertFails(setDoc(doc(as('owner', true), c, 'k2'), { v: '{}' }), c + ' كتابة');
   }
+});
+
+/* ===== الجولة 2 ===== */
+// ش1: سياسة الخطوتين قائمة (تلزم المدراء ودورًا) — كانت تمنع الكشك من قراءتها فيرفضه verifyMember (policy-read-403). تُنشأ لهذين الاختبارين ثم تُحذف
+const secOn = (on) => env.withSecurityRulesDisabled(async (ctx) => { const r = doc(ctx.firestore(), 'platform', 'security'); if (on) await setDoc(r, { roles: ['system_admin'], admins: true, at: 1 }); else await deleteDoc(r); });
+test('ATT 7 (ش1): الكشك يقرأ سياسة الخطوتين ولا يقرأ قائمة المدراء؛ والموقوف لا يقرأ شيئًا', async () => {
+  await secOn(true);
+  await assertSucceeds(getDoc(doc(as('kio'), 'platform', 'security')));
+  await assertFails(getDoc(doc(as('kio'), 'platform', 'admins')), 'قائمة المدراء لا تُكشف للكشك');
+  await assertFails(getDoc(doc(as('kioOff'), 'platform', 'security')));
+});
+
+test('ATT 8 (ش1): verifyMember الحقيقي على المحاكي برمز حساب كشك — يمر (كان policy-read-403) بلا قراءة قائمة المدراء', async () => {
+  const host = process.env.FIRESTORE_EMULATOR_HOST; assert.ok(host, 'يعمل على المحاكي');
+  const pid = process.env.RULES_FILE ? 'attsrv-tenant-test' : 'attsrv-test';
+  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const tok = (email) => { const now = Math.floor(Date.now() / 1000);
+    return [b64({ alg: 'none', type: 'JWT' }), b64({ iss: 'https://securetoken.google.com/' + pid, aud: pid, iat: now, exp: now + 3600, auth_time: now, sub: 'u-' + email, user_id: 'u-' + email, email, email_verified: true, firebase: { sign_in_provider: 'password', identities: {} } }), ''].join('.'); };
+  const T = { byProject: (aud) => (aud === pid ? { id: 'default', apiKey: 'k', authProject: pid } : null) };
+  const seen = [];
+  const fetchImpl = async (url, init) => {
+    if (url.includes('accounts:lookup')) { const p = JSON.parse(Buffer.from(JSON.parse(init.body).idToken.split('.')[1], 'base64url')); return { ok: true, status: 200, json: async () => ({ users: [{ email: p.email }] }) }; }
+    seen.push(url); return fetch(url.replace('https://firestore.googleapis.com', 'http://' + host), init);
+  };
+  const v = createVerifier({ T, fetchImpl });
+  const info = {}; const u = await v(tok(U.kio), info);
+  assert.deepEqual(u, { email: U.kio, role: 'kiosk', tenant: 'default', mfa: false }, 'رمز: ' + info.why);
+  assert.ok(seen.some(x => /platform\/security$/.test(x)) && !seen.some(x => /platform\/admins$/.test(x)), 'قُرئت السياسة ولم تُقرأ قائمة المدراء');
+  // الضبط: الكاشير يمر كما كان، والكشك الموقوف يُرفض
+  assert.equal((await v(tok(U.cash))).role, 'cashier');
+  const i2 = {}; assert.equal(await v(tok(U.kioOff), i2), null); assert.equal(i2.why, 'inactive');
+  await secOn(false);
+});
+
+test('ATT 9 (ش11): بريد كشك في قائمة المدراء ليس مديرًا، ولا يُسند دور الكشك إلى بريد في القائمة', async () => {
+  const k = as('kioAdm');
+  await assertFails(getDoc(doc(k, 'platform', 'rms8_dir')), 'ليس مديرًا ولا عضوًا');
+  await assertFails(setDoc(doc(k, 'members', U.cash), { email: U.cash, active: true, role: 'system_admin' }), 'لا يكتب العضويات');
+  await assertFails(getDoc(doc(k, 'att_ev', 'av_00000000000000000001')));
+  const o = as('owner', true);
+  await assertFails(setDoc(doc(o, 'members', U.owner), { email: U.owner, active: true, role: 'kiosk', branchId: 'A' }), 'بريد مدير ⇒ لا دور كشك');
+  await assertSucceeds(setDoc(doc(o, 'members', 'newkio@test.com'), { email: 'newkio@test.com', active: true, role: 'kiosk', branchId: 'A', scope: 'branch' }), 'بريد عادي ⇒ يُنشأ حساب كشك');
 });

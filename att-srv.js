@@ -16,8 +16,8 @@ export const ATT_ACTOR_HOUR = 8, ATT_ACTOR_BLOCK_MS = 60 * 60000, ATT_TENANT_HOU
 export const ATT_VO_ROLES = ['system_admin', 'head_office', 'general_management', 'finance_department', 'accountant', 'cost_controller', 'branch_manager'];
 // من يضبط الأرقام والبطاقات = HR_PIN_WRITERS في App.jsx و hrPinWriters() في القواعد — اختبار انجراف
 export const ATT_PIN_WRITERS = ['branch_manager', 'regional_manager', 'head_office', 'general_management', 'finance_department', 'system_admin'];
-// فك القفل اليومي: **لم يقرره المالك** (سؤال مفتوح ش4) — عنصر نائب قابل للضبط: org.attSrv.unlockRoles، وإلا أدوار vo
-export const ATT_UNLOCK_DEFAULT = ATT_VO_ROLES.slice();
+// فك القفل اليومي — قرار معلّق (ب) بالخيار الموصى به: مدير الفرع والإدارة، مع تدقيق وتنبيه للمركز. قابل للتغيير: org.attSrv.unlockRoles
+export const ATT_UNLOCK_DEFAULT = ['branch_manager', 'head_office', 'general_management', 'system_admin'];
 export const ATT_ROLE_KIOSK = 'kiosk';
 export const ATT_MIN_CV = 594100;                  // = cvOf('v56.341') — لا تفعيل لفرع قبل رفع الإصدار الإلزامي إليه (الأجهزة الأقدم تكتب ملف الفرع)
 export const ATT_PRE_MAX = 40000;                  // أقصى عدد أحداث تاريخية تُلتقط بصمتها عند التفعيل (حجم مستند واحد)
@@ -87,11 +87,19 @@ export function attLastOf(evs) {
 
 // ===== الصلاحيات (الخادم يطبّقها من العضوية؛ والواجهة لإظهار الأزرار فقط) =====
 const inBr = (m, b) => !!m && (m.scope === 'all' || m.branchId === b || (Array.isArray(m.branchIds) && m.branchIds.includes(b)));
-/** من يستدعي البصمة لفرع: حساب الكشك لفرعه، أو عضو نشط في الفرع غير «عرض فقط»، أو المسؤول */
-export function attKioskOk(m, b, admin) {
-  if (admin) return true; if (!m || m.active !== true) return false;
-  if (m.role === ATT_ROLE_KIOSK) return m.branchId === b;
-  return m.role !== 'accountant_view' && inBr(m, b);
+/** ش3 (قرار المالك: حساب كشك مخصص): البصمة وقائمة الموظفين لحساب «كشك الحضور» لفرعه وحده.
+ *  مسؤول النظام للاختبار فقط حين يفعّله صراحةً org.attSrv.adminKioskTest === true وبدخول التحقق بخطوتين — غيرهما 403 */
+export function attKioskOk(m, b, admin, org, mfa) {
+  if (m && m.active === true && m.role === ATT_ROLE_KIOSK) return m.branchId === b;
+  return !!(admin && mfa && attAdminKioskTest(org));
+}
+export const attAdminKioskTest = (org) => !!(org && org.attSrv && org.attSrv.adminKioskTest === true);
+/** قرار معلّق (أ) بالخيار الموصى به: لا يصحّح أحد حضوره بنفسه ولا يلغيه — يصحّحه المركز (org.attSrv.selfFixBlocked، الافتراضي true).
+ *  «نفسه» = العضوية مربوطة بالموظف (members.employeeId) أو بريد الموظف = بريد الفاعل */
+export const attSelfFixBlocked = (org) => !(org && org.attSrv && org.attSrv.selfFixBlocked === false);
+export function attIsSelf(m, email, emp) {
+  if (!emp) return false; const em = String(email || '').toLowerCase();
+  return !!((m && m.employeeId && m.employeeId === emp.id) || (em && String(emp.email || '').toLowerCase() === em));
 }
 /** مدير الفرع لفرعه، وأدوار vo ذات النطاق «all» */
 export function attFixOk(m, b, admin) {
@@ -102,7 +110,7 @@ export function attPinWriterOk(m, b, admin) {
   if (admin) return true; if (!m || m.active !== true || !ATT_PIN_WRITERS.includes(m.role)) return false;
   return inBr(m, b);
 }
-/** فك القفل: org.attSrv.unlockRoles (أدوار معروفة فقط) وإلا ATT_UNLOCK_DEFAULT — سؤال مفتوح للمالك */
+/** فك القفل: org.attSrv.unlockRoles (أدوار معروفة فقط) وإلا ATT_UNLOCK_DEFAULT (مدير الفرع والإدارة) */
 export function attUnlockRoles(org) {
   const L = org && org.attSrv && Array.isArray(org.attSrv.unlockRoles) ? org.attSrv.unlockRoles.filter(r => ATT_VO_ROLES.includes(r) || ATT_PIN_WRITERS.includes(r)) : [];
   return L.length ? L : ATT_UNLOCK_DEFAULT;
@@ -113,12 +121,18 @@ export function attUnlockOk(m, b, admin, org) {
 }
 
 // ===== مستند الوضع platform/attmode (يكتبه الخادم وحده) =====
-/** ⇒ Map(فرع ⇒ { at: ms }) للفروع المفعّلة فقط */
+/** ⇒ Map(فرع ⇒ { at, since }) للفروع المفعّلة فقط — at لحظة التفعيل الحالية (حد تاريخ ملف الفرع)، since أول تفعيل (أحداث الخادم منذه؛ ش7: إعادة التفعيل لا تعيد اللقطة) */
 export function attModeMap(doc) {
   const M = new Map(); const d = doc || {}; const on = Array.isArray(d.on) ? d.on : [], br = d.br && typeof d.br === 'object' ? d.br : {};
-  on.forEach(b => { if (!attIdOk(b)) return; const at = Number((br[b] || {}).at); if (Number.isFinite(at) && at > 0) M.set(b, { at }); });
+  on.forEach(b => { if (!attIdOk(b)) return; const x = br[b] || {}, at = Number(x.at), f = Number(x.first);
+    if (Number.isFinite(at) && at > 0) M.set(b, { at, since: Number.isFinite(f) && f > 0 && f <= at ? f : at }); });
   return M;
 }
+/** ش(ج) قرار معلّق بالخيار الموصى به: التفعيل والإطفاء في أول يوم من الشهر (الرياض) فقط — org.attSrv.monthStartOnly (الافتراضي true) */
+export const attMonthStartOnly = (org) => !(org && org.attSrv && org.attSrv.monthStartOnly === false);
+export const attIsMonthStart = (ms) => attSrvDay(ms).slice(8, 10) === '01';
+/** بداية شهر الرياض للحظة (ms) */
+export const attMonthStartMs = (ms) => Date.parse(attSrvDay(ms).slice(0, 8) + '01T00:00:00+03:00');
 
 // ===== بصمة الحدث التاريخي (لقطة التفعيل) — SHA-256 نقي متزامن (المتصفح والخادم بالنتيجة نفسها) =====
 const K256 = new Uint32Array([0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2]);
@@ -139,10 +153,24 @@ export function sha256HexSync(str) {
 }
 /** بصمة حدث ملف الفرع: كل ما يمس الرواتب (المعرّف، الفرع، الموظف، النوع، الوقت) — تعديل أي منها يغيّرها */
 export const attPreFp = (x) => sha256HexSync(JSON.stringify(['attpre:1', String((x || {}).id || ''), String((x || {}).branchId || ''), String((x || {}).employeeId || ''), String((x || {}).type || ''), String((x || {}).at || '')])).slice(0, 16);
-/** لقطة التفعيل: بصمات أحداث ملف الفرع القائمة لحظة التفعيل (ما قبله فقط) — نص واحد مرتب */
-export function attPreSnap(events, b, enableAtMs) {
-  const L = (events || []).filter(x => x && x.branchId === b && !(attSrvMs(x.at) >= enableAtMs));
+/** لقطة التفعيل: بصمات أحداث ملف الفرع القائمة لحظة التفعيل (ما قبله فقط) — نص واحد مرتب.
+ *  fromMs (ش7 إعادة التفعيل): أحداث فترة الإطفاء وحدها [fromMs, enableAtMs) تُضاف إلى اللقطة الأولى ولا تُعاد حسابها */
+export function attPreSnap(events, b, enableAtMs, fromMs) {
+  const lo = Number.isFinite(Number(fromMs)) ? Number(fromMs) : -Infinity;
+  const L = (events || []).filter(x => { if (!x || x.branchId !== b) return false; const ms = attSrvMs(x.at); return !(ms >= enableAtMs) && (lo === -Infinity || ms >= lo); });
   return { n: L.length, fp: [...new Set(L.map(attPreFp))].sort().join(',') };
+}
+/** دمج لقطتين (نصّا البصمات) */
+export const attFpMerge = (a, b) => [...new Set([...String(a || '').split(','), ...String(b || '').split(',')].filter(x => /^[0-9a-f]{16}$/.test(x)))].sort().join(',');
+/** م1: آخر حدث لكل موظف قبل لحظة التفعيل (من تاريخ ملف الفرع المقبول + أحداث الخادم غير الملغاة) — يُزرع في att_last كي تُغلق الوردية العابرة للتفعيل.
+ *  ⇒ Map(موظف ⇒ { id, type, at, atMs, pre:true }) */
+export function attSeedMap(events, srvEvents, b, beforeMs) {
+  const M = new Map();
+  const put = (x, pre) => { const ms = attSrvMs(x.at); if (!Number.isFinite(ms) || ms >= beforeMs || !x.employeeId || !['in', 'out'].includes(x.type)) return;
+    const c = M.get(x.employeeId); if (!c || ms > c.atMs || (ms === c.atMs && String(x.id) > String(c.id.replace(/^pre:/, '')))) M.set(x.employeeId, { id: (pre ? 'pre:' : '') + String(x.id || ''), type: x.type, at: new Date(ms).toISOString(), atMs: ms, pre: !!pre }); };
+  (events || []).forEach(x => { if (x && x.branchId === b) put(x, true); });
+  (srvEvents || []).forEach(x => { if (x && x.branchId === b && x.status !== 'void') put(x, false); });
+  return M;
 }
 
 // ===== طبقة القراءة (ش6) — مفصل واحد يمر به كل قارئ للحضور =====
@@ -156,9 +184,9 @@ export function attEvToOps(e, brName) {
  *  أي حدث أُضيف إلى ملف الفرع بعد التفعيل — بوقت لاحق أو بتاريخ رجعي أو بتعديل حدث قديم — يُتجاهل.
  *  pre = { at, fp:Set|null } — fp null (اللقطة لم تُقرأ) ⇒ فشل مغلق: لا أحداث تاريخية بدل قبول ما لا يُتحقق منه. */
 export function attSrvJoin(branchEvents, srvEvents, pre, brName) {
-  const at = Number(pre && pre.at), fp = pre && pre.fp instanceof Set ? pre.fp : null;
+  const at = Number(pre && pre.at), fp = pre && pre.fp instanceof Set ? pre.fp : null, since = Number(pre && pre.since) > 0 ? Math.min(Number(pre.since), at) : at;
   const hist = !Number.isFinite(at) || !fp ? [] : (branchEvents || []).filter(x => x && attSrvMs(x.at) < at && fp.has(attPreFp(x))).map(x => ({ ...x, pre: true }));
-  const live = (srvEvents || []).filter(e => e && e.status !== 'void' && attSrvMs(e.at) >= at).map(e => attEvToOps(e, brName));
+  const live = (srvEvents || []).filter(e => e && e.status !== 'void' && attSrvMs(e.at) >= since).map(e => attEvToOps(e, brName));
   return hist.concat(live).sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
 }
 export const attFpSet = (s) => new Set(String(s || '').split(',').filter(x => /^[0-9a-f]{16}$/.test(x)));
@@ -181,6 +209,27 @@ export function attSrvFrozen(org, core, br, ym) {
     if (src.has('perf')) return 'perf';
   }
   return '';
+}
+/** م2: يوم وردية كل حدث (= attIndex في App.jsx: الانصراف يُقرن بآخر دخول خلال 16 ساعة وإلا يومه المحلي) ⇒ Map(المعرّف ⇒ اليوم) — اختبار انجراف */
+export function attSrvDayOf(list) {
+  const out = new Map(), by = new Map();
+  (list || []).forEach(x => { if (!x) return; const k = x.employeeId; if (!by.has(k)) by.set(k, []); by.get(k).push(x); });
+  by.forEach(evs => { const A = evs.map(x => ({ x, ms: attSrvMs(x.at) })).sort((a, b) => (isNaN(a.ms) ? -Infinity : a.ms) - (isNaN(b.ms) ? -Infinity : b.ms) || (String(a.x.at) < String(b.x.at) ? -1 : 1));
+    let anc = null;
+    A.forEach(({ x, ms }) => { let d;
+      if (x.type === 'in') { anc = { ms, d: attSrvDay(ms) }; d = anc.d; }
+      else d = anc && !isNaN(ms) && ms - anc.ms > 0 && ms - anc.ms <= ATT_MAX_MS ? anc.d : attSrvDay(ms);
+      out.set(String(x.id), d); }); });
+  return out;
+}
+/** م2: الأشهر التي يمسّها تغيير (إضافة أو إلغاء) = شهر وردية الحدث وشهر يومه المحلي (كـ hrdMonthsOf) + شهر كل حدث تغيّر يوم ورديته بالتغيير.
+ *  before/after: أحداث الموظف النشطة قبل التغيير وبعده؛ id الحدث المضاف أو الملغى */
+export function attSrvMonths(before, after, id) {
+  const B = attSrvDayOf(before), A = attSrvDayOf(after), S = new Set();
+  const x = [...(after || []), ...(before || [])].find(e => e && String(e.id) === String(id));
+  if (x) { S.add(attSrvDay(attSrvMs(x.at)).slice(0, 7)); const d = A.get(String(id)) || B.get(String(id)); if (d) S.add(d.slice(0, 7)); }
+  new Set([...B.keys(), ...A.keys()]).forEach(k => { const a = A.get(k), b = B.get(k); if (a !== b) { if (a) S.add(a.slice(0, 7)); if (b) S.add(b.slice(0, 7)); } });
+  return [...S].filter(m => /^\d{4}-\d{2}$/.test(m)).sort();
 }
 export const ATT_FROZEN_AR = { lock: 'الشهر مقفل', payout: 'صُرفت رواتب الشهر', accrual: 'رُحّل استحقاق رواتب الشهر', perf: 'جُمّد تقييم أداء الشهر' };
 
