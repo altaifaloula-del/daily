@@ -6,11 +6,12 @@ import { ActLogButton } from '../ui/ActLog.jsx';   // v56.316 سجل النشا�
 import { money, today, uid, nowISO, printA4, sqStatus, SQ_ST_AR, sqNext, sqCalc, sqErr, sqHtml } from '../../App.jsx';
 import { siItemsOn, siItemFill, ItemPick, isStocked } from '../../App.jsx';   // v56.269 ربط البنود بالأصناف (org.siItems، مُطفأ افتراضيًا)
 import { PartyPick } from '../ui/PartyPick.jsx';
+import { Modal, Field, whOf, whOn, siDefWh, soOn, SQ_APPR_METHODS, SQ_APPR_AR, sqApproveCheck, sqApprove, soCreateCheck, soCreate } from '../../App.jsx';   // v56.300 موافقة العميل وأمر البيع (org.soFlow، مُطفأ افتراضيًا)
 import { partyPickOn } from '../../party-pick.js';   // v56.286 البحث بالاسم في قوائم الموردين والعملاء (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك 2026-12-15، يُطفأ بـ false)
 
-const ST_CLS = { draft: 'b-dim', sent: 'b-sky', accepted: 'b-mint', rejected: 'b-rose', expired: 'b-amber', converted: 'b-mint' };
+const ST_CLS = { draft: 'b-dim', sent: 'b-sky', accepted: 'b-mint', rejected: 'b-rose', expired: 'b-amber', converted: 'b-mint', ordered: 'b-mint' };
 
-export function SalesQuotes({ org, ops, me, pulse, commit, say, customers, vatRate, canIssue, onConvert }) {
+export function SalesQuotes({ org, ops, me, pulse, commit, say, customers, vatRate, canIssue, onConvert, branches }) {
   const list = (ops.salesQuotes || []).slice().sort((a, b) => String(b.no).localeCompare(String(a.no)));
   const td = today(); const [f, setF] = useState(null); const [open, setOpen] = useState(false);
   const plus = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
@@ -34,6 +35,20 @@ export function SalesQuotes({ org, ops, me, pulse, commit, say, customers, vatRa
       { actionType: 'create', targetType: 'sales_quote', targetId: rec.id, title: 'أنشأ عرض سعر', details: buyer.name + ' · ' + money(C.total) })) { setF(null); say('أُنشئ ' + (made && made.no) + ' ✓'); }
   };
   const setSt = async (q, st) => { if (await commit(d => ({ ...d, salesQuotes: (d.salesQuotes || []).map(x => x.id === q.id ? { ...x, status: st, [st + 'At']: nowISO() } : x) }), { actionType: 'update', targetType: 'sales_quote', targetId: q.id, title: 'عرض سعر ' + q.no + ': ' + SQ_ST_AR[st] })) say('حُدّث ✓'); };
+  // v56.300 (قرار المالك 2026-12-15): مع أوامر البيع — «قُبل» يسجّل موافقة العميل (التاريخ والطريقة والمرجع؛ من سجّلها آليًا)، ثم «تحويل إلى أمر بيع»
+  const so = soOn(org); const [ap, setAp] = useState(null); const [od, setOd] = useState(null);
+  const saveAp = async () => { const q = list.find(x => x.id === ap.id); const a = { date: ap.date, method: ap.method, ref: ap.ref, note: ap.note };
+    const e0 = sqApproveCheck(q, a, td); if (e0) return say(e0, 'no'); let err = '';
+    const ok = await commit(d => { const cur = (d.salesQuotes || []).find(x => x.id === ap.id); err = sqApproveCheck(cur, a, td); if (err) return d;
+      return { ...d, salesQuotes: (d.salesQuotes || []).map(x => x.id === ap.id ? sqApprove(x, a, me, nowISO()) : x) }; },
+      { skip: () => !!err, actionType: 'update', targetType: 'sales_quote', targetId: ap.id, title: 'سجّل موافقة العميل على عرض السعر ' + q.no, details: a.date + ' · ' + (SQ_APPR_AR[a.method] || '') + (a.ref ? ' · ' + a.ref : '') });
+    if (ok && err) return say(err, 'no'); if (ok) { setAp(null); say('سُجّلت موافقة العميل ✓'); } };
+  const saveOd = async () => { const q = list.find(x => x.id === od.id); const o = { date: od.date, branchId: od.branchId, whId: od.whId || siDefWh(org, od.branchId), td };
+    const e0 = soCreateCheck(org, q, o, td); if (e0) return say(e0, 'no'); let err = '', made = null;
+    const ok = await commit(d => { const r = soCreate(org, d, od.id, o, me); err = r.err || ''; if (r.err) return d; made = r.so; return r.next; },
+      { skip: () => !!err, actionType: 'create', targetType: 'sales_order', targetId: od.id, need: 'post', title: 'أنشأ أمر بيع من عرض السعر ' + q.no, get details() { return (made ? made.no + ' · ' : '') + ((q.buyer || {}).name || '') + ' · ' + money(q.total); } });
+    if (ok && err) return say(err, 'no'); if (ok && made) { setOd(null); say('أُنشئ ' + made.no + ' ✓'); } };
+  const brs = branches || [];
   const del = async (q) => { if (!window.confirm('حذف عرض السعر ' + q.no + '؟')) return; if (await commit(d => ({ ...d, salesQuotes: (d.salesQuotes || []).filter(x => x.id !== q.id) }), { actionType: 'delete', targetType: 'sales_quote', targetId: q.id, title: 'حذف عرض سعر ' + q.no })) say('حُذف ✓'); };
   const print = (q) => printA4(org, 'عرض سعر ' + q.no, (q.buyer || {}).name || '', sqHtml(org, q), { proKind: 'quote', proNo: q.no }) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
   const T = f ? sqCalc(f.lines) : null;
@@ -80,15 +95,38 @@ export function SalesQuotes({ org, ops, me, pulse, commit, say, customers, vatRa
         <tbody>{list.map(q => { const st = sqStatus(q, td); return (<tr key={q.id} data-sq-row={q.no}>
           <td className="num" style={{ fontWeight: 700 }}>{q.no}</td><td>{(q.buyer || {}).name}{q.event ? <div style={{ fontSize: 10, color: 'var(--faint)' }}>{q.event}</div> : null}</td>
           <td className="num">{q.date}</td><td className="num">{q.validUntil || '—'}</td><td className="num" style={{ textAlign: 'end' }}>{money(q.total)}</td>
-          <td><span className={'badge ' + (ST_CLS[st] || 'b-dim')} data-sq-st>{SQ_ST_AR[st]}{st === 'converted' && q.convertedNo ? ' ' + q.convertedNo : ''}</span></td>
+          <td><span className={'badge ' + (ST_CLS[st] || 'b-dim')} data-sq-st>{SQ_ST_AR[st]}{st === 'converted' && q.convertedNo ? ' ' + q.convertedNo : ''}{st === 'ordered' && q.soNo ? ' ' + q.soNo : ''}</span>
+            {q.approval && <div style={{ fontSize: 10, color: 'var(--faint)' }} data-sq-apprinfo>موافقة العميل <bdi className="num">{q.approval.date}</bdi> · {SQ_APPR_AR[q.approval.method] || ''}</div>}</td>
           <td><div className="row" style={{ gap: 4, justifyContent: 'flex-end' }}>
             <button className="btn sm gh" aria-label="طباعة" data-sq-print onClick={() => print(q)}><Printer size={12} /></button>
             <ActLogButton org={org} me={me} pulse={pulse} kind="sq" rec={q} ctx={{ invoices: ops.salesInvoices || [], quotes: ops.salesQuotes || [] }} title={q.no} />
             {canIssue && st === 'draft' && <button className="btn sm gh" onClick={() => setSt(q, 'sent')}>أُرسل</button>}
-            {canIssue && (st === 'draft' || st === 'sent') && <><button className="btn sm gh" data-sq-accept onClick={() => setSt(q, 'accepted')}>قُبل</button><button className="btn sm gh" onClick={() => setSt(q, 'rejected')}>رُفض</button></>}
-            {canIssue && st === 'accepted' && <button className="btn sm pri" data-sq-convert onClick={() => onConvert(q)}><ArrowLeftRight size={12} />فاتورة</button>}
+            {canIssue && (st === 'draft' || st === 'sent') && <><button className="btn sm gh" data-sq-accept onClick={() => so ? setAp({ id: q.id, no: q.no, date: td, method: '', ref: '', note: '' }) : setSt(q, 'accepted')}>{so ? 'تسجيل موافقة العميل' : 'قُبل'}</button><button className="btn sm gh" onClick={() => setSt(q, 'rejected')}>رُفض</button></>}
+            {canIssue && so && st === 'accepted' && !q.approval && <button className="btn sm gh" data-sq-appr onClick={() => setAp({ id: q.id, no: q.no, date: td, method: '', ref: '', note: '' })}>تسجيل موافقة العميل</button>}
+            {canIssue && so && st === 'accepted' && q.approval && <button className="btn sm pri" data-sq-order onClick={() => setOd({ id: q.id, no: q.no, date: td, branchId: '', whId: '' })}><ArrowLeftRight size={12} />تحويل إلى أمر بيع</button>}
+            {canIssue && st === 'accepted' && <button className={'btn sm ' + (so ? 'gh' : 'pri')} data-sq-convert onClick={() => onConvert(q)}><ArrowLeftRight size={12} />{so ? 'فاتورة مباشرة' : 'فاتورة'}</button>}
             {canIssue && st !== 'converted' && <button className="btn sm gh" aria-label="حذف" onClick={() => del(q)}><Trash2 size={12} /></button>}</div></td></tr>); })}
           {list.length === 0 && <tr><td colSpan={7}><div className="empty">لا عروض أسعار.</div></td></tr>}</tbody></table></div>
     </>}
+    {ap && <Modal title={'موافقة العميل — ' + ap.no} onClose={() => setAp(null)}
+      foot={<><button className="btn gh" onClick={() => setAp(null)}>إلغاء</button><button className="btn pri" data-sq-apsave onClick={saveAp}>تسجيل الموافقة</button></>}>
+      <div className="hint" style={{ marginBottom: 8 }}>العرض لا يصير أمر بيع إلا بعد تسجيل موافقة العميل. لا أثر على المخزون ولا القيود حتى التسليم.</div>
+      <div className="grid g2">
+        <Field label="تاريخ الموافقة"><input type="date" className="inp" aria-label="تاريخ الموافقة" value={ap.date} onChange={e => setAp(x => ({ ...x, date: e.target.value }))} /></Field>
+        <Field label="طريقة الموافقة"><select className="sel" aria-label="طريقة الموافقة" data-sq-apmethod value={ap.method} onChange={e => setAp(x => ({ ...x, method: e.target.value }))}><option value="">— اختر —</option>{SQ_APPR_METHODS.map(m => <option key={m} value={m}>{SQ_APPR_AR[m]}</option>)}</select></Field>
+        <Field label="المرجع أو الدليل (اختياري)"><input className="inp" aria-label="مرجع الموافقة" placeholder="رقم أمر شراء العميل أو الرسالة" value={ap.ref} onChange={e => setAp(x => ({ ...x, ref: e.target.value }))} /></Field>
+        <Field label="ملاحظة (اختياري)"><input className="inp" aria-label="ملاحظة الموافقة" value={ap.note} onChange={e => setAp(x => ({ ...x, note: e.target.value }))} /></Field>
+      </div>
+      <div className="hint" style={{ marginTop: 6 }}>يُسجَّل اسمك ووقت التسجيل آليًا: {me.name}</div>
+    </Modal>}
+    {od && <Modal title={'أمر بيع من العرض ' + od.no} onClose={() => setOd(null)}
+      foot={<><button className="btn gh" onClick={() => setOd(null)}>إلغاء</button><button className="btn pri" data-sq-odsave onClick={saveOd}>إنشاء أمر البيع</button></>}>
+      <div className="grid g3">
+        <Field label="تاريخ الأمر"><input type="date" className="inp" aria-label="تاريخ الأمر" value={od.date} onChange={e => setOd(x => ({ ...x, date: e.target.value }))} /></Field>
+        <Field label="الفرع"><select className="sel" aria-label="فرع الأمر" value={od.branchId} onChange={e => setOd(x => ({ ...x, branchId: e.target.value, whId: '' }))}><option value="">المركز الرئيسي</option>{brs.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
+        {whOn(org) && <Field label="مستودع التسليم الافتراضي"><select className="sel" aria-label="مستودع أمر البيع" value={od.whId || siDefWh(org, od.branchId)} onChange={e => setOd(x => ({ ...x, whId: e.target.value }))}>{whOf(org).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></Field>}
+      </div>
+      <div className="hint" style={{ marginTop: 6 }}>تكلفة المبيعات والإيراد على فرع الأمر. المخزون ينقص عند إذن التسليم فقط.</div>
+    </Modal>}
   </div>);
 }

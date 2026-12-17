@@ -938,7 +938,7 @@ const BR_COLS = ['posTabs', 'kdsTickets', 'posDeliveries', 'closings', 'transfer
   'prepCounts',
   // v56.12 (G1) — سجلات التسويق برقم فرع العميل (القديمة بلا فرع تبقى مركزية عبر splitOps)
   'mktConsents', 'mktProfiles', 'mktReferrals'];
-const CORE_COLS = ['invWd', 'apDrafts', 'reserveDocs', 'priorFixes', 'zakatDocs', 'vatTags', 'coaReqs', 'revSched', 'cheques', 'impairDocs', 'impairTests', 'expDeptPicks', 'budgets', 'prepaids', 'eclDocs', 'closeTasks', 'ctlCases', 'rfqs', 'cashVouchers', 'prodOrders', 'archLog', 'cardRecons', 'ledgerSnaps', 'salesInvoices', 'advances', 'invoices', 'fixedExpenses', 'disbursements', 'ledgerEntries', 'journalManual', 'jeRecurring', 'mktMerges', 'mktCampaigns', 'commsJobs', 'purchaseOrders', 'stockMoves', 'bankRecs', 'closingInvPays', 'appSettlements', 'schedules', 'hrScoreSnapshots', 'jeAnnots', 'costAdjs', 'salesQuotes'];   // v56.205: salesQuotes عروض الأسعار (مركزية)   // v56.98: jeAnnots (تعليقات القيود بعد الترحيل — المرحلة 2) مركزية: يرفضها مسار الفرع (ت11)
+const CORE_COLS = ['invWd', 'apDrafts', 'reserveDocs', 'priorFixes', 'zakatDocs', 'vatTags', 'coaReqs', 'revSched', 'cheques', 'impairDocs', 'impairTests', 'expDeptPicks', 'budgets', 'prepaids', 'eclDocs', 'closeTasks', 'ctlCases', 'rfqs', 'cashVouchers', 'prodOrders', 'archLog', 'cardRecons', 'ledgerSnaps', 'salesInvoices', 'advances', 'invoices', 'fixedExpenses', 'disbursements', 'ledgerEntries', 'journalManual', 'jeRecurring', 'mktMerges', 'mktCampaigns', 'commsJobs', 'purchaseOrders', 'stockMoves', 'bankRecs', 'closingInvPays', 'appSettlements', 'schedules', 'hrScoreSnapshots', 'jeAnnots', 'costAdjs', 'salesQuotes', 'salesOrders', 'deliveryNotes'];   // v56.300: أوامر البيع وأذونات التسليم (مركزية)   // v56.205: salesQuotes عروض الأسعار (مركزية)   // v56.98: jeAnnots (تعليقات القيود بعد الترحيل — المرحلة 2) مركزية: يرفضها مسار الفرع (ت11)
 
 // تقسيم ops المدمجة إلى مستند مركزي + مستند لكل فرع
 function splitOps(ops, branchIds) {
@@ -2028,7 +2028,7 @@ function snapMonths(A, upTo, existing) {
 }
 // المحتوى المُبصَم: كل ما يغيّر أثر الفاتورة (التحصيلات خارجه لأنها تُضاف لاحقًا)
 const siCanon = (x) => JSON.stringify([x.no, x.kind, x.type, x.date, x.time || '', x.entityId || '', x.branchId || '', x.customerKey || '', (x.buyer || {}).name || '', (x.buyer || {}).vat || '',
-  (x.lines || []).map(l => l.itemId ? [l.desc, l.qty, l.price, l.vatRate, l.net, l.vat, l.itemId] : [l.desc, l.qty, l.price, l.vatRate, l.net, l.vat]), x.net, x.vat, x.total, x.terms, x.fund || '', x.refId || '', !!x.inClosing, x.icv, x.pih || '', ...(x.seller ? [[x.seller.name, x.seller.vat, x.seller.cr, x.seller.addr]] : []), ...(x.whId ? [['wh', x.whId]] : []), ...(x.restock != null ? [['rs', !!x.restock]] : [])]);   // v56.269: ربط الصنف والمستودع وخيار إرجاع البضاعة داخل البصمة متى وُجدت (القديم بلا تغيير)   // v56.200 (CO-02): لقطة البائع داخل البصمة متى وُجدت
+  (x.lines || []).map(l => l.itemId ? [l.desc, l.qty, l.price, l.vatRate, l.net, l.vat, l.itemId] : [l.desc, l.qty, l.price, l.vatRate, l.net, l.vat]), x.net, x.vat, x.total, x.terms, x.fund || '', x.refId || '', !!x.inClosing, x.icv, x.pih || '', ...(x.seller ? [[x.seller.name, x.seller.vat, x.seller.cr, x.seller.addr]] : []), ...(x.whId ? [['wh', x.whId]] : []), ...(x.restock != null ? [['rs', !!x.restock]] : []), ...(x.soId ? [['so', x.soId, (x.lines || []).map(l => [l.soLine ?? null, l.dnMv || '', (l.alloc || []).map(z => [z.mv || '', z.wh || '', z.qty])])]] : [])]);   // v56.269: ربط الصنف والمستودع وخيار إرجاع البضاعة داخل البصمة متى وُجدت (القديم بلا تغيير)   // v56.200 (CO-02): لقطة البائع داخل البصمة متى وُجدت
 const siSorted = (list) => (list || []).slice().sort((a, b) => (a.icv || 0) - (b.icv || 0));
 // بناء سجل جديد داخل دالة الحفظ (على أحدث نسخة) — الرقم والعداد والبصمة تُحسب هنا فلا يتكرر رقم بين جهازين
 /* v33.2 — منع تكرار الفواتير: يُفحص كل حفظ مركزيًا مهما كانت الشاشة.
@@ -2043,7 +2043,7 @@ const siSig = (x) => [x.kind, x.refId || '', x.date, x.customerKey || invNoNorm(
    (1) نفس المعرّف مرتين: إعادة المحاولة بعد حفظ نجح ولم يصل ردّه تُضيف السجل نفسه ثانية — يُبقى أوله (لا يتكرر).
    (2) نقرتان على «حفظ»: سجل مالي جديد مطابق لآخر أنشأه المستخدم نفسه قبل أقل من دقيقتين يُرفض. */
 // v56.0 (GAP-002): «closings» أُضيفت — إغلاق بالمعرّف نفسه مرتين (مزامنة/إعادة محاولة) كان يُحفظ مرتين فيُضاعف الإيراد في القيود
-const IDEM_COLS = ['cashVouchers', 'journalManual', 'advances', 'disbursements', 'fixedExpenses', 'invoices', 'salesInvoices', 'closingInvPays', 'stockMoves', 'whMoves', 'whTransfers', 'purchaseOrders', 'closings'];
+const IDEM_COLS = ['cashVouchers', 'journalManual', 'advances', 'disbursements', 'fixedExpenses', 'invoices', 'salesInvoices', 'closingInvPays', 'stockMoves', 'whMoves', 'whTransfers', 'purchaseOrders', 'closings', 'salesOrders', 'deliveryNotes'];   // v56.300
 /* v56.0 (GAP-002): الحارس المركزي لتكرار الإغلاق — فرعٌ ويومٌ بإغلاقين غير مرفوضين. كان المنع في نموذج الإغلاق وحده
    وعلى نسخة الشاشة القديمة، فجهازان (أو طابور دون اتصال) يُنشئان إغلاقين لليوم نفسه بمعرّفين مختلفين فيتضاعف الإيراد.
    يُفحص هنا على أحدث نسخة سحابية داخل حلقة الكتابة المشروطة (setIfUnchanged)، فالكاتب الثاني يُرفض بعد إعادة القراءة.
@@ -2080,7 +2080,7 @@ function dedupeSameId(prev, next) {
   });
   return out;
 }
-const IDEM_RECENT = { cashVouchers: 'سند', journalManual: 'قيد', advances: 'سلفة/خصم', disbursements: 'صرف' };
+const IDEM_RECENT = { cashVouchers: 'سند', journalManual: 'قيد', advances: 'سلفة/خصم', disbursements: 'صرف', salesOrders: 'أمر بيع', deliveryNotes: 'إذن تسليم' };   // v56.300 (F5)
 const IDEM_SKIP = ['id', 'no', 'at', 'createdAt', 'approvedAt', 'vno', 'seq', 'wtag'];
 const idemSig = (x) => JSON.stringify(Object.keys(x || {}).filter(k => !IDEM_SKIP.includes(k) && !k.startsWith('_')).sort().map(k => [k, x[k]]));
 const idemTs = (x) => Date.parse(x.createdAt || x.at || '') || 0;
@@ -4707,6 +4707,8 @@ function buildAccounting(org, ops) {
     // v56.269: حركة فاتورة/إشعار مبيعات (siId) ⇒ فرع المستند لا فرع المستودع — الإيراد وتكلفته على الفرع نفسه
     const siBr = {}; (ops.salesInvoices || []).forEach(x => { if (x && x.id) siBr[x.id] = String(x.branchId || ''); });
     const brOfMv = (m, wid) => m && m.siId ? (m.branchId != null ? String(m.branchId) : (siBr[m.siId] != null ? siBr[m.siId] : brOfWh(wid))) : brOfWh(wid);
+    // v56.300: حركة إذن تسليم/إرجاع من أمر بيع (dnId) ⇒ فرع الأمر المخزَّن على الحركة
+    const brOfMv2 = (m, wid) => m && m.dnId && !m.siId ? (m.branchId != null ? String(m.branchId) : brOfWh(wid)) : brOfMv(m, wid);
     const itN = (id) => ((org.items || []).find(x => x.id === id) || {}).name || 'صنف';
     const val = (q, u) => Math.round(Math.abs(q) * (u || 0) * 100) / 100;
     const KIND_AR = { sale: 'تكلفة مبيعات', out: 'صرف للتشغيل', waste: 'هدر/إتلاف', adjust: 'تسوية جرد', in: 'رصيد افتتاحي/توريد يدوي', purchase: 'استلام بلا فاتورة' };
@@ -4725,7 +4727,7 @@ function buildAccounting(org, ops) {
       else if (m.kind === 'in') lines = [L(acc, v, 0), L('3101', 0, v)];
       else if (m.kind === 'purchase') lines = [L(acc, v, 0), L('5198', 0, v)];   // استلام قديم بلا فاتورة: يُعاد تبويب مصروف المشتريات إلى المخزون
       else return;
-      push({ id: 'stk:' + key, date: dd, branchId: brOfMv(m, wid), title: (KIND_AR[m.kind] || m.kind) + ' — ' + itN(m.itemId) + ' (' + whName(org, wid) + ')', src: 'جرد مستمر', ref: m.ref || m.id, lines });
+      push({ id: 'stk:' + key, date: dd, branchId: brOfMv2(m, wid), title: (KIND_AR[m.kind] || m.kind) + ' — ' + itN(m.itemId) + ' (' + whName(org, wid) + ')', src: 'جرد مستمر', ref: m.ref || m.id, lines });
     };
     (ops.stockMoves || []).forEach(m => moveEntry(m, 'sm:' + m.id, m.whId || MAIN_WH));
     (ops.whMoves || []).forEach(m => moveEntry(m, 'wm:' + m.id, m.whId));
@@ -5444,6 +5446,10 @@ function closeAutoChecks(A, ops, month, org) {
     ...(org && autoRevOn(org) ? (() => { const ar = (ops.journalManual || []).filter(j => j.autoPosted && j.reverses && j.status === 'posted' && inM(j.date)); if (!ar.length) return [];
       const amt = r2(ar.reduce((t, j) => t + (j.lines || []).reduce((a, l) => a + (Number(l.debit) || 0), 0), 0));
       return [{ k: 'revauto', ar: 'تنبيه: عكس مجدول رُحِّل مباشرة بتاريخ ' + month + ' — العدد ' + ar.length + '، المبلغ ' + amt + ' (راجعها قبل القفل)', n: ar.length, amt, soft: true, noDiff: true }]; })() : []),
+    // v56.323 (قرار المالك): تنبيه لا يمنع القفل — بضاعة سُلِّمت حتى نهاية الشهر ولم تُفوتر (تكلفتها في الشهر بلا إيرادها)
+    ...(org && (soOn(org) || ((ops.salesOrders || []).length > 0)) ? (() => { const w = soAwaitingAt(org, ops, end); if (!w.length) return [];
+      const amt = r2(w.reduce((t, x) => t + x.net, 0));
+      return [{ k: 'soawait', soft: true, noDiff: true, n: w.length, amt, ar: 'تنبيه: بضاعة سُلِّمت حتى نهاية ' + month + ' ولم تُفوتر — أوامر البيع ' + w.length + '، بقيمة بيع غير مفوترة (مع خدماتها) ' + amt + ' قبل الضريبة (تكلفتها في هذا الشهر بلا إيرادها؛ المبيعات ← أوامر البيع ← بانتظار الفوترة)' }]; })() : []),
     ...(pmis.length ? [{ k: 'posmis', ar: 'كل إغلاق لا يطابق فواتير نقطة البيع مصحَّح أو مشروح بمستند (صيانة النظام ← قيد الإيراد من نقطة البيع)', n: pmis.length }] : []),
     ...(pcv.length || pds.length ? [{ k: 'pdocs', ar: 'لا سندات صرف ولا أوامر صرف بانتظار الاعتماد (المعلّق في شهر مقفل لا يُعتمد)', n: pcv.length + pds.length }] : []),
     ...(dsUnrec.length ? [{ k: 'dsunrec', ar: 'لا نقد سُلِّم على أمر صرف مرفوض أو مسحوب دون استرداده (الحساب 1402)', n: dsUnrec.length }] : []),
@@ -12660,8 +12666,8 @@ function jvHtml(org, A, e, jm) {
   <p style="font-size:11px">المبلغ كتابةً: ${_xe(tafqeet(dr))}</p>
   <div style="display:flex;gap:24px;margin-top:34px">${sig('أعدّه', jm ? jm.by : (e.manual ? e.ref : 'آلي من النظام'))}${sig('راجعه', '')}${sig('اعتمده', jm ? (jm.approvedBy || '') : '')}</div>`;
 }
-const sqStatus = (q, td) => q.convertedTo ? 'converted' : q.status === 'rejected' ? 'rejected' : q.status === 'accepted' ? 'accepted' : (q.validUntil && q.validUntil < td) ? 'expired' : (q.status || 'draft');
-const SQ_ST_AR = { draft: 'مسودة', sent: 'مُرسَل', accepted: 'مقبول', rejected: 'مرفوض', expired: 'منتهي الصلاحية', converted: 'حُوّل لفاتورة' };
+const sqStatus = (q, td) => q.convertedTo ? 'converted' : q.soId ? 'ordered' : q.status === 'rejected' ? 'rejected' : q.status === 'accepted' ? 'accepted' : (q.validUntil && q.validUntil < td) ? 'expired' : (q.status || 'draft');
+const SQ_ST_AR = { draft: 'مسودة', sent: 'مُرسَل', accepted: 'مقبول', rejected: 'مرفوض', expired: 'منتهي الصلاحية', converted: 'حُوّل لفاتورة', ordered: 'حُوّل لأمر بيع' };   // v56.300 ordered
 function sqNext(list, date) { const y = String(date || '').slice(0, 4); const n = (list || []).filter(x => String(x.no || '').startsWith('QT-' + y + '-')).reduce((m, x) => Math.max(m, Number(String(x.no).slice(8)) || 0), 0); return 'QT-' + y + '-' + String(n + 1).padStart(4, '0'); }
 function sqCalc(lines) {
   const L = (lines || []).map(l => { const qty = Number(l.qty) || 0, price = Number(l.price) || 0, net = impR2(qty * price), vat = impR2(net * (Number(l.vatRate) || 0) / 100); return { desc: String(l.desc || '').trim(), qty, price, vatRate: Number(l.vatRate) || 0, net, vat, ...(l.itemId ? { itemId: String(l.itemId) } : {}) }; }).filter(l => l.desc && l.qty > 0);   // v56.269: ربط الصنف اختياري
@@ -16909,7 +16915,8 @@ function siRootInv(list, x) {
   return cur;
 }
 /** هل في الفاتورة الأصلية (عبر سلسلة التحويل) بنود مربوطة بأصناف مخزنية لها مستودع؟ — لعرض خيار «إرجاع البضاعة للمستودع» وتخزينه */
-const siCnHasLinked = (org, list, o) => { const root = siRootInv(list, o); return !!(root && root.whId && !root.inClosing && (root.lines || []).some(l => l && l.itemId && siStockItem(org, l.itemId))); };
+const siCnHasLinked = (org, list, o) => { const root = siRootInv(list, o); if (root && root.soId) return !root.inClosing && (root.lines || []).some(l => l && soLineAlloc(l).length && l.itemId && siStockItem(org, l.itemId));   // v56.300 فاتورة من أمر بيع: الإرجاع بتكلفة حركة التسليم
+  return !!(root && root.whId && !root.inClosing && (root.lines || []).some(l => l && l.itemId && siStockItem(org, l.itemId))); };
 /** خطة المخزون لمستند مبيعات واحد قبل حفظه (list = سجل الفواتير على أحدث نسخة) — { moves, err }.
     err: الإشعار الدائن بتاريخ يسبق الفاتورة الأصلية متى كانت مربوطة بأصناف (يُرفض الحفظ كله، لا الحركة فقط؛ الفواتير غير المربوطة كما كانت). */
 function siStockPlan(org, list, doc) {
@@ -16922,13 +16929,24 @@ function siStockPlan(org, list, doc) {
   const r3 = (n) => Math.round((Number(n) || 0) * 10000) / 10000;
   const base = (i, itemId, whId, qty) => ({ id: siMoveId(doc.id, i), whId, itemId, kind: 'sale', qty, date: String(doc.date || '').slice(0, 10), at: doc.at || '', ref: doc.no || '', siId: doc.id, branchId: String(doc.branchId || ''), by: doc.by || '', auto: true });
   if (doc.kind === 'invoice') {
+    if (doc.soId) return { moves: [], err: '' };   // v56.300 (قرار المالك): الفاتورة من أمر البيع لا تحرّك المخزون — التسليم وحده (dn_) يحرّكه
     const wh = doc.whId || ''; if (!wh) return { moves: [], err: '' };
     return { moves: (doc.lines || []).map((l, i) => { const q = r3(l && l.qty); return l && l.itemId && q > 0 && siStockItem(org, l.itemId) ? base(i, l.itemId, wh, -q) : null; }).filter(Boolean), err: '' };
   }
   if (doc.kind === 'credit' && doc.refId) {
     if (doc.restock === false) return { moves: [], err: '' };   // «إرجاع البضاعة للمستودع» غير مؤشَّر: الأثر مالي وضريبي فقط
     const o = (list || []).find(y => y && y.id === doc.refId); if (!o) return { moves: [], err: '' };
-    const root = siRootInv(list, o); const wh = (root && root.whId) || ''; if (!wh) return { moves: [], err: '' };
+    const root = siRootInv(list, o);
+    if (root && root.soId) {   // v56.300: فاتورة من أمر بيع — كل شريحة تسليم إلى مستودعها وبتكلفة حركتها (alloc على سطر الفاتورة)، والأقدم أولًا بعد ما أرجعته إشعارات سابقة
+      const prior = soCnPrior(list, root, doc);
+      return { moves: [].concat(...(doc.lines || []).map((l, j) => { const src = l && Number.isInteger(l.src) ? l.src : -1; const ol = src >= 0 ? (root.lines || [])[src] : null; let q = r3(l && l.qty);
+        if (!ol || !ol.itemId || !(q > 0) || !siStockItem(org, ol.itemId)) return [];
+        let skip = r3(prior[src] || 0); prior[src] = r3((prior[src] || 0) + q); const out = [];
+        soLineAlloc(ol).forEach(a => { const avail = r3(Math.max(0, a.qty - skip)); skip = r3(Math.max(0, skip - a.qty)); const t = r3(Math.min(avail, q)); if (!(t > 0) || !a.mv || !a.wh) return; q = r3(q - t);
+          const k = out.length; out.push({ ...base(j, ol.itemId, a.wh, t), ...(k ? { id: siMoveId(doc.id, j) + '_' + k } : {}), costRef: 'sm:' + a.mv }); });
+        return out; })), err: '' };
+    }
+    const wh = (root && root.whId) || ''; if (!wh) return { moves: [], err: '' };
     return { moves: (doc.lines || []).map((l, j) => { const src = l && Number.isInteger(l.src) ? l.src : -1; const ol = src >= 0 ? (root.lines || [])[src] : null; const q = r3(l && l.qty);
       if (!ol || !ol.itemId || !(q > 0) || !siStockItem(org, ol.itemId)) return null;
       return { ...base(j, ol.itemId, wh, q), costRef: 'sm:' + siMoveId(root.id, src) }; }).filter(Boolean), err: '' };
@@ -16974,6 +16992,271 @@ function siItemFill(org, itemId) {
   const price = gross > 0 ? Math.round(gross * 100 / (100 + rate) * 100) / 100 : null;
   return { price, vatRate: rate, unit: String(it.unit || ''), img: typeof img === 'string' && /^data:image\//.test(img) ? img : '', src };
 }
+
+/* ============================================================
+   v56.300 — أمر البيع والتسليم (المرحلة 2 من وحدة المبيعات؛ org.soFlow.on — مُطفأ افتراضيًا). التصميم: docs/design/SALES_ORDER_DELIVERY_SPEC.md
+   قرارات المالك 2026-12-15: المسار عرض سعر ← موافقة العميل مسجَّلة ← أمر بيع ← تسليم (كلي/جزئي) ← فاتورة؛ لا أثر مخزني ولا محاسبي قبل الموافقة.
+   «كل شيء عند التسليم»: إذن التسليم يُنقص المستودع بحركة «خصم مبيعات» (kind 'sale') ثابتة المعرّف dn_<الإذن>_<السطر>،
+     ومحرك الجرد المستمر القائم (9ج-2) يقيّدها: مدين 5505 / دائن حساب المستودع بتكلفة الحركة (المتوسط أو FIFO)، وفرع القيد = فرع الأمر.
+     الطريقة الدورية: حركة كمية فقط. لا حساب وسيط.
+   • الفاتورة من الأمر (soId) لا تولّد أي حركة مخزون (siStockPlan) — منع الازدواج مع حركات si_ في المرحلة 1؛ وتُفوتر الأصناف المخزنية
+     بالكمية المسلَّمة غير المفوترة فقط والخدمات بالمطلوبة (soInvoiceCheck يُعاد على أحدث نسخة داخل الحفظ).
+   • إرجاع التسليم قبل الفاتورة: إذن kind 'return' يُعيد الكمية لمستودع الإذن الأصلي بتكلفة حركته (costRef كالمرحلة 1).
+     والإرجاع بعد الفاتورة: الإشعار الدائن القائم مع «إرجاع البضاعة للمستودع» بتكلفة حركة التسليم (dnMv على سطر الفاتورة).
+   • الرصيد السالب في التسليم: سياسة المرحلة 1 نفسها org.siItems.negStock (الافتراضي 'warn' تنبيه لا يمنع).
+   • الكميات المسلَّمة والمفوترة لا تُخزَّن على الأمر — تُحسب من الأذونات والفواتير (soProgress): مصدر واحد للحقيقة.
+   • البيانات تحكم لا المفتاح: إطفاء المفتاح لا يُبطل أوامر أو أذونات قائمة ولا قيودها.
+   • الدفعة المقدمة على الأمر خارج هذا الإصدار (المرحلة 2ب) — لا تُسجَّل دفعة مقدمة بلا ضريبة.
+   ============================================================ */
+const soOn = (org) => !!(org && org.soFlow && org.soFlow.on) && siItemsOn(org) && dpOn(org);
+const soSodOn = (org) => !!(org && org.soFlow && org.soFlow.sod);   // فصل المهام (من سجّل الموافقة لا يسلّم) — مُطفأ افتراضيًا
+const DN_MV_PRE = 'dn_';
+const dnMoveId = (dnId, k) => DN_MV_PRE + dnId + '_' + k;
+const SO_R3 = (n) => Math.round((Number(n) || 0) * 10000) / 10000;
+const SQ_APPR_METHODS = ['signature', 'phone', 'email', 'attachment', 'other'];
+const SQ_APPR_AR = { signature: 'توقيع على العرض', phone: 'هاتفيًا', email: 'بريد أو رسالة', attachment: 'مستند مرفق (أمر شراء العميل)', other: 'أخرى' };
+const SO_ST_AR = { open: 'مفتوح', partial: 'مسلَّم جزئيًا', delivered: 'مسلَّم بانتظار الفوترة', done: 'منجَز', closed: 'مغلق', cancelled: 'ملغى' };
+/** الرقم التالي في سلسلة سنوية بنمط عروض الأسعار: PRE-YYYY-NNNN */
+function soDocNext(pre, list, date) { const y = String(date || '').slice(0, 4), p = pre + '-' + y + '-'; const n = (list || []).filter(x => String(x && x.no || '').startsWith(p)).reduce((m, x) => Math.max(m, Number(String(x.no).slice(p.length)) || 0), 0); return p + String(n + 1).padStart(4, '0'); }
+const soNext = (list, date) => soDocNext('SO', list, date);
+const dnNext = (list, date) => soDocNext('DN', list, date);
+const soDateOk = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ''));
+/** فحص تسجيل موافقة العميل على عرض السعر — '' إن جاز */
+function sqApproveCheck(q, a, td) {
+  if (!q) return 'العرض غير موجود';
+  const st = sqStatus(q, td);
+  if (st === 'converted' || st === 'ordered') return 'العرض حُوّل من قبل';
+  if (st === 'rejected') return 'العرض مرفوض';
+  if (st === 'expired') return 'العرض منتهي الصلاحية — مدّد الصلاحية أولًا';
+  if (q.approval) return 'الموافقة مسجَّلة من قبل';
+  a = a || {};
+  if (!soDateOk(a.date)) return 'أدخل تاريخ موافقة العميل';
+  if (a.date > td) return 'لا تاريخ مستقبلي للموافقة';
+  if (a.date < String(q.date || '')) return 'تاريخ الموافقة قبل تاريخ العرض';
+  if (!SQ_APPR_METHODS.includes(a.method)) return 'اختر طريقة الموافقة';
+  return '';
+}
+/** الموافقة على العرض: الحالة «مقبول» + سجل الموافقة (من سجّلها ووقتها آليًا من المستخدم الحالي) */
+const sqApprove = (q, a, me, at) => ({ ...q, status: 'accepted', acceptedAt: at, approval: { date: a.date, method: a.method, ref: String(a.ref || '').trim().slice(0, 200), note: String(a.note || '').trim().slice(0, 500), by: (me && me.name) || '', byId: (me && me.id) || '', at } });
+/** فحص إنشاء أمر البيع من عرض مقبول — '' إن جاز */
+function soCreateCheck(org, q, o, td) {
+  if (!soOn(org)) return 'أوامر البيع غير مفعّلة';
+  if (!q) return 'العرض غير موجود';
+  if (q.convertedTo || q.soId) return 'العرض حُوّل من قبل';
+  if (q.status !== 'accepted' || !q.approval || !q.approval.date) return 'سجّل موافقة العميل على العرض أولًا';
+  o = o || {};
+  if (!soDateOk(o.date)) return 'أدخل تاريخ الأمر';
+  if (o.date > (td || today())) return 'لا تاريخ مستقبلي';
+  if (o.date < String(q.approval.date)) return 'تاريخ الأمر قبل تاريخ موافقة العميل';
+  if (periodLocked(org, o.date)) return LOCK_MSG(o.date);
+  if (!(q.lines || []).some(l => l && Number(l.qty) > 0)) return 'العرض بلا بنود';
+  return '';
+}
+/** إنشاء الأمر ذريًا على أحدث نسخة d: { next, so } أو { err } — يُعلَّم العرض soId/soNo في الحفظ نفسه */
+function soCreate(org, d, qId, o, me) {
+  const q = ((d && d.salesQuotes) || []).find(x => x && x.id === qId);
+  const e = soCreateCheck(org, q, o, o && o.td); if (e) return { err: e };
+  const at = (o && o.at) || nowISO(), id = (o && o.id) || uid('so');
+  if ((d.salesOrders || []).some(x => x && x.id === id)) return { err: 'الأمر محفوظ من قبل' };   // v56.300 (F5)
+  const bId = String((o && o.branchId) || '');
+  const lines = (q.lines || []).filter(l => l && Number(l.qty) > 0).map((l, i) => ({ i, desc: l.desc, qty: SO_R3(l.qty), price: Number(l.price) || 0, vatRate: Number(l.vatRate) || 0, net: Number(l.net) || 0, vat: Number(l.vat) || 0, ...(l.itemId ? { itemId: l.itemId } : {}) }));
+  const so = { id, no: soNext(d.salesOrders, o.date), date: o.date, quoteId: q.id, quoteNo: q.no || '', customerKey: q.customerKey || '', buyer: q.buyer || {}, branchId: bId, entityId: (o && o.entityId) || 'primary',
+    whId: (o && o.whId) || siDefWh(org, bId), lines, net: q.net, vat: q.vat, total: q.total, terms: q.terms || '', approval: q.approval, status: 'open', by: (me && me.name) || '', byId: (me && me.id) || '', at };
+  return { so, next: { ...d, salesOrders: [...(d.salesOrders || []), so], salesQuotes: (d.salesQuotes || []).map(x => x.id === q.id ? { ...x, soId: so.id, soNo: so.no, orderedAt: at } : x) } };
+}
+const soStockLine = (org, l) => !!(l && l.itemId && siStockItem(org, l.itemId));
+/** تقدّم الأمر محسوبًا من الأذونات والفواتير: لكل سطر المطلوب والمسلَّم (صافي المرتجع) والمفوتر والمتبقي للتسليم وللفوترة */
+function soProgress(org, ops, so) {
+  const O = ops || {}, D = (O.deliveryNotes || []).filter(n => n && n.soId === so.id);
+  const S = O.salesInvoices || [];
+  const inv = S.filter(x => x && x.kind === 'invoice' && x.soId === so.id);
+  const invIds = new Set(inv.map(x => x.id));
+  const L = (so.lines || []).map(l => ({ i: l.i, desc: l.desc, itemId: l.itemId || '', price: l.price, vatRate: l.vatRate, stock: soStockLine(org, l), ordered: SO_R3(l.qty), delivered: 0, returned: 0, invoiced: 0, credited: 0 }));
+  const at = (i) => L.find(x => x.i === i);
+  D.forEach(n => (n.lines || []).forEach(z => { const r = at(z.soLine); if (!r) return; if (n.kind === 'return') r.returned += Number(z.qty) || 0; else r.delivered += Number(z.qty) || 0; }));
+  inv.forEach(x => (x.lines || []).forEach(z => { const r = at(z.soLine); if (r) r.invoiced += Number(z.qty) || 0; }));
+  // الإشعار الدائن بإرجاع البضاعة للمستودع على فاتورة من الأمر (أو على فاتورة حُوّلت منها): يُنقص المفوتر والمسلَّم معًا — والإشعار المالي فقط لا يمس الكميات
+  S.filter(c => c && c.kind === 'credit' && c.refId && !c.convTo && !c.disc && c.restock !== false).forEach(c => {
+    const o = S.find(y => y && y.id === c.refId); const root = o ? siRootInv(S, o) : null; if (!root || !invIds.has(root.id)) return;
+    (c.lines || []).forEach(z => { const ol = Number.isInteger(z && z.src) ? (root.lines || [])[z.src] : null; const r = ol ? at(ol.soLine) : null; if (r && r.stock && soLineAlloc(ol).length) { r.credited += Number(z.qty) || 0; } }); });
+  const closed = so.status === 'closed' || so.status === 'cancelled';
+  const out = L.map(r => { const dNet = SO_R3(r.delivered - r.returned - r.credited), iNet = SO_R3(r.invoiced - r.credited);
+    const toDeliver = r.stock && !closed ? Math.max(0, SO_R3(r.ordered - dNet)) : 0;
+    const toInvoice = so.status === 'cancelled' ? 0 : Math.max(0, SO_R3((r.stock ? dNet : (so.status === 'closed' ? 0 : r.ordered)) - iNet));
+    return { ...r, delivered: SO_R3(r.delivered), returned: SO_R3(r.returned), invoiced: SO_R3(r.invoiced), credited: SO_R3(r.credited), dNet, iNet, toDeliver, toInvoice }; });
+  const st = out.filter(r => r.stock);
+  const anyD = st.some(r => r.dNet > 0.0005), allD = st.every(r => r.toDeliver <= 0.0005);
+  const allI = out.every(r => r.toInvoice <= 0.0005) && (closed || out.every(r => (r.stock ? r.toDeliver <= 0.0005 : r.iNet >= r.ordered - 0.0005)));
+  const status = so.status === 'cancelled' ? 'cancelled' : so.status === 'closed' ? 'closed' : (allI && (anyD || out.some(r => r.iNet > 0.0005))) ? 'done' : (st.length && allD && anyD) ? 'delivered' : anyD ? 'partial' : 'open';
+  return { lines: out, status, anyDelivered: anyD || out.some(r => r.iNet > 0.0005), dns: D, invs: inv };
+}
+/** إذن التسليم (أو الإرجاع) ذريًا على أحدث نسخة d: { next, dn, moves, neg } أو { err }.
+    o: { date, whId, qtys: { [soLine]: qty }, receiver, negOk, id, at, td } — kind 'out' افتراضيًا؛ للإرجاع o.from = معرّف الإذن الأصلي */
+function dnPlan(org, d, soId, o, me) {
+  o = o || {};
+  const so = ((d && d.salesOrders) || []).find(x => x && x.id === soId);
+  if (!so) return { err: 'الأمر غير موجود' };
+  if (so.status === 'cancelled' || (so.status === 'closed' && !o.from)) return { err: 'الأمر ' + SO_ST_AR[so.status] };
+  if (!soDateOk(o.date)) return { err: 'أدخل تاريخ الإذن' };
+  if (o.date > (o.td || today())) return { err: 'لا تاريخ مستقبلي' };
+  if (o.date < String(so.date || '')) return { err: 'تاريخ الإذن قبل تاريخ الأمر' };
+  if (periodLocked(org, o.date)) return { err: LOCK_MSG(o.date) };
+  if (!o.from && soSodOn(org) && me && so.approval && so.approval.byId && so.approval.byId === me.id) return { err: 'فصل المهام: من سجّل موافقة العميل لا يسلّم' };
+  const P = soProgress(org, d, so), Q = o.qtys || {};
+  const src = o.from ? ((d.deliveryNotes || []).find(n => n && n.id === o.from && n.soId === so.id && n.kind !== 'return')) : null;
+  if (o.from && !src) return { err: 'إذن التسليم الأصلي غير موجود' };
+  if (o.id && ((d.deliveryNotes || []).some(n => n && n.id === o.id))) return { err: 'الإذن محفوظ من قبل (ضغط مكرر على «إصدار»)' };   // v56.300 (F5) لا إذن مرتين بالمعرّف نفسه
+  const SL = src ? soSlices(org, d, so) : [];
+  if (src && o.date < String(src.date || '')) return { err: 'تاريخ الإرجاع قبل تاريخ التسليم ' + src.date };
+  const whId = src ? src.whId : (o.whId || so.whId || siDefWh(org, so.branchId));
+  if (!whId) return { err: 'اختر المستودع' };
+  const lines = [];
+  for (const r of P.lines) {
+    const q = SO_R3(Q[r.i]); if (!(q > 0)) continue;
+    if (!r.stock) return { err: 'البند «' + r.desc + '» خدمي — يُفوتر بلا تسليم' };
+    if (src) {
+      const k = (src.lines || []).findIndex(z => z && z.soLine === r.i); if (k < 0) return { err: 'البند «' + r.desc + '» ليس في إذن التسليم ' + src.no };
+      const sl = SL.find(x => x.mv === dnMoveId(src.id, k));   // المتبقي في شريحة هذا الإذن بعد الإرجاعات وما خُصّص لفواتير (FIFO) — المفوتر يُرجع بإشعار دائن
+      const can = Math.min(sl ? sl.avail : 0, SO_R3(r.dNet - r.iNet));
+      if (q > can + 0.0005) return { err: 'الإرجاع للبند «' + r.desc + '» أكبر من المسلَّم غير المفوتر في هذا الإذن (' + Math.max(0, can) + ') — المفوتر يُرجع بإشعار دائن' };
+      lines.push({ soLine: r.i, itemId: r.itemId, qty: q, src: k });
+    } else {
+      if (q > r.toDeliver + 0.0005) return { err: 'الكمية للبند «' + r.desc + '» أكبر من المتبقي للتسليم (' + r.toDeliver + ')' };
+      lines.push({ soLine: r.i, itemId: r.itemId, qty: q });
+    }
+  }
+  if (!lines.length) return { err: 'أدخل كمية لبند واحد على الأقل' };
+  let neg = [];
+  if (!src) { const N = siNegCheck(org, d, whId, lines, me, !!o.negOk); neg = N.neg; if (N.block) return { err: 'الكمية أكبر من المتاح في ' + whName(org, whId) + (N.canOverride ? ' — أكّد التجاوز (مسؤول النظام) أو سجّل التوريد أولًا' : ' — سجّل التوريد أو الجرد أولًا'), neg, block: true, canOverride: N.canOverride }; }
+  const at = o.at || nowISO(), id = o.id || uid('dn');
+  const dn = { id, no: dnNext(d.deliveryNotes, o.date), kind: src ? 'return' : 'out', soId: so.id, soNo: so.no || '', date: o.date, whId, branchId: String(so.branchId || ''), lines,
+    ...(src ? { from: src.id, fromNo: src.no || '' } : {}), ...(o.receiver && String(o.receiver).trim() ? { receiver: String(o.receiver).trim().slice(0, 120) } : {}), ...(o.note && String(o.note).trim() ? { note: String(o.note).trim().slice(0, 300) } : {}), by: (me && me.name) || '', byId: (me && me.id) || '', at };
+  const moves = lines.map((z, k) => ({ id: dnMoveId(id, k), whId, itemId: z.itemId, kind: 'sale', qty: src ? z.qty : -z.qty, date: o.date, at, ref: dn.no, dnId: id, soId: so.id, branchId: String(so.branchId || ''), by: dn.by, auto: true,
+    ...(src ? { costRef: 'sm:' + dnMoveId(src.id, z.src) } : {}) }));
+  return { dn, moves, neg, next: { ...d, deliveryNotes: [...(d.deliveryNotes || []), dn], stockMoves: [...(d.stockMoves || []), ...moves] } };
+}
+/** شرائح التسليم للأمر (حركة dn_ لكل سطر إذن تسليم) بترتيب FIFO (التاريخ ثم وقت الحفظ ثم الرقم) — v56.300 بعد المراجعة المحاسبية (F1/F2).
+    avail = الكمية − ما أُرجع بإذن إرجاع عنها − ما خُصّص لها في فواتير الأمر (alloc). الإشعار الدائن لا يعيد الشريحة للفوترة (البضاعة رجعت للمستودع).
+    سطر فاتورة بالشكل القديم (dnMv بلا alloc) يستهلك الشرائح FIFO. exceptId: فاتورة تُستثنى (لإعادة الحساب). */
+function soSlices(org, ops, so, exceptId) {
+  const D = ((ops && ops.deliveryNotes) || []).filter(n => n && n.soId === so.id);
+  const key = (n) => String(n.date || '') + '|' + String(n.at || '') + '|' + String(n.no || '');
+  const S = []; D.filter(n => n.kind !== 'return').sort((a, b) => key(a).localeCompare(key(b))).forEach(n => (n.lines || []).forEach((z, k) => S.push({ soLine: z.soLine, mv: dnMoveId(n.id, k), wh: n.whId, date: String(n.date || ''), dnId: n.id, dnNo: n.no || '', qty: SO_R3(z.qty), ret: 0, used: 0 })));
+  const by = Object.fromEntries(S.map(x => [x.mv, x]));
+  D.filter(n => n.kind === 'return' && n.from).forEach(n => (n.lines || []).forEach(z => { const x = by[dnMoveId(n.from, z.src)]; if (x) x.ret = SO_R3(x.ret + (Number(z.qty) || 0)); }));
+  const ikey = (x) => String(x.date || '') + '|' + String(x.at || '');
+  ((ops && ops.salesInvoices) || []).filter(x => x && x.kind === 'invoice' && x.soId === so.id && x.id !== exceptId).sort((a, b) => ikey(a).localeCompare(ikey(b))).forEach(x => (x.lines || []).forEach(l => {
+    if (!l || !soStockLine(org, l)) return;
+    if (Array.isArray(l.alloc)) { l.alloc.forEach(a => { const s0 = by[a && a.mv]; if (s0) s0.used = SO_R3(s0.used + (Number(a.qty) || 0)); }); return; }
+    let q = SO_R3(l.qty); S.filter(s0 => s0.soLine === l.soLine).forEach(s0 => { const t = Math.min(q, Math.max(0, SO_R3(s0.qty - s0.ret - s0.used))); if (t > 0) { s0.used = SO_R3(s0.used + t); q = SO_R3(q - t); } }); }));
+  S.forEach(x => { x.avail = Math.max(0, SO_R3(x.qty - x.ret - x.used)); });
+  return S;
+}
+/** شكل التخصيص الموحّد لسطر فاتورة من أمر: [{ mv, wh, qty }] — alloc (الجديد) أو dnMv/dnWh بالكمية كلها (الشكل الأول، يُقرأ كما هو) */
+const soLineAlloc = (l) => !l ? [] : Array.isArray(l.alloc) ? l.alloc.filter(a => a && a.mv) : l.dnMv ? [{ mv: l.dnMv, wh: l.dnWh || '', qty: SO_R3(l.qty) }] : [];
+/** ما أرجعته إشعارات دائنة سابقة (بإرجاع البضاعة) لكل سطر من الفاتورة الأصلية root — لترتيب الإرجاع «الأقدم تسليمًا أولًا» */
+function soCnPrior(list, root, doc) {
+  const L = list || [], me = L.findIndex(y => y && y.id === doc.id), out = {};
+  L.forEach((c, idx) => { if (!c || c.id === doc.id || c.kind !== 'credit' || !c.refId || c.convTo || c.convFrom || c.disc || c.restock === false || (me >= 0 && idx > me)) return;
+    const o = L.find(y => y && y.id === c.refId); const r = o ? siRootInv(L, o) : null; if (!r || r.id !== root.id) return;
+    (c.lines || []).forEach(z => { if (z && Number.isInteger(z.src)) out[z.src] = SO_R3((out[z.src] || 0) + (Number(z.qty) || 0)); }); });
+  return out;
+}
+/** أحدث حركة تسليم للسطر حتى التاريخ (للعرض والتوافق؛ الإرجاع يعتمد alloc) */
+function soDnRef(ops, so, soLine, date) {
+  let best = null;
+  ((ops && ops.deliveryNotes) || []).filter(n => n && n.soId === so.id && n.kind !== 'return' && (!date || String(n.date || '') <= String(date))).forEach(n => (n.lines || []).forEach((z, k) => {
+    if (z.soLine === soLine && (!best || String(n.date) + '|' + n.at >= best.k)) best = { k: String(n.date) + '|' + n.at, dnMv: dnMoveId(n.id, k), dnWh: n.whId }; }));
+  return best ? { dnMv: best.dnMv, dnWh: best.dnWh } : null;
+}
+/** المسلَّم غير المفوتر لكل سطر حتى تاريخ (التسليمات المؤرخة ≤ التاريخ) — { [soLine]: qty } */
+function soDeliveredUpTo(org, ops, so, date) {
+  const out = {}; soSlices(org, ops, so).filter(x => !date || x.date <= String(date)).forEach(x => { out[x.soLine] = SO_R3((out[x.soLine] || 0) + x.avail); });
+  return out;
+}
+/** الكمية القابلة للإرجاع من إذن تسليم (قبل الفوترة) لكل سطر — { [soLine]: qty }؛ الفارغ ⇒ لا يُعرض «إرجاع» (المفوتر يُرجع بإشعار دائن) */
+function dnReturnable(org, ops, so, dn) {
+  if (!so || !dn || dn.kind === 'return' || so.status === 'cancelled') return {};
+  const S = soSlices(org, ops, so), out = {};
+  (dn.lines || []).forEach((z, k) => { const x = S.find(y => y.mv === dnMoveId(dn.id, k)); if (x && x.avail > 0.0005) out[z.soLine] = SO_R3((out[z.soLine] || 0) + x.avail); });
+  return out;
+}
+/** بنود الفاتورة المقترحة من الأمر: المسلَّم غير المفوتر للأصناف، والمطلوب غير المفوتر للخدمات */
+function soInvoiceDraft(org, ops, so) {
+  return soProgress(org, ops, so).lines.filter(r => r.toInvoice > 0.0005).map(r => ({ soLine: r.i, desc: r.desc, qty: r.toInvoice, price: r.price, vatRate: r.vatRate, ...(r.itemId ? { itemId: r.itemId } : {}) }));
+}
+/** حارس الفاتورة من الأمر (يُعاد على أحدث نسخة داخل الحفظ) — '' إن جازت */
+function soInvoiceCheck(org, ops, inv) {
+  if (!inv || !inv.soId) return '';
+  const so = ((ops && ops.salesOrders) || []).find(x => x && x.id === inv.soId); if (!so) return 'أمر البيع غير موجود';
+  if (so.status === 'cancelled') return 'الأمر ملغى';
+  if (inv.date && String(inv.date) < String(so.date || '')) return 'تاريخ الفاتورة قبل تاريخ الأمر';
+  if (String(inv.branchId || '') !== String(so.branchId || '')) return 'فرع الفاتورة غير فرع الأمر';
+  const P = soProgress(org, ops, so); const want = {};
+  for (const l of (inv.lines || [])) {
+    const r = P.lines.find(x => x.i === (l && l.soLine)); if (!r) return 'بند الفاتورة «' + ((l && l.desc) || '') + '» ليس من الأمر';
+    if (Math.abs((Number(l.price) || 0) - (Number(r.price) || 0)) > 0.004 || (Number(l.vatRate) || 0) !== (Number(r.vatRate) || 0)) return 'سعر البند «' + r.desc + '» أو نسبته غير سعر الأمر';
+    want[r.i] = (want[r.i] || 0) + (Number(l.qty) || 0);
+  }
+  for (const r of P.lines) { const q = SO_R3(want[r.i] || 0); if (q > r.toInvoice + 0.0005) return r.stock ? 'الكمية للبند «' + r.desc + '» أكبر من المسلَّم غير المفوتر (' + r.toInvoice + ')' : 'الكمية للبند «' + r.desc + '» أكبر من المتبقي للفوترة (' + r.toInvoice + ')'; }
+  // v56.300 (F2): لا تسبق الفاتورة التسليم الذي تغطيه — الصنف يُفوتر بالمسلَّم غير المفوتر حتى تاريخ الفاتورة فقط
+  const U = soDeliveredUpTo(org, ops, so, inv.date);
+  for (const r of P.lines) { const q = SO_R3(want[r.i] || 0); const u = SO_R3(U[r.i] || 0); if (r.stock && q > u + 0.0005) return 'تاريخ الفاتورة ' + inv.date + ' يسبق تسليم البند «' + r.desc + '»: المسلَّم غير المفوتر حتى هذا التاريخ ' + u + ' — اجعل تاريخ الفاتورة في يوم التسليم أو بعده'; }
+  if (!Object.keys(want).length) return 'لا بنود للفوترة';
+  return '';
+}
+/** سطور الفاتورة من الأمر بتخصيص FIFO على شرائح التسليم (الأقدم أولًا، والمؤرخة ≤ تاريخ الفاتورة فقط): alloc = [{ mv, wh, qty }]
+    — الإشعار الدائن يُعيد كل شريحة إلى مستودعها بتكلفة حركتها. dnMv/dnWh = أول شريحة (توافق مع القرّاء القدامى). يُستدعى على أحدث نسخة داخل الحفظ. */
+function soInvLines(org, ops, so, lines, date) {
+  const S = soSlices(org, ops, so).filter(x => !date || x.date <= String(date));
+  return (lines || []).map(l => { if (!soStockLine(org, l)) return l;
+    let q = SO_R3(l.qty); const alloc = [];
+    S.filter(x => x.soLine === l.soLine).forEach(x => { const t = Math.min(q, x.avail); if (t > 0.00005) { alloc.push({ mv: x.mv, wh: x.wh, qty: SO_R3(t) }); x.avail = SO_R3(x.avail - t); q = SO_R3(q - t); } });
+    if (!alloc.length) return l;
+    return { ...l, alloc, dnMv: alloc[0].mv, dnWh: alloc[0].wh }; });
+}
+/** إلغاء الأمر (لا تسليم ولا فاتورة) أو إغلاق الباقي (بعد تسليم أو فاتورة) — سبب إلزامي: { next } أو { err } */
+function soEnd(org, d, soId, kind, reason, me, at) {
+  const so = ((d && d.salesOrders) || []).find(x => x && x.id === soId); if (!so) return { err: 'الأمر غير موجود' };
+  if (so.status !== 'open') return { err: 'الأمر ' + (SO_ST_AR[so.status] || so.status) };
+  if (!String(reason || '').trim()) return { err: 'اكتب السبب' };
+  const P = soProgress(org, d, so);
+  if (kind === 'cancel' && (P.invs.length || P.lines.some(r => r.stock && r.dNet > 0.0005))) return { err: 'على الأمر تسليم صافٍ أو فاتورة — استعمل «إغلاق الباقي»' };   // v56.300 (F4): المسلَّم المرتجع كله قبل الفوترة يجيز الإلغاء؛ ووجود فاتورة يجيز «إغلاق الباقي» ولو أعاد الإشعار الدائن كل المسلَّم (المراجعة 2)
+  if (kind === 'close' && !P.anyDelivered && !P.invs.length) return { err: 'لا تسليم ولا فاتورة على الأمر — استعمل «إلغاء»' };
+  const st = kind === 'cancel' ? 'cancelled' : 'closed';
+  const rec = { ...so, status: st, end: { kind, reason: String(reason).trim().slice(0, 300), by: (me && me.name) || '', byId: (me && me.id) || '', at: at || nowISO() } };
+  return { next: { ...d, salesOrders: (d.salesOrders || []).map(x => x.id === so.id ? rec : x) }, so: rec };
+}
+/** «بانتظار الفوترة»: الأوامر التي فيها مسلَّم غير مفوتر (أو خدمات غير مفوترة بعد تسليم) — { so, lines, net } */
+function soAwaiting(org, ops) {
+  return ((ops && ops.salesOrders) || []).filter(so => so && so.status !== 'cancelled').map(so => { const P = soProgress(org, ops, so);
+    const lines = P.lines.filter(r => r.toInvoice > 0.0005 && (r.stock || P.anyDelivered));
+    return { so, lines, net: impR2(lines.reduce((a, r) => a + r.toInvoice * (Number(r.price) || 0), 0)), stockQty: SO_R3(lines.filter(r => r.stock).reduce((a, r) => a + r.toInvoice, 0)) }; })
+    .filter(x => x.lines.some(r => r.stock) || (x.lines.length && x.so.status !== 'open')).sort((a, b) => String(a.so.date).localeCompare(String(b.so.date)));
+}
+/** v56.323 (قرار المالك 2026-12-16 «نفذ التوصيات»): المسلَّم غير المفوتر كما في نهاية يوم end — للتنبيه في قائمة إقفال الشهر (لا يمنع القفل).
+   يُقرأ بالمستندات والحركات المؤرخة حتى end فقط، فلا تُخفي فاتورة لاحقة تسليمًا عبر نهاية الشهر. */
+function soAwaitingAt(org, ops, end) {
+  const upTo = (a) => (a || []).filter(x => x && String(x.date || '') <= String(end));
+  // (المراجعة المحاسبية 4) حالة الأمر كما في end: الإلغاء أو «إغلاق الباقي» بعد end لا يُخفي تنبيه الشهر — يُقرأ تاريخه المحلي من end.at
+  const locD = (iso) => { const t = new Date(iso); return isNaN(t) ? String(iso || '').slice(0, 10) : t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); };
+  const asAt = (so) => so && so.status !== 'open' && so.end && so.end.at && locD(so.end.at) > String(end) ? { ...so, status: 'open' } : so;
+  const O = { ...ops, salesOrders: upTo(ops && ops.salesOrders).map(asAt), deliveryNotes: upTo(ops && ops.deliveryNotes), salesInvoices: upTo(ops && ops.salesInvoices), stockMoves: upTo(ops && ops.stockMoves) };
+  return soAwaiting(org, O).filter(x => x.lines.some(r => r.stock));
+}
+/** طباعة إذن التسليم/الإرجاع (بلا أسعار) */
+function dnHtml(org, so, dn) {
+  const rows = (dn.lines || []).map((z, i) => { const l = (so.lines || []).find(x => x.i === z.soLine) || {}; const it = ((org && org.items) || []).find(x => x.id === z.itemId) || {};
+    return `<tr><td class="n">${i + 1}</td><td>${_xe(l.desc || it.name || '')}</td><td>${_xe(it.unit || '')}</td><td class="n">${_xe(SO_R3(l.qty))}</td><td class="n"><b>${_xe(z.qty)}</b></td></tr>`; }).join('');
+  const b = so.buyer || {}, ret = dn.kind === 'return';
+  return `<div class="sub">${ret ? 'إذن إرجاع' : 'إذن تسليم'}: <b>${_xe(dn.no)}</b> · التاريخ: ${_xe(dn.date)} · أمر البيع: <b>${_xe(so.no)}</b>${so.quoteNo ? ' · عرض السعر: ' + _xe(so.quoteNo) : ''}${ret && dn.fromNo ? ' · عن إذن التسليم: ' + _xe(dn.fromNo) : ''}</div>
+  <div class="box"><b>${ret ? 'من' : 'إلى'}:</b> ${_xe(b.name || '')}${b.vat ? ' · الرقم الضريبي: ' + _xe(b.vat) : ''}${b.phone ? ' · ' + _xe(b.phone) : ''}<br><b>المستودع:</b> ${_xe(whName(org, dn.whId))}</div>
+  <table><thead><tr><th>#</th><th>البيان</th><th>الوحدة</th><th>الكمية المطلوبة</th><th>${ret ? 'الكمية المرتجعة' : 'الكمية المسلَّمة'}</th></tr></thead><tbody>${rows}</tbody></table>
+  ${dn.note ? '<div class="box"><b>ملاحظة:</b> ' + _xe(dn.note) + '</div>' : ''}
+  <div style="display:flex;gap:24px;margin-top:34px"><div style="flex:1;text-align:center"><div style="height:40px;border-bottom:1px solid #999"></div><div style="font-size:11px;margin-top:4px">${ret ? 'أعاده' : 'سلّمه'}: ${_xe(dn.by || '')}</div></div><div style="flex:1;text-align:center"><div style="height:40px;border-bottom:1px solid #999;display:flex;align-items:flex-end;justify-content:center;font-size:11px">${_xe(dn.receiver || '')}</div><div style="font-size:11px;margin-top:4px">${ret ? 'استلمه في المستودع' : 'استلمه (الاسم والتوقيع)'}</div></div></div>
+  <p style="font-size:10.5px;color:#666">${ret ? 'إذن إرجاع بضاعة قبل الفوترة — ليس إشعارًا دائنًا ضريبيًا.' : 'إذن تسليم بضاعة — ليس فاتورة ضريبية؛ تصدر الفاتورة بالكمية المسلَّمة.'}</p>`;
+}
+export { soOn, soSodOn, DN_MV_PRE, dnMoveId, SQ_APPR_METHODS, SQ_APPR_AR, SO_ST_AR, soNext, dnNext, sqApproveCheck, sqApprove, soCreateCheck, soCreate, soProgress, dnPlan, soDnRef, soSlices, soLineAlloc, soDeliveredUpTo, dnReturnable, soInvoiceDraft, soInvoiceCheck, soInvLines, soEnd, soAwaiting, soAwaitingAt, dnHtml };   // v56.300 أمر البيع والتسليم
 
 /* (4) تعديل ضريبة المخرجات للدين المعدوم — org.badDebtVat = { on, minMonths, ok } (المدة يُدخلها المالك ويُوسمها «أكّده المختص»؛ لا قيمة افتراضية).
    على مستند الشطب (eclDocs kind 'wo' — فاتورة مبيعات أو مستند ذمة الكاشير pos:) حقلان اختياريان: bdv (ضريبة الجزء المشطوب) وbdvRef (مرجع شهادة المحاسب القانوني/المستند البديل).
@@ -17293,8 +17576,9 @@ function usageReport(org, ops, wid, from, to) {
     Object.entries(recipeRaw(org, pr.parts, q).raw).forEach(([id, v]) => { theo[id] = (theo[id] || 0) + v; }); });   // v37.6 بالناتج · v40.7 التحضيرات تُفكّ لخاماتها
   // v56.269: حركات فواتير المبيعات المربوطة بالأصناف (siId) محفوظة في ops.stockMoves حتى لمستودع الفرع — بيع مباشر للصنف كما هو:
   //   يدخل النظري والفعلي بالكمية نفسها (لا انحراف وهمي ولا يُحسب هدرًا)، والمرتجع (كمية موجبة) يُنقصهما.
-  const siMv = (ops.stockMoves || []).filter(m => m && m.siId && m.kind === 'sale' && (!useWh || (m.whId || MAIN_WH) === wid));
-  const mv = useWh ? (w && w.kind === 'branch' ? (ops.whMoves || []).filter(m => m.whId === wid) : (ops.stockMoves || []).filter(m => (m.whId || MAIN_WH) === wid && !m.siId)) : (ops.stockMoves || []).filter(m => !m.siId);
+  // v56.300: وحركات أذونات التسليم من أوامر البيع (dnId) بالمعاملة نفسها
+  const siMv = (ops.stockMoves || []).filter(m => m && (m.siId || m.dnId) && m.kind === 'sale' && (!useWh || (m.whId || MAIN_WH) === wid));
+  const mv = useWh ? (w && w.kind === 'branch' ? (ops.whMoves || []).filter(m => m.whId === wid) : (ops.stockMoves || []).filter(m => (m.whId || MAIN_WH) === wid && !m.siId && !m.dnId)) : (ops.stockMoves || []).filter(m => !m.siId && !m.dnId);
   const act = {}; const add = (id, k, v) => { const a = act[id] || (act[id] = { out: 0, waste: 0, count: 0 }); a[k] += v; };
   siMv.filter(m => inP(m.date)).forEach(m => { const q = Number(m.qty) || 0; if (!m.itemId) return; theo[m.itemId] = (theo[m.itemId] || 0) - q; add(m.itemId, 'out', -q); });
   mv.filter(m => inP(m.date)).forEach(m => { const q = Number(m.qty) || 0;
@@ -23045,6 +23329,141 @@ function opshToggleOrg(o, on, at) {
   return { ...o, opsRecords: { ...(o.opsRecords || {}), hr: on ? { ...cur, on: true, since: cur.since || t } : { ...cur, on: false, offAt: t } } };
 }
 export { OPSH_GEO_M, opshAttData, OPSH_KINDS, OPSH_POLICY, OPSH_AR, OPSH_SPECS, OPSH_VOID_ROLES, OPSH_DATE, opshOn, opshHook, opshPlan, opshMirror, opshQueue, opshState, opshCompareAll, opshLoad, opshToggleOrg, attDay, attMonth };
+/* ══════ v56.337 — R1 المرحلة 1 (الخيار «ج»، docs/design/ATT_WRITE_GUARD_DESIGN.md — قرارات المالك 2026-12-16): مؤشرات أحداث الحضور قبل اعتماد الرواتب ══════
+   كشف فقط: تنبيه لا يمنع شيئًا (س9). المفتاح org.attWatch.on مطفأ افتراضيًا (لا قراءة ولا شاشة)، ولا معنى له دون النسخ الموازي opshOn(org).
+   المقارنة بالمكتبة القائمة (opsrCompare) بين ملف الفرع والسجل المحمي ops_rec. ثلاث فئات (الجولة الثانية — مراجعة الأمن والمحاسبة):
+   (1) شبهة ATT_WATCH_SUS:
+   • deleted — سجل محمي نشط (غير ملغى) لا حدث له في ملف الفرع: الإلغاء المشروع يُلغي السجل (OPSH_VOID_ROLES)، والكاشير لا يملكه ⇒ إشارة قوية.
+   • modified — الحدث في الملف يخالف سجله المحمي (الحضور ثابت بعد الإنشاء — OPSH_POLICY). يُعرض يوم السجل المحمي بجانب يوم الملف (A2)،
+     ويظهر الصف في شهر أيٍّ منهما (نقل حدث بين شهرين لا يختفي).
+   • unmirrored — حدث في الملف بلا سجل محمي ولا إثبات لغير ذلك.
+   • skew — |وقت الحدث كما كتبه الجهاز − وقت إنشاء السجل على الخادم (at = request.time في orCreate)| > skewMin دقيقة. لا يُحسب دون عتبة (س8).
+   (2) غير مؤكد — يحتاج مراجعة ATT_WATCH_UNC (ليس نظيفًا أبدًا؛ المصدر وقت الجهاز أو سطر تدقيق يكتبه أي عضو — مراجعة الأمن M1–M3):
+   • mirrorFail — حدث بلا سجل ومعرّفه في سطر إخفاق نسخ وقتُه على الخادم ≥ وقت الحدث على الجهاز (وفرع السطر = فرع الحدث متى حمل السطر فرعًا).
+     سطر بلا وقت خادم أو أقدم من الحدث أو بفرع آخر ⇒ لا يُقبل ⇒ «غير منسوخ».
+   • premirror — حدث بلا سجل ووقته على الجهاز قبل تفعيل النسخ (opsRecords.hr.since). وقت الجهاز قابل للتزوير ⇒ غير مؤكد لا «قبل التفعيل» نظيفًا.
+   • offGap — حدث بلا سجل ووقته في فترة إيقاف للنسخ مثبتة بسطري تدقيق (إيقاف ثم تفعيل) كتبهما دور إداري (A3).
+   • skewPre — فرق وقت فوق العتبة لسجل حدثُه (بوقت الجهاز) قبل التفعيل أو في فترة إيقاف، وسجله غير مثبت أنه من «نسخ القائم».
+     الإثبات الوحيد للإعفاء (seedOk): كاتب السجل r.by (= بريد الجلسة في القواعد) هو كاتب سطر تدقيق «نسخ القائم» (migrate على opsRecords.hr)
+     بدور إداري (الدور في سطر التدقيق تفرضه auditCreate)، ووقت السجل على الخادم في نافذة السطر (ساعة قبله حتى وقته) وبعد التفعيل.
+   (3) للعلم ATT_WATCH_INFO:
+   • voided — سجل محمي ملغى بالحالة (حذف من مدير الفرع أو المركز — OPSH_VOID_ROLES في القواعد) لا حدث له في الملف: «حُذف بمسار معتمد (بسبب مسجّل)»،
+     ومن ألغاه (updBy) ووقته، والسبب من سطر تدقيق «حذف حدث حضور» إن مُرّر (voidReasons).
+   الشهر = شهر يوم الوردية بعد الإقران (attShiftDay — كما يقرأ مسير الرواتب الإضافي والغياب). */
+const ATT_WATCH_IND = ['deleted', 'modified', 'skew', 'unmirrored', 'skewPre', 'mirrorFail', 'premirror', 'offGap', 'voided'];
+const ATT_WATCH_SUS = ['deleted', 'modified', 'skew', 'unmirrored'];   // مؤشرات الشبهة
+const ATT_WATCH_UNC = ['skewPre', 'mirrorFail', 'premirror', 'offGap'];   // غير مؤكد — يحتاج مراجعة (لا يُعد نظيفًا)
+const ATT_WATCH_INFO = ['voided'];   // للعلم فقط
+const ATT_WATCH_AR = { deleted: 'حُذف من ملف الفرع', modified: 'عُدّل بعد تسجيله', skew: 'فرق بين وقت الجهاز ووقت الخادم', unmirrored: 'غير منسوخ للسجل المحمي',
+  skewPre: 'غير مؤكد — فرق وقت لحدث بتاريخ قبل التفعيل', mirrorFail: 'غير مؤكد — تعذّر النسخ (انقطاع أو خطأ)', premirror: 'غير مؤكد — بتاريخ قبل تفعيل النسخ المحمي',
+  offGap: 'غير مؤكد — أثناء إيقاف النسخ المحمي', voided: 'حُذف بمسار معتمد (بسبب مسجّل)' };
+const ATT_WATCH_SEED_MS = 3600e3;   // نافذة إثبات «نسخ القائم»: سجل وقته على الخادم خلال ساعة قبل سطر التدقيق (يُكتب السطر بعد انتهاء النسخ)
+/** N1: «نسخ القائم» الذي يمنح الإعفاء = أول نسخ بعد التفعيل (أو بعد نهاية فترة إيقاف) خلال 48 ساعة — حد تقني محافظ، لا قاعدة عمل: ما بعده يظهر «غير مؤكد» */
+const ATT_WATCH_SEED_GRACE_MS = 48 * 3600 * 1000;
+const attWatchOn = (org) => !!(org && org.attWatch && org.attWatch.on);
+/** عتبة فرق الوقت بالدقائق من إعداد المنشأة — null إن لم تُحدَّد أو لم تكن رقمًا موجبًا (لا قيمة افتراضية — س8) */
+const attWatchSkew = (v) => { if (v == null || v === '' || typeof v === 'boolean') return null; const n = Number(v); return isFinite(n) && n > 0 ? n : null; };
+/** وقت الخادم بالمللي ثانية: Timestamp من Firestore (toMillis/seconds) أو رقم أو نص ISO — NaN إن لم يصلح */
+const attTsMs = (t) => { if (t == null || t === '') return NaN; if (typeof t === 'number') return t; if (typeof t.toMillis === 'function') return t.toMillis();
+  if (typeof t === 'object' && t.seconds != null) return Number(t.seconds) * 1000 + Math.floor((Number(t.nanoseconds) || 0) / 1e6);
+  if (t instanceof Date) return t.getTime(); const s = String(t); return /T\d/.test(s) ? attMs(s) : NaN; };
+const attWatchAdm = (e) => { const R = ROLES[String((e && (e.role || e.userRole)) || '')]; return !!(R && R.admin); };
+/** سجل «نسخ القائم» وفترات الإيقاف من سطور التدقيق على opsRecords.hr — الدور الإداري وحده (auditCreate تفرض الدور والبريد)، ووقت الخادم srvAt وحده
+    ⇒ { seeds:[{ email, srvAt }], gaps:[{ from, to }] } — فترة الإيقاف تُعدّ فقط إن وُجد بعدها سطر تفعيل (لا نهاية مجهولة) */
+function attWatchHrHist(entries) {
+  const L = [], seen = new Set();
+  (entries || []).forEach(e => { if (!e || e.legacy || e.targetId !== 'opsRecords.hr' || !attWatchAdm(e)) return; const t = Number(e.srvAt); if (!isFinite(t) || t <= 0) return;
+    const k = (e.id || '') + '|' + t; if (seen.has(k)) return; seen.add(k); L.push({ ...e, srvAt: t }); });
+  L.sort((a, b) => a.srvAt - b.srvAt);
+  const seeds = L.filter(e => e.actionType === 'migrate' && e.email).map(e => ({ email: String(e.email), srvAt: e.srvAt })), gaps = [];
+  let off = null;
+  L.forEach(e => { if (e.actionType !== 'settings') return; const d = String(e.details || '');
+    if (d.includes('مُفعّل ← مُطفأ')) { if (off == null) off = e.srvAt; } else if (d.includes('مُطفأ ← مُفعّل') && off != null) { gaps.push({ from: off, to: e.srvAt }); off = null; } });
+  return { seeds, gaps };
+}
+/** المسح النقي: events = ops.attendanceEvents، recs = سجلات ops_rec (أي نوع — يُصفّى للحضور)،
+    opt = { month:'YYYY-MM', skewMin, mirrorFailIds:[{ id, srvAt, branchId }], since, branchIds, hrHist:{ seeds, gaps }, voidReasons:{ معرّف الحدث: السبب } }
+    ⇒ { rows:[{ ind, key, id, employeeId, employeeName, branchId, day, at, type, srvAt?, diffMin?, recDay?, recAt?, voidBy?, voidAt?, reason? }],
+        counts:{ind:n}, suspicious, uncertain, info, skewOn, total } */
+function attWatchScan(events, recs, opt) {
+  const o = opt || {}, kind = 'attendanceEvents', S = OPSH_SPECS[kind], skew = attWatchSkew(o.skewMin);
+  const sinceMs = o.since ? attTsMs(o.since) : NaN, brs = Array.isArray(o.branchIds) ? new Set(o.branchIds.map(String)) : null;
+  const H = o.hrHist || {}, seeds = (H.seeds || []).filter(s => s && s.email && isFinite(Number(s.srvAt))),
+    gaps = (H.gaps || []).filter(g => g && isFinite(Number(g.from)) && isFinite(Number(g.to)) && Number(g.to) > Number(g.from));
+  const fails = new Map();   // M3: سطر الإخفاق بوقت خادمه وفرعه — المعرّف وحده (نص بلا وقت) لا يُقبل
+  (o.mirrorFailIds || []).forEach(f => { if (!f || typeof f !== 'object') return; const id = String(f.id || ''); if (!id) return; if (!fails.has(id)) fails.set(id, []); fails.get(id).push(f); });
+  const reasons = o.voidReasons || {};
+  const L = (events || []).filter(x => x && typeof x === 'object'), R = (recs || []).filter(r => r && r.kind === kind);
+  const c = opsrCompare(kind, L, R);
+  const evOf = (r) => { try { const d = JSON.parse(String(r && r.data || '')); return d && typeof d === 'object' ? d : null; } catch { return null; } };
+  const gone = c.extra.map(r => ({ r, ev: evOf(r) || { id: r.src || r.id, branchId: r.branchId, at: r.date } }));
+  const keysL = new Set(L.filter(S.ok).map(S.key)), vs = new Set(), voids = [];
+  R.forEach(r => { if (r.status !== 'void' || keysL.has(r.id) || vs.has(r.id)) return; vs.add(r.id); voids.push({ r, ev: evOf(r) || { id: r.src || r.id, branchId: r.branchId, at: r.date } }); });
+  const all = [...L, ...gone.map(g => g.ev)], allV = voids.length ? [...all, ...voids.map(v => v.ev)] : all;
+  const byKey = new Map(L.filter(S.ok).map(x => [S.key(x), x])), recBy = new Map(R.filter(r => r.status !== 'void').map(r => [r.id, r]));
+  const before = (ms) => !isNaN(sinceMs) && !isNaN(ms) && ms < sinceMs, inGap = (ms) => !isNaN(ms) && gaps.some(g => ms >= Number(g.from) && ms < Number(g.to));
+  const failOk = (x, k) => { const ms = attMs(x.at); if (isNaN(ms)) return false;
+    return (fails.get(k) || []).some(f => { const t = attTsMs(f.srvAt); return !isNaN(t) && t >= ms && (!f.branchId || String(f.branchId) === String(x.branchId || '')); }); };
+  /* N1 (مراجعة أمنية 2): الإعفاء لحدث وقته على الجهاز قبل التفعيل أو داخل فترة إيقاف مثبتة فقط، وبأول «نسخ قائم» بعد التفعيل (أو بعد نهاية تلك الفترة) وحده —
+     إعادة النسخ لاحقًا لا تبيّض حدثًا مدسوسًا (يبقى skewPre «غير مؤكد» أو skew «شبهة») */
+  const firstSeedAfter = (ms) => { if (isNaN(ms)) return null; let b = null; seeds.forEach(s => { const t = Number(s.srvAt); if (t >= ms && (!b || t < Number(b.srvAt))) b = s; });
+    return b && Number(b.srvAt) <= ms + ATT_WATCH_SEED_GRACE_MS ? b : null; };   // أول نسخ بعد التفعيل خلال يومين وإلا فلا إعفاء (الخطأ في جهة «غير مؤكد»)
+  const seedOk = (r, dev) => { const t = attTsMs(r.at); if (isNaN(t) || before(t) || isNaN(dev)) return false;
+    const base = before(dev) ? sinceMs : (gaps.find(g => dev >= Number(g.from) && dev < Number(g.to)) || {}).to;
+    const s = base == null ? null : firstSeedAfter(Number(base));
+    return !!s && String(s.email) === String(r.by || '') && t <= Number(s.srvAt) && t >= Number(s.srvAt) - ATT_WATCH_SEED_MS; };
+  const iso = (ms) => isNaN(ms) ? '' : new Date(ms).toISOString();
+  const rows = [];
+  const push = (ind, x, key, list, more) => rows.push({ ind, key, id: String(x.id == null ? '' : x.id), employeeId: String(x.employeeId || ''), employeeName: String(x.employeeName || ''),
+    branchId: String(x.branchId || ''), day: attShiftDay(list, x), at: String(x.at || ''), type: String(x.type || ''), ...(more || {}) });
+  c.missing.forEach(x => { const k = S.key(x), ms = attMs(x.at); push(failOk(x, k) ? 'mirrorFail' : before(ms) ? 'premirror' : inGap(ms) ? 'offGap' : 'unmirrored', x, k, all); });
+  c.differ.forEach(x => { const k = S.key(x), r = recBy.get(k), rv = r ? evOf(r) : null;
+    const more = rv ? { recDay: attShiftDay(all.map(y => y === x ? rv : y), rv), recAt: String(rv.at || '') } : { recDay: '', recAt: '' };
+    push('modified', x, k, all, more); });
+  gone.forEach(g => push('deleted', g.ev, g.r.id, all));
+  voids.forEach(v => push('voided', v.ev, v.r.id, allV, { voidBy: String(v.r.updBy || ''), voidAt: iso(attTsMs(v.r.upd)), reason: String(reasons[String(v.ev.id == null ? '' : v.ev.id)] || '') }));
+  if (skew != null) {
+    const seen = new Set();
+    R.forEach(r => { if (r.status === 'void' || seen.has(r.id)) return; seen.add(r.id); const d = evOf(r); if (!d) return;
+      const dev = attMs(d.at), srv = attTsMs(r.at); if (isNaN(dev) || isNaN(srv) || seedOk(r, dev)) return;   // M1: لا إعفاء بوقت الجهاز وحده
+      const diff = (srv - dev) / 60000; if (Math.abs(diff) <= skew) return;
+      const g = gone.find(z => z.r.id === r.id), x = byKey.get(r.id) || (g && g.ev) || d;
+      push(before(dev) || inGap(dev) ? 'skewPre' : 'skew', x, r.id, all, { srvAt: new Date(srv).toISOString(), diffMin: Math.round(diff), at: String(d.at || '') }); });
+  }
+  const inM = (x) => !o.month || x.day.slice(0, 7) === o.month || (x.ind === 'modified' && String(x.recDay || '').slice(0, 7) === o.month);
+  const out = rows.filter(x => inM(x) && (!brs || brs.has(x.branchId)))
+    .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0) || (a.at < b.at ? -1 : a.at > b.at ? 1 : 0) || ATT_WATCH_IND.indexOf(a.ind) - ATT_WATCH_IND.indexOf(b.ind));
+  const counts = Object.fromEntries(ATT_WATCH_IND.map(k => [k, 0])); out.forEach(x => { counts[x.ind]++; });
+  const total = L.filter(x => (!o.month || attShiftDay(all, x).slice(0, 7) === o.month) && (!brs || brs.has(String(x.branchId || '')))).length;
+  const sumOf = (ks) => ks.reduce((a, k) => a + counts[k], 0);
+  return { rows: out, counts, suspicious: sumOf(ATT_WATCH_SUS), uncertain: sumOf(ATT_WATCH_UNC), info: sumOf(ATT_WATCH_INFO), skewOn: skew != null, total };
+}
+/** الحكم على الملخص (M2): 'sus' متى وُجدت شبهة، وإلا 'unc' متى وُجد غير مؤكد، و'clean' فقط والاثنان صفر (المحذوف بمسار معتمد للعلم لا يغيّره) */
+const attWatchVerdict = (r) => !r ? 'clean' : (Number(r.suspicious) || 0) > 0 ? 'sus' : (Number(r.uncertain) || 0) > 0 ? 'unc' : 'clean';
+/** سطور إخفاق نسخ الحضور من سجل التدقيق (opshMirrorLog ⇒ actionType 'mirror'، targetId 'ops_rec'، «المعرّفات: …» حتى 5 لكل سطر)
+    ⇒ [{ id, srvAt, branchId }] — وقت الخادم وفرع السطر (إن حمله) يُستعملان في attWatchScan (M3) */
+function attWatchFailIds(entries) {
+  const out = [];
+  (entries || []).forEach(e => { if (!e || e.legacy || e.actionType !== 'mirror' || e.targetId !== 'ops_rec' || !/الموارد البشرية/.test(String(e.title || ''))) return;
+    const m = /المعرّفات: (.+)$/.exec(String(e.details || '')); if (!m) return; const t = Number(e.srvAt);
+    m[1].split('، ').map(s => s.trim()).filter(s => s.startsWith('attendanceEvents_')).forEach(id => out.push({ id, srvAt: isFinite(t) && t > 0 ? t : NaN, branchId: String(e.branchId || '') })); });
+  return out;
+}
+/** أسباب الحذف المعتمد من سطور «حذف حدث حضور» (Attendance.jsx: actionType 'delete'، targetType 'attendance'، targetId = معرّف الحدث، «— السبب: …») ⇒ { معرّف: السبب } */
+function attWatchReasons(entries) {
+  const out = {};
+  (entries || []).forEach(e => { if (!e || e.actionType !== 'delete' || e.targetType !== 'attendance' || !e.targetId) return;
+    const m = /السبب: ([\s\S]+)$/.exec(String(e.details || '')); if (m && !out[e.targetId]) out[e.targetId] = m[1].trim().slice(0, 300); });
+  return out;
+}
+/** حفظ الإعداد: on (مطفأ ⇒ لا شيء يُقرأ) وskewMin (فارغ ⇒ يُحذف الحقل — لا قيمة افتراضية) */
+function attWatchSetOrg(o, patch) {
+  const cur = { ...((o && o.attWatch) || {}) }, p = patch || {};
+  if ('on' in p) cur.on = !!p.on;
+  if ('skewMin' in p) { const n = attWatchSkew(p.skewMin); if (n == null) delete cur.skewMin; else cur.skewMin = n; }
+  return { ...o, attWatch: cur };
+}
+export { ATT_WATCH_IND, ATT_WATCH_SUS, ATT_WATCH_UNC, ATT_WATCH_INFO, ATT_WATCH_AR, ATT_WATCH_SEED_MS, attWatchOn, attWatchSkew, attTsMs, attWatchScan, attWatchVerdict, attWatchFailIds, attWatchHrHist, attWatchReasons, attWatchSetOrg };
 /* ══════ v56.83 — قرارات المالك 2026-11-30 (4، 1، 2، 6، 8): رقابة حذف أحداث الحضور وحركات النقاط بعد ترحيل رواتب الشهر أو تجميده — دائمة (مستقلة عن مفتاحي النسخ والثبات) ══════
    • الشهر «مجمّد» للموارد البشرية متى: أُقفل محاسبيًا (periodLocked — قرار المالك 6)، أو رُحّل استحقاق رواتبه (salary_accrual غير ملغى)،
      أو صُرفت رواتبه (salary_payout غير ملغى — fiPaidMonth)، أو جُمّد أداؤه (hrScoreSnapshots مقفلة — قرار المالك 2). رواتب ملغاة كاملًا (v56.79) ⇒ غير مجمّد.

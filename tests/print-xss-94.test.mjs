@@ -89,6 +89,8 @@ test('الفواتير والإيصالات: الفاتورة الضريبية،
   clean(E.salesInvoiceHtml(ORG, inv), 'salesInvoiceHtml');
   // v56.205: سند القيد وعرض السعر
   clean(E.jvHtml(ORG, { accounts: [{ code: '5201', name: EVIL }] }, { no: EVIL, date: EVIL, title: EVIL, src: EVIL, ref: EVIL, lines: [{ code: EVIL, debit: 5, credit: 0, branchId: 'x' }, { code: '5201', debit: 0, credit: 5 }] }, { by: EVIL, approvedBy: EVIL, note: EVIL }), 'jvHtml');
+  // v56.300: إذن التسليم
+  clean(E.dnHtml({ ...ORG, items: [{ id: 'i1', name: EVIL, unit: EVIL }] }, { no: EVIL, quoteNo: EVIL, buyer: { name: EVIL, vat: EVIL, phone: EVIL }, lines: [{ i: 0, desc: EVIL, qty: EVIL }] }, { no: EVIL, kind: 'return', fromNo: EVIL, date: EVIL, whId: EVIL, note: EVIL, by: EVIL, receiver: EVIL, lines: [{ soLine: 0, itemId: 'i1', qty: EVIL }] }), 'dnHtml');
   clean(E.sqHtml(ORG, { no: EVIL, date: EVIL, validUntil: EVIL, buyer: { name: EVIL, vat: EVIL, phone: EVIL }, event: EVIL, terms: EVIL, lines: [{ desc: EVIL, qty: EVIL, price: 1, net: 1, vatRate: EVIL, vat: 0 }], net: 1, vat: 0, total: 1 }), 'sqHtml');
   clean(E.salesInvoiceHtml(ORG, { ...inv, kind: 'credit', reason: EVIL }, { no: EVIL, date: EVIL }), 'salesInvoiceHtml (إشعار)');
   const o = { no: 'R-' + IMG, at: '2026-11-01T10:00:00Z', total: 115, vat: 15, net: 100, discReason: EVIL, manualDisc: 1, orderDisc: 1, orderPromo: { name: EVIL },

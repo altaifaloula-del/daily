@@ -36,6 +36,7 @@ import { apsOn, apsPlain } from '../../settings-registry.js';   // v56.70 إعد
 import { OPSR_KINDS, OPSR_AR, OPSR_POLICY, opsrOn, opsrDate, opsrLoad, opsrCompareAll, opsrDiffFields, opsrFieldAr, opsrDiagRows, opsrSeed, opsrState } from '../../App.jsx';   // v56.76 المرحلة 3: سجلات المخزون المحمية
 import { finImmutOn, fiToggleOrg, fiTrsToggleOrg, FI_TRS_NEED_MSG, opstFixPlan, opstFixExec } from '../../App.jsx';   // v56.79 قرار المالك O1: ثبات السجلات المالية
 import { OPST_KINDS, OPST_AR, OPST_POLICY, opstOn, opstLoad, opstCompareAll, opstState, opsrLockDay, trFlippedRows } from '../../App.jsx';
+import { attWatchOn, attWatchSkew, attWatchSetOrg } from '../../App.jsx';   // v56.337 R1 المرحلة 1: مؤشرات الحضور (كشف فقط)
 import { OPSH_KINDS, OPSH_AR, OPSH_POLICY, opshOn, opshLoad, opshCompareAll, opshState, opshToggleOrg, hrMarkBackfillPlan, hrMarkBackfillApply, snapPut, nowISO as hrNowISO, Modal as HrModal } from '../../App.jsx';   // v56.83 المرحلة 3 الأولوية 5: سجلات الموارد البشرية المحمية   // v56.78 المرحلة 3 الأولوية 4: سجلات الخزينة والرواتب المحمية
 import { opsrReadOn, opsrReadGate, opsrViewStats, opsrRawOps, opsrLoadErr, opsrReadMeter, opsrRevRows, opsrWinLoad, OPSR_CAP_MSG, opsrHalted, opsrRetry, opsrBusy } from '../../App.jsx';   // v56.77 تحويل قراءة المخزون (الفترة المفتوحة)
 import { opsRecInventory, acctMapOn, branchAcctFill, braHistCodes, flRecsMem, braLedgerGate, braLedgerLoad, branchAcctRows, branchAcctErrors, branchAcctUnsaved, branchAcctHolding, braReleasePlan, raiseRelease, lockedLedgerChanged, lockedLedgerSig } from '../../App.jsx';   // v56.73 المرحلة 3
@@ -417,6 +418,9 @@ export function SystemMaintenance({ org, ops, me, commit, commitOrg, say }) {
     ) },
     { id: 'hrrec', sec: 'hrmkt', seq: 15, title: 'سجلات الموارد البشرية المحمية', node: () => (
       <HrRecordsCard org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+    ) },
+    { id: 'attwatch', sec: 'hrmkt', seq: 15.5, title: 'مؤشرات الحضور قبل اعتماد الرواتب', node: () => (
+      <AttWatchCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
     ) },
     { id: 'trflip', sec: 'prot', seq: 16, title: 'توريدات مرفوضة بعد استلامها (تشخيص قراءة فقط)', node: () => (
       <TrFlippedCard ops={ops} isAdm={isAdm} />
@@ -1046,7 +1050,7 @@ export function DepBrCard({ org, commitOrg, say, isAdm }) {
 /* v56.41 — الدفعة 6 (E5 وT4): الموازنات بالإصدارات، والمصروفات المدفوعة مقدمًا — مفتاحان مستقلان معطّلان افتراضيًا */
 /** v56.70: مفتاح الدفعة 6 (budgetV / prepaid) — دالة واحدة تستعملها هذه البطاقة و«إعدادات التطبيق» (المفتاح نفسه، والحارس نفسه) */
 export async function batch6Flip({ commitOrg, say, isAdm }, key, on, title, audit) {
-  if (!isAdm || !['budgetV', 'prepaid', 'chequeV', 'stmtLink', 'subledgerChk', 'apAgeDue', 'autoRev', 'payRun', 'payVoid', 'cvCopy', 'stmtRulesV', 'bankRecV2', 'vatLockV2', 'taxPlus', 'loyV2', 'faRev', 'faCat', 'faTrade', 'zakatJe', 'priorFix', 'reserveV', 'fsNotesV', 'apAdvV', 'apApprV', 'apDraftV', 'invNrv', 'ticketsV', 'arAdvV', 'leasePp', 'relParty', 'budPlus', 'budFlex', 'budXl', 'hrHealth', 'hrProb', 'hrSaudi', 'hrHours', 'mrBooks', 'coEnt', 'faCwip', 'icCtl', 'docPlus', 'printFix', 'ndPack', 'budAlert', 'siItems'].includes(key)) return false;
+  if (!isAdm || !['budgetV', 'prepaid', 'chequeV', 'stmtLink', 'subledgerChk', 'apAgeDue', 'autoRev', 'payRun', 'payVoid', 'cvCopy', 'stmtRulesV', 'bankRecV2', 'vatLockV2', 'taxPlus', 'loyV2', 'faRev', 'faCat', 'faTrade', 'zakatJe', 'priorFix', 'reserveV', 'fsNotesV', 'apAdvV', 'apApprV', 'apDraftV', 'invNrv', 'ticketsV', 'arAdvV', 'leasePp', 'relParty', 'budPlus', 'budFlex', 'budXl', 'hrHealth', 'hrProb', 'hrSaudi', 'hrHours', 'mrBooks', 'coEnt', 'faCwip', 'icCtl', 'docPlus', 'printFix', 'ndPack', 'budAlert', 'siItems', 'soFlow'].includes(key)) return false;
   const ok = await commitOrg(o => ({ ...o, [key]: { ...apsPlain(o[key]), on: !on, at: nowISO() } }),   // v56.72: قيمة غير كائن ⇒ {} (مطابق للخادم)
     { actionType: 'settings', targetType: 'system_settings', targetId: key, title: (on ? 'أوقف ' : 'فعّل ') + title, ...(audit || {}) });
   if (ok) say(on ? 'أُوقف — ما اعتُمد يبقى كما هو' : 'فُعّل ✓'); return ok;
@@ -1701,6 +1705,41 @@ export function TrsRecordsCard({ org, ops, me, commitOrg, say, isAdm }) {
           <div style={{ color: 'var(--dim)', overflowWrap: 'anywhere' }}>أمثلة: {rep.diag[k].rows.slice(0, 5).map(r => r.id + ' · ' + r.date + ' · ' + (OPST_ST_AR[r.status] || r.status) + (r.recStatus && r.recStatus !== r.status ? ' (السجل: ' + (OPST_ST_AR[r.recStatus] || r.recStatus) + ')' : '')).join(' — ')}</div></div>)}
         <div style={{ fontSize: 11.5, color: 'var(--dim)', marginTop: 6 }} data-opst-lock>{lt > '0000-00-00' ? 'الفترة المفتوحة = بعد تاريخ الإقفال ' + lt + '. ما في فترة مقفلة لا يُنسخ (الخادم يرفضه للأنواع المالية) ويبقى في الملف كما هو.' : 'لا توجد فترة مقفلة بعد — كل التواريخ ضمن الفترة المفتوحة.'}</div>
       </div>}
+    </div>);
+}
+
+/* v56.337 — R1 المرحلة 1 (قرارات المالك 2026-12-16): مفتاح «مؤشرات الحضور قبل اعتماد الرواتب» (org.attWatch.on، مطفأ افتراضيًا) وعتبة فرق الوقت
+   org.attWatch.skewMin بالدقائق بلا قيمة افتراضية (س8). كشف فقط: لا يمنع الاعتماد ولا يكتب شيئًا غير الإعداد. لمسؤول النظام وحده (نمط HrRecordsCard). */
+export function AttWatchCard({ org, commitOrg, say, isAdm }) {
+  const on = attWatchOn(org), cur = attWatchSkew(org && org.attWatch && org.attWatch.skewMin), mirror = opshOn(org);
+  const [sk, setSk] = useState(cur == null ? '' : String(cur));
+  if (!isAdm) return null;
+  const toggle = async () => {
+    const ok = await commitOrg(o => attWatchSetOrg(o, { on: !on }), { actionType: 'settings', targetType: 'system_settings', targetId: 'attWatch',
+      title: on ? 'أوقف مؤشرات الحضور قبل اعتماد الرواتب' : 'فعّل مؤشرات الحضور قبل اعتماد الرواتب', details: on ? 'مُفعّل ← مُطفأ' : 'مُطفأ ← مُفعّل' });
+    if (ok) say(on ? 'أُوقفت مؤشرات الحضور' : 'فُعّلت مؤشرات الحضور — تظهر في مسير الرواتب');
+  };
+  const saveSkew = async () => {
+    const n = attWatchSkew(sk); if (sk !== '' && n == null) return say('العتبة عدد دقائق موجب، أو اتركها فارغة', 'no');
+    const ok = await commitOrg(o => attWatchSetOrg(o, { skewMin: sk }), { actionType: 'settings', targetType: 'system_settings', targetId: 'attWatch.skewMin',
+      title: 'عتبة فرق الوقت لمؤشرات الحضور', details: (cur == null ? 'غير محددة' : cur) + ' ← ' + (n == null ? 'غير محددة' : n) });
+    if (ok) say(n == null ? 'أُزيلت العتبة — مؤشر فرق الوقت لا يُحسب' : 'حُفظت العتبة ✓');
+  };
+  return (
+    <div className="card" data-attw-setting>
+      <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />مؤشرات الحضور قبل اعتماد الرواتب</div>
+        <span className={'badge ' + (on ? (mirror ? 'b-sky' : 'b-amber') : 'b-dim')} style={{ whiteSpace: 'normal' }} data-attw-state={on ? (mirror ? 'on' : 'held') : 'off'}>{on ? (mirror ? 'مفعّل' : 'مفعّل — متوقف حتى تفعيل السجلات المحمية') : 'غير مفعّل'}</span></div>
+      <div style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 8 }}>
+        يظهر في «مسير الرواتب» لأدوار المركز تقرير يقارن أحداث الحضور في ملف الفرع بنسختها المحمية: حذف، تعديل، حدث غير منسوخ، وفرق بين وقت الجهاز ووقت الخادم. تنبيه فقط ولا يمنع اعتماد الرواتب.
+      </div>
+      {!mirror && <div className="note warn" style={{ fontSize: 12, marginBottom: 8 }} data-attw-needmirror-adm>يحتاج تفعيل «سجلات الموارد البشرية المحمية» أولًا.</div>}
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        <button className={'btn sm shv-44' + (on ? ' gh' : ' pri')} style={OPSH_TAP} onClick={toggle} data-attw-toggle>{on ? 'إيقاف المؤشرات' : 'تفعيل المؤشرات'}</button>
+        <label style={{ fontSize: 12.5 }} htmlFor="attw-skew">عتبة فرق الوقت (دقيقة)</label>
+        <input id="attw-skew" type="number" min="1" step="1" inputMode="numeric" className="inp" style={{ width: 110, ...OPSH_TAP }} value={sk} onChange={e => setSk(e.target.value)} placeholder="غير محددة" data-attw-skew />
+        <button className="btn sm shv-44" style={OPSH_TAP} onClick={saveSkew} data-attw-skew-save>حفظ العتبة</button>
+      </div>
+      {cur == null && <div style={{ fontSize: 11.5, color: 'var(--dim)', marginTop: 6 }}>لم تُحدَّد عتبة فرق الوقت — المؤشر لا يُحسب حتى يحددها المالك.</div>}
     </div>);
 }
 

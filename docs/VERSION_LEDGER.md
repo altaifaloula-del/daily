@@ -224,6 +224,16 @@ node scripts/reserve-version.mjs "موضوع العمل"
 | v56.319 | محجوز | claude/pos-terminals-v2 | نقطة البيع للمعارض م3: أجهزة الشبكة لكل فرع — بدل v56.304 الذي سبقه الدمج |
 | v56.321 | محجوز | claude/merge-train | قطار دمج: 491 و490 و493 و496 و495 و494 و492 و503 و506 و507 بعد v56.317 |
 | v56.322 | محجوز | claude/act-log-on | سجل النشاط مفعل للجميع افتراضيا (قرار المالك) |
+| v56.327 | محجوز | design/mutawazin-probe-hardening | تقوية مسبار الواجهة وكشف فيض المبالغ وقياس 14 خانة |
 | v56.325 | محجوز | claude/hr-slips-dryrun-1797 | حجب بيانات الموظفين H4: التشغيل التجريبي لأداة النقل من GitHub وعرض تقريره في البطاقة |
+| v56.300 | ملغى (أُعيد الترقيم إلى v56.323) | claude/sales-orders | أمر البيع والتسليم |
+| v56.323 | ملغى (أُعيد الترقيم إلى v56.330) | claude/sales-orders | أوامر البيع والتسليم (بدل v56.300 الذي سبقه main v56.321) |
+| v56.330 | محجوز | claude/sales-orders | أوامر البيع والتسليم (بدل v56.323 الذي سبقه main v56.325) |
+| v56.335 | محجوز | claude/pr-preview | معاينة كاملة لكل طلب دمج على مشروع Firebase تجريبي منفصل |
+| v56.324 | محجوز | claude/att-server-verify | attendance suspicious-indicators report (R1 phase 1) |
+| v56.337 | محجوز | claude/att-server-verify | attendance suspicious-indicators report (R1 phase 1) — بدل v56.324 الذي سبقه الدمج |
+| v56.328 | ملغى (أُعيد الترقيم بعد main v56.330) | claude/po-merge-invoice | دمج عدة أوامر شراء لنفس المورد في فاتورة واحدة |
+| v56.333 | ملغى (أُعيد الترقيم بعد main v56.337) | claude/po-merge-invoice | دمج عدة أوامر شراء لنفس المورد في فاتورة واحدة (بدل v56.328 الذي سبقه main v56.330) |
+| v56.339 | محجوز | claude/po-merge-invoice | دمج أوامر الشراء في فاتورة واحدة (إعادة ترقيم 514) |
 | v56.329 | محجوز | claude/zatca-issue-sim | فاتورة م2 G3: مسار إصدار الفواتير على المحاكاة (مطفأ) |
 | v56.343 | محجوز | claude/zatca-monitor | فاتورة م2: شاشة متابعة الفواتير المعلّقة والمرفوضة وسبب الخلل وإصلاحه |
