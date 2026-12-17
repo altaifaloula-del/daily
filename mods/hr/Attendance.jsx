@@ -5,7 +5,13 @@ import { Field, Modal, ROLES, arDT, escH, haversineMeters, nowISO, openDocWin, q
 import { tbCss, tenantBrand } from '../../App.jsx';   // v56.0 ألوان مستندات المنشأة
 import { attDay, attToday, attNextType, attKioskPlan, attLongOuts, hrCentralOf, hrDelHeld, hrDelHeldFn } from '../../App.jsx';   // v56.83 قرارا المالك (3) اليوم المحلي و(4) لا حذف بعد ترحيل رواتب الشهر أو تجميده
 import { InfoNote } from '../ui/InfoTip.jsx';
-import { HR_PIN_WRITERS } from '../../App.jsx';   // v56.274 (HR-07): من يضبط الأرقام = القواعد [ROLES:HRPIN]
+import { HR_PIN_WRITERS } from '../../App.jsx';
+import { attSrvOn, attSrvApi, attHold, attGoneOf, attPastHidOf } from '../../App.jsx';
+import { attAdminKioskTest } from '../../att-srv.js';
+import { XCircle, AlertTriangle } from 'lucide-react';   // v56.341 (R1 م2): الحضور عبر الخادم للفرع المفعّل (platform/attmode)
+import { AttKioskSrv } from './AttKioskSrv.jsx';
+import { AttSrvPanel } from './AttSrvPanel.jsx';
+import { attFixOk } from '../../att-srv.js';   // v56.274 (HR-07): من يضبط الأرقام = القواعد [ROLES:HRPIN]
 import { attGeoOn, attGeoConsentOf, ATT_GEO_NOTICE } from '../../att-geo-consent.js';   // v56.230 إشعار وموافقة الموقع (org.uiCfg.attGeo، مطفأ افتراضيًا)   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function Attendance({ org, ops, me, myBranches, commit, say }) {
@@ -25,6 +31,23 @@ export function Attendance({ org, ops, me, myBranches, commit, say }) {
   const branch = branches.find(b => b.id === branchId) || null;
 
   const emps = (org.employees || []).filter(e => e.isActive !== false && branch && e.branchId === branch.id);
+  // v56.341 (R1 م2): الفرع المفعّل — البصمة والأرقام والتصحيح عبر الخادم؛ غير المفعّل كما كان حرفيًا
+  const srv = branch ? attSrvOn(branch.id) : null;
+  const scopeAll = (ROLES[me.role] || {}).scope === 'all';
+  const srvFixOk = (b) => attFixOk({ active: true, role: me.role, scope: scopeAll ? 'all' : 'branch', branchId: me.branchId || '', branchIds: me.allowedBranchIds || [] }, b, me.role === 'system_admin');
+  // D6 (الجولة 2): الإلغاء بسبب داخل نافذة وحقل (لا window.prompt) — السبب 3 أحرف على الأقل بخطأ ظاهر بجانب الحقل
+  const [voidFor, setVoidFor] = useState(null); const [voidWhy, setVoidWhy] = useState(''); const [voidErr, setVoidErr] = useState(''); const [voidBusy, setVoidBusy] = useState(false);
+  const srvVoid = (ev) => { setVoidFor(ev); setVoidWhy(''); setVoidErr(''); };
+  const srvVoidGo = async () => {
+    const why = String(voidWhy || '').trim(); if (why.length < 3) return setVoidErr('السبب إلزامي لإلغاء حدث حضور (3 أحرف على الأقل)');
+    setVoidBusy(true); const r = await attSrvApi('void', { id: voidFor.id, reason: why }); setVoidBusy(false);
+    if (!r.ok) return setVoidErr(r.why || 'تعذّر الإلغاء');
+    setVoidFor(null); say('أُلغي الحدث عبر الخادم وسُجّل السبب');
+  };
+  // ش6 وش5/م3: تنبيه ظاهر لمدير الفرع والمركز — أحداث من لقطة التفعيل تغيّرت أو حُذفت في ملف الفرع، أو تعذّرت قراءة الوضع/الأحداث
+  const gone = branch && srv ? attGoneOf(branch.id) : 0, hold = branch ? attHold(branch.id) : '';
+  const seeAlerts = srvFixOk(branch ? branch.id : '') || scopeAll;
+  const pastHid = branch && !srv && !hold ? attPastHidOf(branch.id) : 0;   // الجولة 6: فرع أُطفئ بعد تفعيل — أحداث في ملفه داخل فترة التفعيل ليست في لقطتها (مستبعدة من الرواتب، باقية في الملف)
 
   // v56.83 (قرار المالك 3): إقران الانصراف بالدخول المفتوح ولو من اليوم السابق — دخول مفتوح خلال 16 ساعة ⇒ «انصراف» (ورديات ما بعد منتصف الليل)
   const nextType = (empId) => attNextType(events, empId);
@@ -257,7 +280,20 @@ export function Attendance({ org, ops, me, myBranches, commit, say }) {
         </div>
       )}
 
-      {view === 'kiosk' && branch && (
+      {hold && <div className="card" role="alert" data-att-hold style={{ padding: 12, border: '1px solid var(--rose)', color: 'var(--rose)', fontWeight: 700 }}><XCircle size={15} /> {hold}</div>}
+      {gone > 0 && seeAlerts && <div className="card" role="alert" data-att-pre-gone style={{ padding: 12, border: '1px solid var(--rose)' }}>
+        <b style={{ color: 'var(--rose)' }}><AlertTriangle size={15} /> {'تنبيه: أحداث حضور من قبل التفعيل تغيّرت أو حُذفت في ملف الفرع'}</b>
+        <div style={{ fontSize: 12.5, marginTop: 4 }}><span>{'عدد الأحداث:'}</span> <span className="num">{gone}</span> — <span>{'لا تدخل الرواتب (تُستبعد) — راجعها مع المركز.'}</span></div></div>}
+      {pastHid > 0 && seeAlerts && <div className="card" role="alert" data-att-past-hid style={{ padding: 12, border: '1px solid var(--rose)' }}>
+        <b style={{ color: 'var(--rose)' }}><AlertTriangle size={15} /> {'تنبيه: أحداث حضور في ملف الفرع داخل فترة تفعيل الحضور عبر الخادم أُضيفت أو عُدّلت بعد التفعيل'}</b>
+        <div style={{ fontSize: 12.5, marginTop: 4 }}><span>{'عدد الأحداث:'}</span> <span className="num">{pastHid}</span> — <span>{'لا تدخل الرواتب (تُستبعد) وتبقى في الملف كما هي — راجعها مع المركز.'}</span></div></div>}
+      {view === 'kiosk' && branch && srv && (me.role === 'system_admin' && attAdminKioskTest(org)
+        ? <AttKioskSrv branchId={branch.id} branchName={branch.name} testMode />
+        : <div className="card" data-att-kiosk-only style={{ padding: 16 }}>
+            <div className="card-t" style={{ marginBottom: 6 }}><Fingerprint size={15} color="var(--brass)" />{'تسجيل الحضور — '}{branch.name}</div>
+            <div className="note">{'الحضور في هذا الفرع يُسجَّل من جهاز «كشك الحضور» المخصص للفرع فقط (حساب الكشك) — لا من حسابات الموظفين. عند انقطاع الاتصال يُدخله مدير الفرع يدويًا مع ذكر السبب من «أرقام PIN».'}</div>
+          </div>)}
+      {view === 'kiosk' && branch && !srv && (
         <div className="card">
           <div className="card-t" style={{ marginBottom: 4 }}><Fingerprint size={15} color="var(--brass)" />تسجيل الحضور — {branch.name}</div>
           <div className="note" style={{ marginBottom: 10 }}>امسح بطاقة QR الخاصة بك (بالكاميرا أو بماسح USB)، أو اختر اسمك ثم أدخل رقم PIN — يُحدَّد الحضور أو الانصراف تلقائيًا.</div>
@@ -288,7 +324,8 @@ export function Attendance({ org, ops, me, myBranches, commit, say }) {
         </div>
       )}
 
-      {view === 'pin' && pinWriter && (
+      {view === 'pin' && pinWriter && branch && (srv || me.role === 'system_admin') && <AttSrvPanel org={org} me={me} branch={branch} srv={srv} say={say} scopeAll={scopeAll} />}
+      {view === 'pin' && pinWriter && !srv && (
         <div className="card">
           <div className="card-t" style={{ marginBottom: 6 }}><ShieldCheck size={15} color="var(--brass)" />أرقام PIN للحضور</div>
           <InfoNote t="أرقام PIN للحضور" className="note" style={{ marginBottom: 10 }}>رقم PIN من 4 إلى 6 أرقام، أو بطاقة QR شخصية تُطبع ويمسحها جهاز الفرع — كلاهما لتسجيل الحضور من جهاز الفرع فقط، لا لتسجيل الدخول للنظام. إعادة إصدار البطاقة تُلغي السابقة فورًا.</InfoNote>
@@ -344,13 +381,15 @@ export function Attendance({ org, ops, me, myBranches, commit, say }) {
                     <td style={{ fontWeight: 600, fontSize: 12.5 }}>{ev.employeeName}</td>
                     <td style={{ fontSize: 12 }}>{ev.branchName}</td>
                     <td><span className={'badge ' + (ev.type === 'in' ? 'b-mint' : 'b-amber')}>{ev.type === 'in' ? 'حضور' : 'انصراف'}</span>{longOf.has(ev) && <span className="badge b-rose" style={{ marginInlineStart: 6 }} title={'وردية ' + (Math.round(longOf.get(ev) / 6) / 10) + ' ساعة — أطول من 12 ساعة'} data-att-review>{'للمراجعة · ' + (Math.round(longOf.get(ev) / 6) / 10) + ' س'}</span>}</td>
-                    <td><span className="badge b-dim">{ev.via === 'badge' ? 'بطاقة QR' : 'PIN'}</span></td>
+                    <td>{ev.srv ? (ev.manual ? <><span className="badge b-amber" data-att-manual={ev.id}>{'يدوي'}</span><div data-att-reason={ev.id} style={{ fontSize: 11.5, marginTop: 3 }}><span>{'السبب:'}</span> <span data-noi18n>{ev.reason || '—'}</span></div></> : <span className="badge b-mint">{ev.via === 'badge' ? 'بطاقة + رقم (خادم)' : 'رقم (خادم)'}</span>)
+                      : <><span className="badge b-dim">{ev.via === 'badge' ? 'بطاقة QR' : 'PIN'}</span>{ev.pre && <span className="badge b-dim" data-att-pre={ev.id} title={'سُجّل قبل تفعيل التحقق في الخادم'} style={{ marginInlineStart: 4 }}>{'قبل التحقق'}</span>}</>}</td>
                     <td>
                       {ev.withinGeofence === true && <span className="badge b-mint">ضمن النطاق</span>}
                       {ev.withinGeofence === false && <span className="badge b-rose">خارج النطاق ({ev.distanceMeters}م)</span>}
                       {ev.withinGeofence == null && <span className="badge b-dim">—</span>}
                     </td>
-                    {canFixLog && <td>{(() => { const held = heldOf('attendanceEvents', ev); return <button className="btn sm gh" style={{ minHeight: 44, minWidth: 44, ...(held ? { opacity: 0.45, cursor: 'not-allowed' } : {}) }} title={held || 'حذف حدث خاطئ'} aria-label={held || 'حذف حدث خاطئ'} aria-disabled={held ? 'true' : undefined} data-att-del={ev.id} onClick={() => delEvent(ev)}><Trash2 size={13} /></button>; })()}</td>}
+                    {canFixLog && (ev.srv || ev.pre) && <td>{ev.srv && srvFixOk(ev.branchId) ? <button className="btn sm gh" style={{ minHeight: 44, minWidth: 44 }} title={'إلغاء بسبب (عبر الخادم)'} aria-label={'إلغاء بسبب (عبر الخادم)'} data-att-void={ev.id} onClick={() => srvVoid(ev)}><Trash2 size={13} /></button> : <span className="badge b-dim">—</span>}</td>}
+                    {canFixLog && !ev.srv && !ev.pre && <td>{(() => { const held = heldOf('attendanceEvents', ev); return <button className="btn sm gh" style={{ minHeight: 44, minWidth: 44, ...(held ? { opacity: 0.45, cursor: 'not-allowed' } : {}) }} title={held || 'حذف حدث خاطئ'} aria-label={held || 'حذف حدث خاطئ'} aria-disabled={held ? 'true' : undefined} data-att-del={ev.id} onClick={() => delEvent(ev)}><Trash2 size={13} /></button>; })()}</td>}
                   </tr>
                 ))}
                 {logRows.length === 0 && <tr><td colSpan={canFixLog ? 7 : 6}><div className="empty">لا توجد سجلات حضور ضمن هذه الفلاتر.</div></td></tr>}
@@ -391,6 +430,19 @@ export function Attendance({ org, ops, me, myBranches, commit, say }) {
         </Modal>
       )}
 
+      {voidFor && (
+        <Modal title={'إلغاء حدث حضور بسبب (عبر الخادم)'} icon={Trash2} onClose={() => { if (!voidBusy) setVoidFor(null); }}
+          foot={<><button className="btn gh" style={{ minHeight: 44 }} onClick={() => setVoidFor(null)} disabled={voidBusy}>{'إلغاء'}</button>
+            <button className="btn pri" style={{ minHeight: 44 }} data-att-void-ok disabled={voidBusy} onClick={srvVoidGo}><Trash2 size={14} />{'إلغاء الحدث'}</button></>}>
+          <div data-att-void-form="1" style={{ display: 'grid', gap: 10 }}>
+            <div style={{ fontSize: 13 }}><span className={'badge ' + (voidFor.type === 'in' ? 'b-mint' : 'b-amber')}>{voidFor.type === 'in' ? 'حضور' : 'انصراف'}</span> <span data-noi18n>{voidFor.employeeName}</span> · <span className="num">{arDT(voidFor.at)}</span></div>
+            <div className="note">{'إلغاء ظاهر — لا حذف. يبقى الحدث في السجل ملغًى مع السبب واسمك.'}</div>
+            <Field label="سبب الإلغاء (إلزامي)"><input className="inp" autoFocus value={voidWhy} maxLength={300} aria-invalid={voidErr ? 'true' : undefined} aria-describedby="att-void-err"
+              onChange={e => { setVoidErr(''); setVoidWhy(e.target.value); }} onKeyDown={e => { if (e.key === 'Enter') srvVoidGo(); }} /></Field>
+            {voidErr && <div id="att-void-err" role="alert" data-att-void-err style={{ color: 'var(--rose)', fontWeight: 700, fontSize: 12.5 }}><XCircle size={14} /> {voidErr}</div>}
+          </div>
+        </Modal>
+      )}
       {askFor && (
         <Modal title="تسجيل خروج للوردية المفتوحة أم بدء وردية جديدة؟" icon={Clock} onClose={closeAsk}
           foot={<button className="btn gh" style={{ minHeight: 44 }} autoFocus onClick={closeAsk} data-att-ask-cancel>إلغاء</button>}>

@@ -1,6 +1,14 @@
 {
   "indexes": [
     {
+      "collectionGroup": "att_ev",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "branchId", "order": "ASCENDING" },
+        { "fieldPath": "atMs", "order": "ASCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "qr_feedback",
       "queryScope": "COLLECTION",
       "fields": [

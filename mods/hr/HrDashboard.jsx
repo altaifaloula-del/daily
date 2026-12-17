@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { FileBarChart, Printer, Download, LayoutDashboard, Fingerprint, Coins, CheckCircle2, TrendingUp, BarChart3 } from 'lucide-react';
 import { ResponsiveContainer, BarChart, CartesianGrid, XAxis, YAxis, Tooltip, Bar } from 'recharts';
 import { Kpi, chartTone, hrAttendanceDetail, hrEmpStats, hrScoreFor, makeXlsx, money, printA4, attToday } from '../../App.jsx';
+import { attHold } from '../../App.jsx';   // v56.341 (الجولة 2، م3): تحذير ظاهر عند تعذّر قراءة الحضور عبر الخادم
 import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
 import { InfoNote } from '../ui/InfoTip.jsx';
 import { rwFinalAmt } from '../../hr-sign.js';   // v56.262 (H3d، قرار المالك 8): المبلغ المعتمد من السلف المركزية في وضع الفصل   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
@@ -53,8 +54,8 @@ export function HrDashboard({ org, ops, me, myBranches, say, setTab }) {
   const attRows = repBranches.flatMap(b => empsOf(b.id).map(e => ({ e, b, ...hrAttendanceDetail(org, ops, e, from, to) })));
   // v27.4 — أعمدة «الحضور الفعلي» (بلا اعتماد على الجدولة) أولًا، ثم أعمدة الالتزام بالوردية المجدولة
   const hoursOf = (m) => m > 0 ? Math.round(m / 6) / 10 : 0;   // دقائق ⇒ ساعات بمنزلة عشرية
-  const attHead = ['الموظف', 'الفرع', 'أيام حضور فعلي', 'ساعات فعلية', 'دخول بلا انصراف', 'أيام مجدولة', 'حضور مقابل الوردية', 'في الوقت', 'تأخير (مرات)', 'دقائق التأخير', 'غياب', 'انصراف مبكر (مرات)', 'دقائق مبكرة', 'بلا انصراف (مجدول)', 'نسبة الحضور في الوقت %', 'ورديات للمراجعة (أكثر من 12 ساعة)'];
-  const attLine = (r) => [r.e.name, r.b.name, r.actualDays, hoursOf(r.workedMinutes), r.openDays, r.scheduled, r.present, r.onTime, r.late, r.lateMinutes, r.absent, r.early, r.earlyMinutes, r.noCheckout, pct(r.onTime, r.scheduled) == null ? '' : pct(r.onTime, r.scheduled), r.review || 0];
+  const attHead = ['الموظف', 'الفرع', 'أيام حضور فعلي', 'ساعات فعلية', 'دخول بلا انصراف', 'أيام مجدولة', 'حضور مقابل الوردية', 'في الوقت', 'تأخير (مرات)', 'دقائق التأخير', 'غياب', 'انصراف مبكر (مرات)', 'دقائق مبكرة', 'بلا انصراف (مجدول)', 'نسبة الحضور في الوقت %', 'ورديات للمراجعة (أكثر من 12 ساعة)', 'أيام فيها إدخال يدوي'];
+  const attLine = (r) => [r.e.name, r.b.name, r.actualDays, hoursOf(r.workedMinutes), r.openDays, r.scheduled, r.present, r.onTime, r.late, r.lateMinutes, r.absent, r.early, r.earlyMinutes, r.noCheckout, pct(r.onTime, r.scheduled) == null ? '' : pct(r.onTime, r.scheduled), r.review || 0, r.manual || 0];
   // === 3) تقرير المكافآت والجزاءات والنقاط ===
   const rwRows = repBranches.flatMap(b => empsOf(b.id).map(e => {
     const reqs = (ops.rewardRequests || []).filter(r => r.employeeId === e.id && r.month === ym);
@@ -164,12 +165,14 @@ export function HrDashboard({ org, ops, me, myBranches, say, setTab }) {
       {view === 'attendance' && (
         <div className="card">
           <ToolBar title="تقرير الحضور الشهري" head={attHead} lines={attRows.map(attLine)} fileName="تقرير_الحضور" />
+          {repBranches.map(b => ({ b, why: attHold(b.id) })).filter(x => x.why).map(x => <div key={x.b.id} className="note" role="alert" data-hrd-hold={x.b.id} style={{ borderColor: 'var(--rose)', color: 'var(--rose)', fontWeight: 700 }}><span data-noi18n>{x.b.name}</span>: {x.why}</div>)}
           <InfoNote t="مقارنة الفروع" className="note" style={{ marginBottom: 8 }}>الأعمدة الأولى «الحضور الفعلي» (أيام الحضور والساعات) تُحسب من البصمات مباشرة وتعمل بلا ورديات. أعمدة «مقابل الوردية» (حضور/تأخير/غياب/نسبة) لا تُحسب إلا لموظف له ورديات مُعيَّنة في «محرّك الورديات» — تبقى صفرًا لمن لا وردية له.</InfoNote>
           <div className="tw">
             <table className="tb">
               <thead><tr>{attHead.map(h => <th key={h}>{h}</th>)}</tr></thead>
               <tbody>
-                {attRows.map(r => { const l = attLine(r); return <tr key={r.e.id}>{l.map((c, i) => <td key={i} className={i > 1 ? 'num' : ''} style={i === 0 ? { fontWeight: 600, fontSize: 12.5 } : {}}>{c === '' ? '—' : c}</td>)}</tr>; })}
+                {attRows.map(r => { const l = attLine(r); return <tr key={r.e.id}>{l.map((c, i) => <td key={i} className={i > 1 ? 'num' : ''} style={i === 0 ? { fontWeight: 600, fontSize: 12.5 } : {}}>{c === '' ? '—' : c}
+                  {i === 0 && r.manual > 0 && <div data-hrd-manual={r.e.id} style={{ fontWeight: 400, fontSize: 11.5, marginTop: 3 }}><span className="badge b-amber">{'يدوي'}</span>{(r.manualDays || []).map(m => <div key={m.day}><span className="num">{m.day}</span> — <span>{'السبب:'}</span> <span data-noi18n>{m.reason || '—'}</span></div>)}</div>}</td>)}</tr>; })}
                 {attRows.length === 0 && <tr><td colSpan={attHead.length}><div className="empty">لا يوجد موظفون نشطون.</div></td></tr>}
               </tbody>
             </table>

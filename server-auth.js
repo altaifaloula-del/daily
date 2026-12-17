@@ -97,7 +97,8 @@ export function createVerifier({ T, fetchImpl = fetch, headers = (x) => x || {},
         const pf = ((await sp.json()) || {}).fields || {};
         const roles = ((pf.roles && pf.roles.arrayValue && pf.roles.arrayValue.values) || []).map(v => v.stringValue);
         let need = roles.includes(role);
-        if (!need && pf.admins && pf.admins.booleanValue === true) {
+        // v56.341 ش1/ش11: حساب «كشك الحضور» ليس مديرًا أبدًا (القواعد isAdmin/admOf تستثنيه) — لا تُقرأ قائمة المدراء له (لا يقرؤها، ولا تُكشف له)
+        if (!need && role !== 'kiosk' && pf.admins && pf.admins.booleanValue === true) {
           const ad = await fetchImpl(base + 'admins', auth);
           if (!ad.ok) return no('admins-read-' + ad.status);
           const emails = ((((await ad.json()) || {}).fields || {}).emails || {}).arrayValue || {};
@@ -115,6 +116,39 @@ export function createVerifier({ T, fetchImpl = fetch, headers = (x) => x || {},
     cache.set(idToken, { user, exp: now() + ttlMs });
     if (cache.size > 1000) cache.delete(cache.keys().next().value);
     return user;
+  };
+}
+
+/** v56.341 (R1 م2، ش2): حساب «كشك الحضور» (role 'kiosk') يُرفض في كل مسار /api إلا البصمة وقائمة موظفي فرعه.
+ *  المسار يُطبَّع (أحرف صغيرة، بلا شرطة أخيرة، بلا استعلام) لأن Express يطابق المسارات بلا حساسية لحالة الأحرف وبشرطة أخيرة اختيارية. */
+export const KIOSK_PATHS = Object.freeze(['/api/att/roster', '/api/att/punch']);
+export function kioskPathOk(url) {
+  const p = String(url || '').split('?')[0].split('#')[0].toLowerCase().replace(/\/+$/, '');
+  return KIOSK_PATHS.includes(p);
+}
+/** بوابة العضوية (requireMember في server.js): التحقق من الرمز ثم رفض الكشك خارج مساريه. verify = createVerifier(...) */
+export function memberGate({ verify, fbReady, isProd, log = console }) {
+  return async function requireMember(req, res, next) {
+    if (!fbReady) {
+      // بلا Firebase لا توجد هوية للتحقق منها — يُسمح فقط في التطوير المحلي
+      if (isProd) return res.status(503).json({ error: 'إعدادات Firebase غير مضبوطة على الخادم (FIREBASE_API_KEY)' });
+      req.user = { email: 'local-dev', tenant: 'default' };
+      return next();
+    }
+    const m = /^Bearer\s+(.+)$/i.exec(String(req.headers.authorization || ''));
+    if (!m) return res.status(401).json({ error: 'يلزم تسجيل الدخول' });
+    try {
+      const info = {};
+      const user = await verify(m[1].trim(), info);
+      if (!user) return res.status(403).json({ error: denyText(info.why), code: 'deny-' + (info.why || 'unknown') });
+      if (user.blocked === 'mfa') return res.status(403).json({ error: 'يلزم الدخول بخطوتين لهذا الحساب — سجّل الخروج ثم ادخل برمز تطبيق المصادقة', code: 'mfa-required' });
+      if (user.role === 'kiosk' && !kioskPathOk(req.originalUrl || req.url)) return res.status(403).json({ error: 'حساب كشك الحضور لا يملك هذه العملية', code: 'kiosk-only' });
+      req.user = user;
+      next();
+    } catch (e) {
+      log.error('auth check failed', e);
+      res.status(502).json({ error: 'تعذّر التحقق من الهوية' });
+    }
   };
 }
 

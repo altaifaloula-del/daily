@@ -237,3 +237,4 @@ node scripts/reserve-version.mjs "موضوع العمل"
 | v56.333 | ملغى (أُعيد الترقيم بعد main v56.337) | claude/po-merge-invoice | دمج عدة أوامر شراء لنفس المورد في فاتورة واحدة (بدل v56.328 الذي سبقه main v56.330) |
 | v56.339 | محجوز | claude/po-merge-invoice | دمج أوامر الشراء في فاتورة واحدة (إعادة ترقيم 514) |
 | v56.340 | محجوز | claude/doc-codes | رموز ترقيم MISC/BILL/INV (بدل v56.338) |
+| v56.341 | محجوز | claude/att-server-p2 | attendance server-verified punch (R1 phase 2) |

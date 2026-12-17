@@ -87,6 +87,9 @@ test('المسار الكامل: رمز من صاحب صلاحية الروات�
   assert.equal((await A.post('/api/hr/sign/code', 'cash@x.sa|mfa', { employeeId: 'e1' })).status, 403, 'الكاشير لا يصدر رمزًا');
   const c = await A.post('/api/hr/sign/code', 'hr@x.sa|mfa', { employeeId: 'e1' }); assert.equal(c.status, 200); assert.equal(c.cc, 'no-store');
   assert.equal((await A.post('/api/hr/sign/enroll', 'cash@x.sa', { branchId: 'b1', employeeId: 'e1', code: c.j.code, pin: '111222' })).status, 422, 'رقم الحضور مرفوض');
+  // v56.341 J1أ: مطابقة رقم الحضور تستهلك الرمز (لا استكشاف مجاني) — رمز جديد
+  assert.equal((await A.post('/api/hr/sign/enroll', 'cash@x.sa', { branchId: 'b1', employeeId: 'e1', code: c.j.code, pin: '483920' })).status, 403, 'الرمز استُهلك بالمطابقة');
+  const c1 = await A.post('/api/hr/sign/code', 'hr@x.sa|mfa', { employeeId: 'e1' }); c.j.code = c1.j.code;
   assert.equal((await A.post('/api/hr/sign/enroll', 'cash2@x.sa', { branchId: 'b1', employeeId: 'e1', code: c.j.code, pin: '483920' })).status, 403, 'كاشير فرع آخر');
   assert.equal((await A.post('/api/hr/sign/enroll', 'cash@x.sa', { branchId: 'b1', employeeId: 'e1', code: c.j.code, pin: '483920' })).status, 200);
   assert.equal((await A.post('/api/hr/sign/enroll', 'cash@x.sa', { branchId: 'b1', employeeId: 'e1', code: c.j.code, pin: '583920' })).status, 403, 'الرمز لمرة واحدة');
@@ -100,7 +103,7 @@ test('المسار الكامل: رمز من صاحب صلاحية الروات�
   assert.equal(typeof d.sig, 'string', 'مسار التوقيع نصًا');
   assert.equal(d.seal, sealOf(slipCanon({ ...d, status: 'pending' }, { decl: d.decl, sig: JSON.parse(d.sig), signedAt: d.signedAt, nonce: d.nonce }), keysOf(SECRET)), 'الختم يطابق المحتوى');
   assert.equal((await A.post('/api/hr/sign/commit', 'cash@x.sa', { ticket: o.j.ticket, docId: 's1', sig: { s: [[1, 2]] } })).status, 409, 'لا توقيع مرتين');
-  assert.deepEqual(A.store.L.map(x => x.kind), ['code', 'enroll', 'open', 'sign'], 'سجل إضافي لكل حدث');
+  assert.deepEqual(A.store.L.map(x => x.kind), ['code', 'enroll-attmatch', 'code', 'enroll', 'open', 'sign'], 'سجل إضافي لكل حدث');
   A.close();
 });
 

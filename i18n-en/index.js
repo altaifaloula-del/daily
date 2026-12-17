@@ -167,6 +167,8 @@ import * as P155 from './b145-doc-codes.js';   // v56.338 الرموز المو�
 parts.push(P155);
 import * as P130 from './b105-att-watch.js';   // v56.337 مؤشرات الحضور قبل اعتماد الرواتب (R1 المرحلة 1) (b105/P130)
 parts.push(P130);
+import * as P131 from './b106-att-srv.js';   // v56.341 الحضور المتحقق منه في الخادم (R1 المرحلة 2) (b106/P131)
+parts.push(P131);
 import * as P141 from './b131-po-merge.js';   // v56.328 دمج عدة أوامر شراء لنفس المورد في فاتورة واحدة + تنبيه الفاتورة بلا أمر شراء مستلم
 parts.push(P141);
 const D = {};
