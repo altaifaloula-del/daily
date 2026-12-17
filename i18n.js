@@ -2609,6 +2609,7 @@ let CUR_FX = null;   // { undo, text } من cur-sym.js — يُحقن من App.j
 export const setTrCur = (undo, text) => { CUR_FX = undo && text ? { undo, text } : null; };
 export function trWord(t) {
   if (!t || !CUR_FX || !t.includes('\u20C1')) return trWord0(t);
+  const raw = trWord0(t); if (raw != null) return raw;   // نص فيه الرمز أصلًا (شرح المفتاح) — يُترجم كما هو
   const v = trWord0(CUR_FX.undo(t));
   return v == null ? null : CUR_FX.text(v, { en: true });
 }
