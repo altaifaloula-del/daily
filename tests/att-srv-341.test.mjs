@@ -746,7 +746,7 @@ test('ACC-3a (الجولة 4): بعد الإطفاء تبقى أحداث الخ�
   // للقراءة فقط: لا تُكتب في ملف الفرع ولا تُنسخ إلى ops_rec، وإعادة الضم لا تكرّرها
   assert.deepEqual(E.attSrvStrip(j).attendanceEvents, file); assert.equal('_attPast' in E.attSrvStrip(j), false);
   assert.deepEqual(E.attSrvPlain(j).attendanceEvents, file);
-  assert.equal(E.attJoin('b1', j).attendanceEvents.length, j.attendanceEvents.length, 'لا تكرار');
+  assert.equal(E.attJoin('b1', j, true).attendanceEvents.length, j.attendanceEvents.length, 'لا تكرار');
   // بلا تحميل (تعذّر القراءة) ⇒ الحجب قائم ومعلَّم ناقصًا
   E.attSrvSetForTest(mode, {}, {}); assert.equal(E.attJoin('b1', { attendanceEvents: file })._attMissing, true);
   E.attSrvSetForTest(null, {}, {});
@@ -768,7 +768,7 @@ test('الجولة 5 S2: انصراف محقون في ملف الفرع 21:00 د
   assert.equal(j.attendanceEvents.some(x => x.id === 'x1'), false, 'المحقون خارج الأرقام');
   // لا يُحذف من الملف عند الكتابة (يُعاد كما كان — الكشف لا الحذف)
   assert.deepEqual(E.attSrvStrip(j).attendanceEvents.map(x => x.id).sort(), ['p1', 'p2', 'x1']); assert.equal('_attPastHid' in E.attSrvStrip(j), false);
-  assert.equal(E.attJoin('b1', j).attendanceEvents.length, j.attendanceEvents.length, 'إعادة الضم لا تُرجع المحقون ولا تكرّر');
+  assert.equal(E.attJoin('b1', j, true).attendanceEvents.length, j.attendanceEvents.length, 'إعادة الضم لا تُرجع المحقون ولا تكرّر');
   assert.equal(E.attHold('b1'), '');
 });
 
@@ -811,4 +811,74 @@ test('الجولة 5: الفرع المُطفأ يقرأ لقطة att_pre مع �
   E.attSrvSetForTest(R5_MODE, {}, {}); F = fakeFs(R5_SRV(), R5_FP); assert.equal(await E.attEvFetch(F.c, 'b1'), true);
   assert.equal(E.attHold('b1'), '');
   E.attSrvSetForTest(null, {}, {});
+});
+
+// ===== الجولة 6 (المدقق الأمني المستقل على 5b307448 — FAIL): المستبعد بعد الإطفاء لا يُحذف من الملف عند الحفظ، ولا يُهرَّب من الملف، ولا يُستبعد بصمت =====
+const R6_INJ = { id: 'x1', branchId: 'b1', employeeId: 'e1', type: 'out', at: '2026-11-20T21:00:00+03:00' };
+const r6Keys = (d) => Object.keys(d || {}).filter(k => k.startsWith('_'));
+test('الجولة 6 (1): المسار الكامل للحفظ — attJoin ثم composeOps ثم تعديل عمود آخر ثم splitOps ثم brAttDoc (مسار brWrite) يُبقي المستبعد x1 في الملف المكتوب كما كان', () => {
+  for (const fp of [R5_FP, null]) {   // باللقطة، وبلا لقطة (فشل مغلق: كل ما في النافذة مستبعد)
+    E.attSrvSetForTest(R5_MODE, { b1: R5_SRV() }, { b1: fp });
+    const file = [...R5_PRE, R6_INJ], prev = E.attJoin('b1', { attendanceEvents: file, rev: 3 });
+    assert.equal(prev.attendanceEvents.some(x => x.id === 'x1'), false, 'خارج الأرقام');
+    const latest = E.composeOps({}, { b1: prev }), next = JSON.parse(JSON.stringify(latest));
+    next.cashCounts = [{ id: 'c1', branchId: 'b1' }];   // حفظ لا يمس الحضور
+    const { br } = E.splitOps(next, ['b1']);
+    const w = E.brAttDoc({ ...br.b1, rev: 4, wtag: 'w' }, prev);
+    const ids = w.attendanceEvents.map(x => x.id).sort();
+    assert.ok(ids.includes('x1'), 'x1 باقٍ في المستند المكتوب (fp=' + (fp ? 'لقطة' : 'null') + ')');
+    assert.deepEqual(w.attendanceEvents.find(x => x.id === 'x1'), R6_INJ, 'كما كان حرفيًا');
+    assert.deepEqual(ids, file.map(x => x.id).sort(), 'لا حدث خادم ولا تكرار');
+    assert.deepEqual(r6Keys(w), [], 'لا مفتاح _ يُكتب'); assert.equal(w.cashCounts.length, 1);
+    // حذف حدث ظاهر (خارج النافذة) ما زال يعمل، والمستبعد باقٍ
+    const n2 = JSON.parse(JSON.stringify(latest)); n2.attendanceEvents = n2.attendanceEvents.filter(x => x.id !== 'p2');
+    const w2 = E.brAttDoc({ ...E.splitOps(n2, ['b1']).br.b1, rev: 4 }, prev);
+    assert.deepEqual(w2.attendanceEvents.map(x => x.id).sort(), ['p1', 'x1']);
+  }
+  E.attSrvSetForTest(null, {}, {});
+});
+
+test('الجولة 6 (2): حقل _attPastHid المخزّن في ملف الفرع لا يُحسب حدثًا ولا يُكتب، وإعادة الضم لا تكرّر بالمعرّف', () => {
+  E.attSrvSetForTest(R5_MODE, { b1: [] }, { b1: R5_FP });
+  const z9 = { id: 'z9', branchId: 'b1', employeeId: 'e1', type: 'in', at: '2026-12-10T08:00:00+03:00' };   // بعد الإطفاء — كان سيُقبل لو عُدّ
+  const sm = E.attJoin('b1', { attendanceEvents: R5_PRE, _attPastHid: [z9, z9], _attPast: true });
+  assert.deepEqual(sm.attendanceEvents.map(x => x.id).sort(), ['p1', 'p2'], 'المهرَّب لا يدخل الأرقام');
+  assert.deepEqual(sm._attPastHid, [], 'ولا يُعامل مستبعدًا');
+  const w = E.brAttDoc({ ...E.splitOps(E.composeOps({}, { b1: sm }), ['b1']).br.b1 }, sm);
+  assert.deepEqual(w.attendanceEvents.map(x => x.id).sort(), ['p1', 'p2']); assert.deepEqual(r6Keys(w), []);
+  // إعادة الضم (المخبأ بعد وصول أحداث الخادم): المستبعد في الذاكرة يُستعاد مرة واحدة ولو تكرر
+  const j = E.attJoin('b1', { attendanceEvents: [...R5_PRE, R6_INJ] });
+  const rj = E.attJoin('b1', { ...j, _attPastHid: [...j._attPastHid, ...j._attPastHid, { ...R5_PRE[0] }] }, true);
+  assert.deepEqual(rj._attPastHid.map(x => x.id), ['x1'], 'بلا تكرار');
+  assert.deepEqual(rj.attendanceEvents.map(x => x.id).sort(), ['p1', 'p2'], 'p1 مرة واحدة');
+  // إعادة الضم بعد وصول اللقطة: ما استُبعد لغيابها يعود إلى الأرقام
+  E.attSrvSetForTest(R5_MODE, { b1: [] }, { b1: null });
+  const j0 = E.attJoin('b1', { attendanceEvents: [...R5_PRE, { id: 'n1', branchId: 'b1', employeeId: 'e1', type: 'in', at: '2026-11-03T08:00:00+03:00' }] });
+  E.attSrvSetForTest(R5_MODE, { b1: [] }, { b1: R5_FP + ',' + A.attPreFp({ id: 'n1', branchId: 'b1', employeeId: 'e1', type: 'in', at: '2026-11-03T08:00:00+03:00' }) });
+  assert.ok(E.attJoin('b1', j0, true).attendanceEvents.some(x => x.id === 'n1'));
+  E.attSrvSetForTest(null, {}, {});
+});
+
+test('الجولة 6 (3): attSrvStrip لا يُسقط مستبعدًا بلا معرّف، ولا مستبعدًا يشارك حدثًا ظاهرًا معرّفه إلا إن كان هو نفسه', () => {
+  const vis = { branchId: 'b1', employeeId: 'e1', type: 'in', at: '2026-12-05T08:00:00+03:00' }, hidNoId = { branchId: 'b1', employeeId: 'e1', type: 'out', at: '2026-11-20T21:00:00+03:00' };
+  assert.equal(E.attSrvStrip({ attendanceEvents: [vis], _attPastHid: [hidNoId] }).attendanceEvents.length, 2, 'بلا معرّف');
+  const same = { id: 'k1', branchId: 'b1', employeeId: 'e1', type: 'in', at: '2026-11-20T08:00:00+03:00' }, other = { ...same, at: '2026-11-20T07:00:00+03:00' };
+  assert.equal(E.attSrvStrip({ attendanceEvents: [same], _attPastHid: [other] }).attendanceEvents.length, 2, 'معرّف مشترك وبصمة مختلفة ⇒ يبقى');
+  assert.equal(E.attSrvStrip({ attendanceEvents: [same], _attPastHid: [{ ...same }] }).attendanceEvents.length, 1, 'هو نفسه ⇒ مرة واحدة');
+});
+
+test('الجولة 6 (4): عدّاد المستبعد بعد الإطفاء ظاهر (attPastHidOf)، والحفظ يرفض إدخالًا جديدًا أو تعديلًا داخل نافذة التفعيل لفرع مُطفأ', () => {
+  E.attSrvSetForTest(R5_MODE, { b1: [] }, { b1: R5_FP });
+  assert.equal(E.attPastHidOf('b1'), 0);
+  E.attJoin('b1', { attendanceEvents: [...R5_PRE, R6_INJ, { ...R6_INJ, id: 'x2', at: '2026-11-21T21:00:00+03:00' }] });
+  assert.equal(E.attPastHidOf('b1'), 2);
+  E.attSrvSetForTest(null, {}, {}); assert.equal(E.attPastHidOf('b1'), 0, 'المطفأ افتراضيًا: لا عدّاد');
+  const P = A.attPastMap(R5_MODE), latest = { attendanceEvents: [...R5_PRE] };
+  assert.deepEqual(A.attPastAddBlock(latest, { attendanceEvents: [R6_INJ, ...R5_PRE] }, P), ['b1'], 'إدخال جديد داخل النافذة');
+  assert.deepEqual(A.attPastAddBlock(latest, { attendanceEvents: [{ ...R5_PRE[0], at: '2026-11-05T08:00:00+03:00' }, R5_PRE[1]] }, P), ['b1'], 'تعديل حدث إلى داخل النافذة');
+  assert.deepEqual(A.attPastAddBlock(latest, { attendanceEvents: [{ ...R6_INJ, at: '2026-12-05T21:00:00+03:00' }, ...R5_PRE] }, P), [], 'بعد الإطفاء مسموح');
+  assert.deepEqual(A.attPastAddBlock(latest, { attendanceEvents: [R5_PRE[0]] }, P), [], 'الحذف ليس إدخالًا (حارس hrDelBlock مستقل)');
+  assert.deepEqual(A.attPastAddBlock(latest, { attendanceEvents: [R6_INJ] }, new Map()), [], 'بلا فرع مُطفأ ⇒ كما كان');
+  assert.deepEqual(A.attPastAddBlock(latest, { attendanceEvents: [{ ...R6_INJ, branchId: 'b2' }] }, P), [], 'فرع آخر');
+  assert.ok(A.ATT_PAST_ADD_MSG.length > 10);
 });

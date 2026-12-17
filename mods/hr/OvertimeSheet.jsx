@@ -5,7 +5,7 @@ import { Kpi, LOCK_MSG, ROLES, defaultHrPolicies, makeXlsx, money, nowISO, otFro
 import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
 import { fiHeld, fiVoided, FI_MONTH_MSG } from '../../App.jsx';   // v56.79 قرار المالك O1: الخصم/الإضافي/المكافأة يثبت بصرف رواتب شهره
 import { attToday } from '../../App.jsx';
-import { attHold, attGoneOf, attSrvOn } from '../../App.jsx';   // v56.341 (الجولة 2، ش5/ش6/م3): حجب الاعتماد عند تعذّر قراءة الحضور عبر الخادم، وتنبيه تغيّر تاريخ ما قبل التفعيل
+import { attHold, attGoneOf, attSrvOn, attPastHidOf } from '../../App.jsx';   // v56.341 (الجولة 2، ش5/ش6/م3): حجب الاعتماد عند تعذّر قراءة الحضور عبر الخادم، وتنبيه تغيّر تاريخ ما قبل التفعيل
 /** D8: صيغة العدد مع «يوم» */
 const dayWord = (n) => n === 1 ? 'يوم واحد' : n === 2 ? 'يومان' : n >= 3 && n <= 10 ? n + ' أيام' : n + ' يومًا';   // v56.87: شهر الرياض افتراضيًا (كشهر الوردية attMonth)
 
@@ -39,6 +39,7 @@ export function OvertimeSheet({ org, ops, me, myBranches, scoped, commit, commit
   // ش5/م3: فرع تعذّرت قراءة وضعه أو أحداثه من الخادم ⇒ لا اعتماد (الأرقام قد تكون ناقصة أو من ملف لا يُوثق به)
   const holds = brs.filter(b => (!bf || b.id === bf)).map(b => ({ b, why: attHold(b.id) })).filter(x => x.why);
   const goneL = brs.filter(b => (!bf || b.id === bf) && attSrvOn(b.id) && attGoneOf(b.id) > 0).map(b => ({ b, n: attGoneOf(b.id) }));
+  const pastHidL = brs.filter(b => (!bf || b.id === bf) && !attSrvOn(b.id) && !attHold(b.id) && attPastHidOf(b.id) > 0).map(b => ({ b, n: attPastHidOf(b.id) }));   // الجولة 6: لا استبعاد صامت بعد الإطفاء
   const heldIds = new Set(holds.map(x => x.b.id));
   const dirty = rows.some(r => !r.isPosted ? r.hours > 0 : (Math.abs(r.hours - r.postedH) > 0.001 || Math.abs(r.amount - r.postedAmt) > 0.005));
   const brName = (id) => ((org.branches || []).find(b => b.id === id) || {}).name || '';
@@ -92,6 +93,9 @@ export function OvertimeSheet({ org, ops, me, myBranches, scoped, commit, commit
       {goneL.map(x => <div key={x.b.id} className="card" role="alert" data-ot-pre-gone={x.b.id} style={{ padding: 12, border: '1px solid var(--rose)' }}>
         <b style={{ color: 'var(--rose)' }}><AlertTriangle size={15} /> {'تنبيه: أحداث حضور من قبل التفعيل تغيّرت أو حُذفت في ملف الفرع'}</b>
         <div style={{ fontSize: 12.5, marginTop: 4 }}><span data-noi18n>{x.b.name}</span> — <span>{'عدد الأحداث:'}</span> <span className="num">{x.n}</span> — <span>{'لا تدخل الرواتب (تُستبعد) — راجعها مع المركز.'}</span></div></div>)}
+      {pastHidL.map(x => <div key={x.b.id} className="card" role="alert" data-ot-past-hid={x.b.id} style={{ padding: 12, border: '1px solid var(--rose)' }}>
+        <b style={{ color: 'var(--rose)' }}><AlertTriangle size={15} /> {'تنبيه: أحداث حضور في ملف الفرع داخل فترة تفعيل الحضور عبر الخادم أُضيفت أو عُدّلت بعد التفعيل'}</b>
+        <div style={{ fontSize: 12.5, marginTop: 4 }}><span data-noi18n>{x.b.name}</span> — <span>{'عدد الأحداث:'}</span> <span className="num">{x.n}</span> — <span>{'لا تدخل الرواتب (تُستبعد) وتبقى في الملف كما هي — راجعها مع المركز.'}</span></div></div>)}
       {!pol.overtimeEnabled && <div className="note">⚠ احتساب العمل الإضافي غير مفعّل في سياسات الموارد البشرية — المسير يعمل للمراجعة والإعداد، وفعّله من «السياسات والأدوار».</div>}
       <div className="grid g4">
         <Kpi label="ساعات الإضافي" value={String(totH)} sub={rows.filter(r => r.hours > 0).length + ' موظف'} icon={Clock} color="#D9A83E" />

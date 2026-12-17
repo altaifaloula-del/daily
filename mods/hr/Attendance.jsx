@@ -6,7 +6,7 @@ import { tbCss, tenantBrand } from '../../App.jsx';   // v56.0 ألوان مست
 import { attDay, attToday, attNextType, attKioskPlan, attLongOuts, hrCentralOf, hrDelHeld, hrDelHeldFn } from '../../App.jsx';   // v56.83 قرارا المالك (3) اليوم المحلي و(4) لا حذف بعد ترحيل رواتب الشهر أو تجميده
 import { InfoNote } from '../ui/InfoTip.jsx';
 import { HR_PIN_WRITERS } from '../../App.jsx';
-import { attSrvOn, attSrvApi, attHold, attGoneOf } from '../../App.jsx';
+import { attSrvOn, attSrvApi, attHold, attGoneOf, attPastHidOf } from '../../App.jsx';
 import { attAdminKioskTest } from '../../att-srv.js';
 import { XCircle, AlertTriangle } from 'lucide-react';   // v56.341 (R1 م2): الحضور عبر الخادم للفرع المفعّل (platform/attmode)
 import { AttKioskSrv } from './AttKioskSrv.jsx';
@@ -47,6 +47,7 @@ export function Attendance({ org, ops, me, myBranches, commit, say }) {
   // ش6 وش5/م3: تنبيه ظاهر لمدير الفرع والمركز — أحداث من لقطة التفعيل تغيّرت أو حُذفت في ملف الفرع، أو تعذّرت قراءة الوضع/الأحداث
   const gone = branch && srv ? attGoneOf(branch.id) : 0, hold = branch ? attHold(branch.id) : '';
   const seeAlerts = srvFixOk(branch ? branch.id : '') || scopeAll;
+  const pastHid = branch && !srv && !hold ? attPastHidOf(branch.id) : 0;   // الجولة 6: فرع أُطفئ بعد تفعيل — أحداث في ملفه داخل فترة التفعيل ليست في لقطتها (مستبعدة من الرواتب، باقية في الملف)
 
   // v56.83 (قرار المالك 3): إقران الانصراف بالدخول المفتوح ولو من اليوم السابق — دخول مفتوح خلال 16 ساعة ⇒ «انصراف» (ورديات ما بعد منتصف الليل)
   const nextType = (empId) => attNextType(events, empId);
@@ -283,6 +284,9 @@ export function Attendance({ org, ops, me, myBranches, commit, say }) {
       {gone > 0 && seeAlerts && <div className="card" role="alert" data-att-pre-gone style={{ padding: 12, border: '1px solid var(--rose)' }}>
         <b style={{ color: 'var(--rose)' }}><AlertTriangle size={15} /> {'تنبيه: أحداث حضور من قبل التفعيل تغيّرت أو حُذفت في ملف الفرع'}</b>
         <div style={{ fontSize: 12.5, marginTop: 4 }}><span>{'عدد الأحداث:'}</span> <span className="num">{gone}</span> — <span>{'لا تدخل الرواتب (تُستبعد) — راجعها مع المركز.'}</span></div></div>}
+      {pastHid > 0 && seeAlerts && <div className="card" role="alert" data-att-past-hid style={{ padding: 12, border: '1px solid var(--rose)' }}>
+        <b style={{ color: 'var(--rose)' }}><AlertTriangle size={15} /> {'تنبيه: أحداث حضور في ملف الفرع داخل فترة تفعيل الحضور عبر الخادم أُضيفت أو عُدّلت بعد التفعيل'}</b>
+        <div style={{ fontSize: 12.5, marginTop: 4 }}><span>{'عدد الأحداث:'}</span> <span className="num">{pastHid}</span> — <span>{'لا تدخل الرواتب (تُستبعد) وتبقى في الملف كما هي — راجعها مع المركز.'}</span></div></div>}
       {view === 'kiosk' && branch && srv && (me.role === 'system_admin' && attAdminKioskTest(org)
         ? <AttKioskSrv branchId={branch.id} branchName={branch.name} testMode />
         : <div className="card" data-att-kiosk-only style={{ padding: 16 }}>

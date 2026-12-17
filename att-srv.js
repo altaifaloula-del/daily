@@ -307,6 +307,17 @@ export const attEvCanon = (e) => JSON.stringify(['mzatt:1', String(e.id), String
 export const ATT_VIA_AR = { pin: 'رقم', badge: 'بطاقة + رقم', manual: 'يدوي' };
 
 /** حارس الحفظ في الواجهة: أي تغيير في أحداث حضور فرع مفعّل عبر ملف الفرع يُرفض صراحةً (الكتابة عبر الخادم وحدها) — ⇒ [فروع] */
+/** الجولة 6 (ش6 بعد الإطفاء — لا صمت): حفظ يُدخل إلى ملف فرع مُطفأ بعد تفعيل حدثًا جديدًا (أو معدّلًا) وقته داخل نافذة التفعيل [attEvLoMs، لحظة الإطفاء)
+ *  يُرفض صراحةً — كان سيُستبعد من الأرقام بصمت (ليس في اللقطة، والأشهر مجمّدة). pastMap = attPastMap(...) ⇒ [فروع]. الحذف ليس إدخالًا (حارسه hrDelBlock) */
+export function attPastAddBlock(latest, next, pastMap) {
+  if (!pastMap || !pastMap.size) return [];
+  const A = (latest || {}).attendanceEvents, B = (next || {}).attendanceEvents; if (A === B || !Array.isArray(B)) return [];
+  const had = new Set((A || []).filter(x => x && !x.srv).map(attPreFp)), out = new Set();
+  B.forEach(x => { if (!x || x.srv || !pastMap.has(x.branchId)) return; const p = pastMap.get(x.branchId);
+    if (!attPastOk(x, { at: p.at, since: p.since, off: p.off }) && !had.has(attPreFp(x))) out.add(x.branchId); });   // بلا بصمات ⇒ attPastOk = «خارج النافذة» وحده
+  return [...out];
+}
+export const ATT_PAST_ADD_MSG = 'هذا الفرع أُطفئ بعد تفعيل الحضور عبر الخادم، وتاريخ الحدث داخل فترة التفعيل — لا يُضاف ولا يُعدَّل حدث حضور في تلك الفترة من ملف الفرع (لن يدخل الرواتب). راجع المركز';
 export function attSrvBlock(latest, next, onSet) {
   if (!onSet || !onSet.size) return [];
   const key = (L, b) => JSON.stringify((L || []).filter(x => x && x.branchId === b).map(x => [x.id, x.type, x.at, x.employeeId]).sort());
