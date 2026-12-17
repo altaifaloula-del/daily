@@ -61,9 +61,17 @@ export function filterMatch(row, on, filters) {
   const grps = [...new Set(act.map(f => f.grp || f.id))];
   return grps.every(g => act.filter(f => (f.grp || f.id) === g).some(f => { try { return !!f.test(row); } catch { return false; } }));
 }
+/** v56.333 (طلب المالك 2026-12-16): شارات الحقل الواحد تُجمع بـ«أو» (رقم الأمر 0003 أو 0004 يُظهر الاثنين)، والحقول المختلفة بـ«و»؛
+ *  شارات «أي حقل» (any) تبقى كل واحدة شرطًا مستقلًا (تضييق النص الحر). */
+export function facetGroups(facets) {
+  const out = [], ix = new Map();
+  (facets || []).forEach(fc => { if (!fc) return; const k = !fc.f || fc.f === 'any' ? null : fc.f;
+    if (k === null) { out.push([fc]); return; } let g = ix.get(k); if (!g) { g = []; ix.set(k, g); out.push(g); } g.push(fc); });
+  return out;
+}
 export function applySearch(rows, st, defs) {
-  const S = st || {}, D = defs || {};
-  return (rows || []).filter(r => (S.facets || []).every(fc => facetMatch(r, fc, D.fields)) && filterMatch(r, S.flt, D.filters));
+  const S = st || {}, D = defs || {}, G = facetGroups(S.facets);
+  return (rows || []).filter(r => G.every(g => g.some(fc => facetMatch(r, fc, D.fields))) && filterMatch(r, S.flt, D.filters));
 }
 /** التجميع: by(row) ⇒ { k, ar, en } — المجموعات بترتيب أول ظهور ما لم يُعط order */
 export function groupRows(rows, by, order) {

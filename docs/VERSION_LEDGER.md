@@ -224,6 +224,21 @@ node scripts/reserve-version.mjs "موضوع العمل"
 | v56.319 | محجوز | claude/pos-terminals-v2 | نقطة البيع للمعارض م3: أجهزة الشبكة لكل فرع — بدل v56.304 الذي سبقه الدمج |
 | v56.321 | محجوز | claude/merge-train | قطار دمج: 491 و490 و493 و496 و495 و494 و492 و503 و506 و507 بعد v56.317 |
 | v56.322 | محجوز | claude/act-log-on | سجل النشاط مفعل للجميع افتراضيا (قرار المالك) |
+| v56.327 | محجوز | design/mutawazin-probe-hardening | تقوية مسبار الواجهة وكشف فيض المبالغ وقياس 14 خانة |
 | v56.325 | محجوز | claude/hr-slips-dryrun-1797 | حجب بيانات الموظفين H4: التشغيل التجريبي لأداة النقل من GitHub وعرض تقريره في البطاقة |
+| v56.300 | ملغى (أُعيد الترقيم إلى v56.323) | claude/sales-orders | أمر البيع والتسليم |
+| v56.323 | ملغى (أُعيد الترقيم إلى v56.330) | claude/sales-orders | أوامر البيع والتسليم (بدل v56.300 الذي سبقه main v56.321) |
+| v56.330 | محجوز | claude/sales-orders | أوامر البيع والتسليم (بدل v56.323 الذي سبقه main v56.325) |
+| v56.335 | محجوز | claude/pr-preview | معاينة كاملة لكل طلب دمج على مشروع Firebase تجريبي منفصل |
+| v56.338 | محجوز | claude/doc-codes | رموز ترقيم MISC/BILL/INV |
+| v56.324 | محجوز | claude/att-server-verify | attendance suspicious-indicators report (R1 phase 1) |
+| v56.337 | محجوز | claude/att-server-verify | attendance suspicious-indicators report (R1 phase 1) — بدل v56.324 الذي سبقه الدمج |
+| v56.328 | ملغى (أُعيد الترقيم بعد main v56.330) | claude/po-merge-invoice | دمج عدة أوامر شراء لنفس المورد في فاتورة واحدة |
+| v56.333 | ملغى (أُعيد الترقيم بعد main v56.337) | claude/po-merge-invoice | دمج عدة أوامر شراء لنفس المورد في فاتورة واحدة (بدل v56.328 الذي سبقه main v56.330) |
+| v56.339 | محجوز | claude/po-merge-invoice | دمج أوامر الشراء في فاتورة واحدة (إعادة ترقيم 514) |
+| v56.340 | محجوز | claude/doc-codes | رموز ترقيم MISC/BILL/INV (بدل v56.338) |
+| v56.341 | محجوز | claude/att-server-p2 | attendance server-verified punch (R1 phase 2) |
+| v56.344 | محجوز | claude/doc-codes-2 | اختصار الترقيم ورمز فرع لفواتير نقاط البيع |
+| v56.345 | محجوز | claude/invoice-scan | قراءة الفواتير: QR ضريبي مجاني + PDF والكاميرا للقراءة الذكية |
 | v56.268 | محجوز | claude/mcp-je-controls | AC-7 ضوابط قيد Claude المقترح (المرحلة 1 من خريطة البناء) |
 | v56.331 | محجوز | claude/mcp-je-controls | AC-7 ضوابط قيد Claude المقترح — بدل v56.268 الذي سبقه main |

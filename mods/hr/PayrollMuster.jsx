@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { Users, Wallet, TrendingDown, Landmark, FileText, Printer, Download } from 'lucide-react';
 import { Kpi, makeXlsx, money, payrollRowsOf, printA4, sum, attToday } from '../../App.jsx';
 import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
+import { AttWatchPanel } from './AttWatchPanel.jsx';   // v56.337 R1 المرحلة 1: مؤشرات الحضور (org.attWatch.on، مطفأ افتراضيًا)
 
 export function PayrollMuster({ org, ops, me, myBranches, scoped, say }) {
   const [month, setMonth] = useState(attToday().slice(0, 7));
@@ -47,6 +48,7 @@ export function PayrollMuster({ org, ops, me, myBranches, scoped, say }) {
         </select>
         <span className={'badge ' + (payout ? 'b-mint' : accrual ? 'b-brass' : 'b-amber')}>{payout ? 'مصروف ✓' : accrual ? 'الاستحقاق مُرحّل — بانتظار الصرف' : 'مسودة — قبل ترحيل الاستحقاق'}</span>
       </div>
+      <AttWatchPanel org={org} ops={ops} me={me} month={month} branchIds={brs.filter(b => !bf || b.id === bf).map(b => b.id)} say={say} />
       <div className="grid g4">
         <Kpi label="الموظفون" value={String(rows.length)} sub={groups.length + ' فرع'} icon={Users} color="#D9A83E" />
         <Kpi label="إجمالي المستحق" value={money(T('gross'))} sub={'منها إضافي ' + money(T('ot')) + ' (' + T('otHours') + ' ساعة)'} icon={Wallet} color="#5B93C4" />

@@ -11,12 +11,13 @@ const ym = (d) => String(d || '').slice(0, 7);
 const dOf = (p) => p.date || String(p.at || '').slice(0, 10);
 
 /** rows: أوامر الشراء · info(p) ⇒ { invs: [أرقام الفواتير], invN: عدد الفواتير المربوطة بالمعرّف (ولو بلا رقم), toBill, retAmt, wh } · acts(p) ⇒ [{k, ar, en, pri, on}] · wfOf(p) ⇒ wfState أو null */
-export function PoApp({ me, pulse, rows: rows0, info, acts, wfOf, canPay, onNew, onPrices, pricesOn, onCfg, notices, noticeSum, canAudit }) {
+/* v56.333 (طلب المالك): bulk(rows) اختياري ⇒ تحديد متعدد وشريط إجراءات جماعية؛ archOn ⇒ المؤرشفة (archived) تختفي من القائمة إلا بمرشح «المؤرشفة» — عرض فقط، والكتابة في Suppliers.jsx */
+export function PoApp({ me, pulse, rows: rows0, info, acts, wfOf, canPay, onNew, onPrices, pricesOn, onCfg, notices, noticeSum, canAudit, bulk, archOn }) {
   const td = today();
   const rows = useMemo(() => (rows0 || []).map(p => { const I = info(p) || {}; return { ...p, _st: poState(p), _tot: poTotalOf(p), _pct: poRecvPct(p), _inv: I.invs || [], _invN: I.invN != null ? I.invN : (I.invs || []).length, _rnb: poRecvNotBilled(p), _toBill: I.toBill || 0, _ret: I.retAmt || 0, _wh: I.wh || '',
     _qc: (p.grns || []).filter(g => g && g.status === 'qc').map(g => g.grn) }; }), [rows0, info]);
   const defs = useMemo(() => ({
-    fields: { no: r => [r.poNo, r.reqNo, ...(r._inv || [])].filter(Boolean).join(' '), sup: r => r.supplierName, item: r => (r.lines || []).map(l => l.desc).join(' ') },
+    fields: { no: r => [r.poNo, r.reqNo, ...(r._inv || []), ...(r.grns || []).map(g => g && g.supInvNo)].filter(Boolean).join(' '), sup: r => r.supplierName, item: r => (r.lines || []).map(l => l.desc).join(' ') },
     fieldsMeta: { no: { ar: 'رقم الأمر أو الفاتورة', en: 'PO or bill no.' }, sup: { ar: 'المورد', en: 'Supplier' }, item: { ar: 'الصنف', en: 'Item' } },
     filters: [
       { id: 'live', grp: 'st', ar: 'المفتوحة (لم تكتمل)', en: 'Open (not completed)', test: r => ['pending', 'open', 'partial'].includes(r._st) },
@@ -28,9 +29,10 @@ export function PoApp({ me, pulse, rows: rows0, info, acts, wfOf, canPay, onNew,
       { id: 'qc', grp: 'fl', ar: 'بانتظار الفحص', en: 'Awaiting inspection', test: r => r._qc.length > 0 },
       { id: 'unbilled', grp: 'fl', ar: 'مستلَم غير مفوتر', en: 'Received, not billed', test: r => r._rnb > 0 },
       { id: 'thism', grp: 'dt', ar: 'أوامر هذا الشهر', en: 'Ordered this month', test: r => ym(dOf(r)) === ym(td) },
+      ...(archOn ? [{ id: 'arch', grp: 'st', ar: 'المؤرشفة', en: 'Archived', test: r => !!(r.archived && r.archived.at) }] : []),
     ],
     groups: [{ id: 'sup', ar: 'المورد', en: 'Supplier' }, { id: 'st', ar: 'الحالة', en: 'Status' }, { id: 'wh', ar: 'المستودع المستلِم', en: 'Receiving warehouse' }, { id: 'mo', ar: 'الشهر', en: 'Month' }],
-  }), [td]);
+  }), [td, archOn]);
   const groupBy = {
     sup: r => ({ k: r.supplierId || r.supplierName || '', ar: r.supplierName || '—', en: r.supplierName || '—' }),
     st: r => ({ k: r._st, ...PO_ST[r._st] }),
@@ -40,7 +42,7 @@ export function PoApp({ me, pulse, rows: rows0, info, acts, wfOf, canPay, onNew,
   // س4: المرشح الافتراضي «المفتوحة (لم تكتمل)» — والمفضلة الافتراضية على الجهاز تغلبه
   const ws = useShellWs({ uid: me && (me.id || me.email), app: 'po', defs, initSt: { facets: [], flt: ['live'], gb: '' } });
   const { st, setSt, recId, setRecId, wsRef } = ws;
-  const found = useMemo(() => applySearch(rows, st, defs), [rows, st, defs]);
+  const found = useMemo(() => { const f = applySearch(rows, st, defs); return archOn && !(st.flt || []).includes('arch') ? f.filter(r => !(r.archived && r.archived.at)) : f; }, [rows, st, defs, archOn]);
   const rec = recId ? (rows.find(r => r.id === recId) || null) : null;
   const nameOf = (r) => L('أمر شراء ', 'PO ') + (r.poNo || '—') + ' — ' + (r.supplierName || '');
   const stB = (r) => <StBadge m={PO_ST} k={r._st} />;
@@ -49,6 +51,7 @@ export function PoApp({ me, pulse, rows: rows0, info, acts, wfOf, canPay, onNew,
     {r._qc.map(g => <span key={g} className="badge b-amber" data-shv-flag="qc">{L('بانتظار الفحص', 'Awaiting inspection')} · <Ltr>{g}</Ltr></span>)}
     {r.pinv ? <span className="badge b-rose" data-shv-flag="pinv">{L('فاتورة بانتظار اعتماد فرق السعر', 'Bill awaiting price-variance approval')} · <Ltr>{r.pinv.invoiceNo + ' (' + r.pinv.varPct + '%)'}</Ltr></span> : null}
     {r._toBill > 0 ? <span className="badge b-sky" data-shv-flag="tobill">{L('مفحوص لم يُفوتر', 'Inspected, not billed')} · <Ltr>{r._toBill}</Ltr></span> : null}
+    {r.archived && r.archived.at ? <span className="badge" data-shv-flag="arch">{L('مؤرشف', 'Archived')}</span> : null}
     {r._ret ? <span className="badge b-amber" data-shv-flag="ret">{L('مرتجع', 'Returned')} · <Ltr>{money(r._ret)}</Ltr></span> : null}
   </>;
 
@@ -140,5 +143,5 @@ export function PoApp({ me, pulse, rows: rows0, info, acts, wfOf, canPay, onNew,
     more={[onPrices && { ar: pricesOn ? 'إخفاء أسعار الموردين' : 'أسعار الموردين', en: pricesOn ? 'Hide supplier prices' : 'Supplier prices', icon: BadgeDollarSign, onClick: onPrices, data: 'data-shv-prices' },
       onCfg && { ar: 'إعدادات المشتريات', en: 'Purchasing settings', icon: Settings, onClick: onCfg }]}
     cols={cols} card={card} found={found} rowsN={rows.length} groupBy={groupBy} stOrder={PO_ORDER} stMeta={{ ...PO_ST, closed: { ...PO_ST.closed, opt: true }, rejected: { ...PO_ST.rejected, opt: true } }}
-    nameOf={nameOf} headSum={g => money(g.rows.reduce((t, r) => t + r._tot, 0))} emptyAll={emptyAll} />;
+    nameOf={nameOf} headSum={g => money(g.rows.reduce((t, r) => t + r._tot, 0))} emptyAll={emptyAll} bulk={bulk} />;
 }

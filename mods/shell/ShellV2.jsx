@@ -197,26 +197,29 @@ export function Pager({ pg, onGo, label }) {
 
 /* ============ ListView ============
    cols: [{ k, ar, en, num, sum, hideM, render(row), title(row) }] · groups: [{k, ar, en, rows}] أو null */
-export function ListView({ cols, rows, groups, onOpen, keyOf, nameOf, empty }) {   // التركيز عند العودة: [data-shv-row=id] .shv-open
+/* v56.333 (طلب المالك 2026-12-16): sel اختياري — خانة تحديد لكل صف وتحديد صفحة العرض كلها: { ids: [معرفات], tog(id), set(ids) }. بدونه كما كان حرفيًا. */
+export function ListView({ cols, rows, groups, onOpen, keyOf, nameOf, empty, sel }) {   // التركيز عند العودة: [data-shv-row=id] .shv-open
   const [shut, setShut] = useState({});
   const sumOf = (rs, c) => rs.reduce((t, r) => t + (Number(c.sum(r)) || 0), 0);
   const fmt = (c, v) => (c.fmt ? c.fmt(v) : v);
-  const row = (r) => <tr key={keyOf(r)} className="shv-tr" onClick={() => onOpen(r)} data-shv-row={keyOf(r)}>
+  const on = sel ? new Set(sel.ids) : null, n0 = cols.filter(c => !c.num).length + (sel ? 1 : 0);
+  const row = (r) => <tr key={keyOf(r)} className={'shv-tr' + (on && on.has(keyOf(r)) ? ' shv-sel' : '')} onClick={() => onOpen(r)} data-shv-row={keyOf(r)}>
+    {sel && <td className="shv-ck" onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={on.has(keyOf(r))} onChange={() => sel.tog(keyOf(r))} aria-label={L('تحديد ', 'Select ') + nameOf(r)} data-shv-sel={keyOf(r)} /></td>}
     {cols.map((c, i) => <td key={c.k} className={(c.num ? 'num ' : '') + (c.hideM ? 'shv-hm' : '')} data-label={lbl(c)}>
       {i === 0 ? <button type="button" className="shv-open" onClick={(e) => { e.stopPropagation(); onOpen(r); }} aria-label={L('فتح ', 'Open ') + nameOf(r)}>{c.render(r)}</button> : c.render(r)}</td>)}</tr>;
   if (!rows.length) return <div className="shv-empty" data-shv-empty>{empty}</div>;
   return (
     <div className="shv-lw"><table className="shv-tb">
-      <thead><tr>{cols.map(c => <th key={c.k} scope="col" className={(c.num ? 'num ' : '') + (c.hideM ? 'shv-hm' : '')}>{lbl(c)}</th>)}</tr></thead>
+      <thead><tr>{sel && <th scope="col" className="shv-ck"><input type="checkbox" checked={rows.length > 0 && rows.every(r => on.has(keyOf(r)))} onChange={(e) => sel.set(e.target.checked ? [...new Set([...sel.ids, ...rows.map(keyOf)])] : sel.ids.filter(id => !rows.some(r => keyOf(r) === id)))} aria-label={L('تحديد كل الظاهر', 'Select all shown')} data-shv-sel-all /></th>}{cols.map(c => <th key={c.k} scope="col" className={(c.num ? 'num ' : '') + (c.hideM ? 'shv-hm' : '')}>{lbl(c)}</th>)}</tr></thead>
       {groups ? groups.map(g => { const closed = !!shut[g.k]; return (
         <tbody key={'g' + g.k} data-shv-group={g.k}>
-          <tr className="shv-gh"><th colSpan={cols.filter(c => !c.num).length} scope="rowgroup">
+          <tr className="shv-gh"><th colSpan={n0} scope="rowgroup">
             <button type="button" aria-expanded={!closed} onClick={() => setShut(s => ({ ...s, [g.k]: !closed }))}><ChevronDown size={14} className={closed ? 'shv-rot' : ''} aria-hidden="true" /><bdi>{lbl(g)}</bdi> <span className="shv-cnt num">({g.rows.length})</span></button></th>
             {cols.filter(c => c.num).map(c => <td key={c.k} className={'num' + (c.hideM ? ' shv-hm' : '')}>{c.sum ? fmt(c, sumOf(g.rows, c)) : ''}</td>)}</tr>
           {!closed && g.rows.map(row)}
         </tbody>); })
         : <tbody>{rows.map(row)}</tbody>}
-      {cols.some(c => c.sum) && <tfoot><tr><th colSpan={cols.filter(c => !c.num).length} scope="row">{L('الإجمالي', 'Total')}</th>{cols.filter(c => c.num).map(c => <td key={c.k} className={'num' + (c.hideM ? ' shv-hm' : '')}>{c.sum ? fmt(c, sumOf(rows, c)) : ''}</td>)}</tr></tfoot>}
+      {cols.some(c => c.sum) && <tfoot><tr><th colSpan={n0} scope="row">{L('الإجمالي', 'Total')}</th>{cols.filter(c => c.num).map(c => <td key={c.k} className={'num' + (c.hideM ? ' shv-hm' : '')}>{c.sum ? fmt(c, sumOf(rows, c)) : ''}</td>)}</tr></tfoot>}
     </table></div>);
 }
 
@@ -366,8 +369,13 @@ export function ResultContext({ total, matching, st, setSt }) {
   </div>;
 }
 
-export function ListWorkspace({ ws, crumb, info, onNew, newLabel, newMenu, more, defs, kpis, notices, cols, card, found, rowsN, groupBy, kbBy = 'st', stOrder, stMeta, nameOf, headSum, emptyAll, emptyQ, page: PAGE = 80 }) {
+export function ListWorkspace({ ws, crumb, info, onNew, newLabel, newMenu, more, defs, kpis, notices, cols, card, found, rowsN, groupBy, kbBy = 'st', stOrder, stMeta, nameOf, headSum, emptyAll, emptyQ, page: PAGE = 80, bulk }) {
   const { st, setSt, off, setOff, favs, saveFav, rmFav, view, setView, setRecId, wsRef } = ws;
+  // v56.333: bulk(rows المحددة) ⇒ [{ k, ar, en, icon, pri, on(rows) }] — يُظهر التحديد في القائمة وشريط إجراءات عند تحديد صف أو أكثر
+  const [selIds, setSelIds] = useState([]);
+  const selRows = bulk ? found.filter(r => selIds.includes(r.id)) : [];
+  const sel = bulk ? { ids: selIds, tog: (id) => setSelIds(a => a.includes(id) ? a.filter(x => x !== id) : [...a, id]), set: setSelIds } : null;
+  const bulkActs = bulk && selRows.length ? (bulk(selRows) || []).filter(Boolean) : [];
   const pg = pageOf(found.length, off, PAGE);
   const page = found.slice(pg.offset, pg.offset + pg.limit);
   const ord = (k) => (k === 'st' ? stOrder : null);
@@ -392,8 +400,13 @@ export function ListWorkspace({ ws, crumb, info, onNew, newLabel, newMenu, more,
       {kpis}
       {notices ? <div className="shv-notices" data-shv-notices>{notices}</div> : null}
       <ResultContext total={rowsN} matching={found.length} st={st} setSt={setSt} />
+      {selRows.length > 0 && <div className="shv-bulk" role="toolbar" aria-label={L('إجراءات على المحدد', 'Actions on selection')} data-shv-bulk={selRows.length}>
+        <b>{isEn() ? <><span className="num"><Ltr>{selRows.length}</Ltr></span> selected</> : <>المحدد: <span className="num"><Ltr>{selRows.length}</Ltr></span></>}</b>
+        {bulkActs.map(a => <button key={a.k} type="button" className={'btn sm shv-44' + (a.pri ? ' pri' : '')} onClick={() => { const r = a.on(selRows); if (r !== false) setSelIds([]); }} data-shv-bulk-act={a.k}>{a.icon ? <a.icon size={15} aria-hidden="true" /> : null}{L(a.ar, a.en)}</button>)}
+        <button type="button" className="btn sm gh shv-44" onClick={() => setSelIds([])} data-shv-bulk-clear>{L('إلغاء التحديد', 'Clear selection')}</button>
+      </div>}
       {view === 'list'
-        ? <ListView cols={cols} rows={page} groups={groups} onOpen={open} keyOf={r => r.id} nameOf={nameOf} empty={empty} />
+        ? <ListView cols={cols} rows={page} groups={groups} onOpen={open} keyOf={r => r.id} nameOf={nameOf} empty={empty} sel={sel} />
         : <KanbanView groups={kbGroups} card={card} onOpen={open} keyOf={r => r.id} nameOf={nameOf} head={headSum} empty={empty} />}
     </div>);
 }

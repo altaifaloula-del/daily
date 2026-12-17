@@ -11,6 +11,7 @@ import { ProviderConsole, probeProvider } from './ProviderConsole.jsx';
 import { TENANT } from '../../tenant.js';
 import { Building2, Users, Receipt, Truck, ShieldCheck, Grid3x3, Settings, Plus, Store, Lock, Check, Trash2, Activity, Link2 } from 'lucide-react';
 import { Top3Tabs, ui3On } from '../../App.jsx';   // v56.229
+import { brCodeNext, brCodeErr } from '../../je-core.js';   // v56.344 رمز الفرع
 import { EDIT_KINDS, editPermOf, usersApi, ALL_TABS, AppPermsPanel, BranchForm, CategoriesPanel, DeliveryAppsPanel, ROLES, SystemPanel, TAB_AR, UserForm, clr, money, newBranchDraft, sha, today, uid, domCfgOf, catListOf, CAT_FOR, DomainChips, Field } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
@@ -25,8 +26,11 @@ export function Admin({ org, ops, me, commit, commitOrg, say }) {
   const [mfaHold, setMfaHold] = useState(false);
   useEffect(() => { let on = true; if (tab === 'users' && authApi.enabled) authApi.accessMfaBlocked().then(v => { if (on) setMfaHold(!!v); }, () => { }); return () => { on = false; }; }, [tab]);
 
-  const saveBranch = async (b) => {
-    const isNew = !org.branches.some(x => x.id === b.id);
+  const saveBranch = async (b0) => {
+    const isNew = !org.branches.some(x => x.id === b0.id);
+    // v56.344 (طلب المالك): رمز الفرع لفواتير نقاط البيع يتولد تلقائيًا للفرع الجديد B01، B02… ويُعدَّل من النموذج
+    const b = { ...b0, posCode: String(b0.posCode || '').trim().toUpperCase() || (isNew ? brCodeNext(org.branches) : '') }; if (!b.posCode) delete b.posCode;
+    { const e = brCodeErr(org.branches, b); if (e) return say(e, 'no'); }
     // v56.73 (قرار المجلس): ربط حسابات الفروع مفعّل ⇒ صف الفرع الجديد (أو رمز البنك المضاف) يُكتب في الحفظ نفسه
     //   («مستعمل أبدًا» يشمل رموز قيود التاريخ كله، والدفتر المخزّن مفعّل ⇒ يُحمَّل fin_ledger أولًا وإلا يُرفض الحفظ)
     const put = (d) => ({ ...d, branches: isNew ? [...d.branches, b] : d.branches.map(x => x.id === b.id ? b : x) });
@@ -56,6 +60,13 @@ export function Admin({ org, ops, me, commit, commitOrg, say }) {
     // v56.3 (V56-019): عند إيقاف التسجيل الذاتي في Firebase يرفض المتصفح الإنشاء، فيُنشأ حساب الدخول
     // من الخادم بحساب الخدمة «بعد» حفظ العضوية (الخادم يشترط أن يكون البريد عضوًا). مع التسجيل مفعّلًا: السلوك السابق كما هو.
     // v56.63 (م-1): سياسة الخطوتين قائمة وجلستك بلا خطوة ثانية ⇒ الخادم يرفض كتابة العضوية — نوقف قبل أي حفظ (لا حفظ نصفي ولا فشل صامت)
+    // v56.341 (ش11): حساب «كشك الحضور» جهاز لفرع واحد — لا يُسند إلى حسابك ولا إلى بريد مدير (القواعد ترفضه أيضًا)
+    if (u.role === 'kiosk') {
+      if (email === String(me.email || '').toLowerCase()) return say('لا يُحوَّل حسابك إلى كشك حضور — أنشئ حسابًا مستقلًا للجهاز', 'no');
+      if (!u.branchId) return say('حدد فرع جهاز الكشك', 'no');
+      const was = org.users.find(x => x.id === u.id);
+      if (was && (ROLES[was.role] || {}).admin) return say('هذا البريد لحساب مدير — لا يصبح كشك حضور. أنشئ حسابًا مستقلًا للجهاز', 'no');
+    }
     if (authApi.enabled && await authApi.accessMfaBlocked()) return say(ACCESS_MFA_MSG + ' — من «حسابي ← التحقق بخطوتين» ثم ادخل بالرمز (لم يُحفَظ شيء)', 'no');
     let viaServer = false; const initPass = u.newPass;
     if (authApi.enabled && isNew && u.newPass) {
@@ -95,7 +106,9 @@ export function Admin({ org, ops, me, commit, commitOrg, say }) {
     // ⇒ جهاز فرعه لا يستطيع قراءة/كتابة بياناته. نُبلغ صراحةً.
     let memOk = true;
     if (authApi.enabled) {
-      memOk = await authApi.upsertMember(email, { active: rec.isActive !== false, editDeny: Object.keys(EDIT_KINDS).filter(k => editPermOf(rec, k).mode === 'deny'), role: rec.role, branchId: rec.branchId || '', branchIds: rec.allowedBranchIds || [], scope: (ROLES[rec.role]?.scope === 'all') ? 'all' : 'branch' });
+      // v56.341 ش11: الكشك يُزال من قائمة المدراء أولًا (القواعد ترفض دور الكشك لبريد في القائمة)
+      if (rec.role === 'kiosk' && !(await authApi.syncAdmin(email, false))) memOk = false;
+      else memOk = await authApi.upsertMember(email, { active: rec.isActive !== false, editDeny: Object.keys(EDIT_KINDS).filter(k => editPermOf(rec, k).mode === 'deny'), role: rec.role, branchId: rec.branchId || '', branchIds: rec.allowedBranchIds || [], scope: (ROLES[rec.role]?.scope === 'all') ? 'all' : 'branch', employeeId: rec.role === 'kiosk' ? '' : (rec.employeeId || ''), noEmpRec: rec.role !== 'kiosk' && !rec.employeeId && rec.noEmpRec === true });
       const admOk = await authApi.syncAdmin(email, !!ROLES[rec.role]?.admin && rec.isActive !== false);   // v28.1: الموقوف يخرج من قائمة المدراء
       if (memOk && !admOk && ROLES[rec.role]?.admin) say('حُفظ المستخدم لكن تعذّر إدراجه في قائمة المدراء على الخادم — نفّذ الحفظ من حساب مسؤول النظام الأول', 'no');
     }
@@ -147,7 +160,7 @@ export function Admin({ org, ops, me, commit, commitOrg, say }) {
     let ok = 0, fail = 0; const failed = [];
     for (const u of (org.users || [])) {
       if (!u.email) continue;
-      const r = await authApi.upsertMember(u.email, { active: u.isActive !== false, editDeny: Object.keys(EDIT_KINDS).filter(k => editPermOf(u, k).mode === 'deny'), role: u.role, branchId: u.branchId || '', branchIds: u.allowedBranchIds || [], scope: (ROLES[u.role]?.scope === 'all') ? 'all' : 'branch' });
+      const r = await authApi.upsertMember(u.email, { active: u.isActive !== false, editDeny: Object.keys(EDIT_KINDS).filter(k => editPermOf(u, k).mode === 'deny'), role: u.role, branchId: u.branchId || '', branchIds: u.allowedBranchIds || [], scope: (ROLES[u.role]?.scope === 'all') ? 'all' : 'branch', employeeId: u.role === 'kiosk' ? '' : (u.employeeId || ''), noEmpRec: u.role !== 'kiosk' && !u.employeeId && u.noEmpRec === true });
       if (r) { ok++; try { await authApi.syncAdmin(u.email, !!ROLES[u.role]?.admin && u.isActive !== false); } catch { } } else { fail++; failed.push(u.name || u.email); }
     }
     setMemSync({ ok, fail, failed });
@@ -213,6 +226,7 @@ export function Admin({ org, ops, me, commit, commitOrg, say }) {
                 <div>المدينة: {b.city} · المسؤول: {b.managerName}</div>
                 <div>الجوال: <span className="num">{b.phone}</span> · نهاية الوردية: <span className="num">{b.shiftEndTime}</span></div>
                 <div>العهدة الافتراضية: <span className="num" style={{ color: 'var(--brass)' }}>{money(b.defaultFloat)}</span> ر.س</div>
+                {b.posCode && <div data-br-poscode-show>رمز الفرع في فواتير نقاط البيع: <span className="num" dir="ltr" style={{ color: 'var(--brass)' }}>{b.posCode}</span></div>}   {/* v56.344 */}
                 {domCfgOf(org).on && <div data-brdom>المجال: <b style={{ color: 'var(--brass)' }}>{(b.domains || []).length ? b.domains.join('، ') : 'كل المجالات'}</b></div>}
                 {(b.bankName || b.bankIban) && <div>🏦 بنك الفرع: <b style={{ color: 'var(--brass)' }}>{b.bankName || '—'}</b>{b.bankIban ? <> · <span className="num" style={{ direction: 'ltr', unicodeBidi: 'embed' }}>{b.bankIban}</span></> : ''}</div>}
               </div>

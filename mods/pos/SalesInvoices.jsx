@@ -16,7 +16,9 @@ import { siItemsOn, siDefWh, siStockPlan, siCnHasLinked, siNegCheck, siNegAudit,
 import { QuickAddPartner } from '../inv/QuickAddPartner.jsx';   // v56.217 «+ عميل جديد» من نموذج الفاتورة
 import { PartyBalNote } from '../inv/PartyBalNote.jsx';   // v56.217 رصيد الطرف في النموذج
 import { dpOn } from '../../App.jsx';   // v56.205 عروض الأسعار
-import { SalesQuotes } from './SalesQuotes.jsx';   // v56.63 قرار المالك: الشاشة للمركز فقط
+import { SalesQuotes } from './SalesQuotes.jsx';
+import { SalesOrders } from './SalesOrders.jsx';   // v56.300 أوامر البيع والتسليم (org.soFlow، مُطفأ افتراضيًا)
+import { soOn, soInvoiceDraft, soInvoiceCheck, soInvLines } from '../../App.jsx';   // v56.63 قرار المالك: الشاشة للمركز فقط
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 import { PartyPick } from '../ui/PartyPick.jsx';
 import { partyPickOn } from '../../party-pick.js';   // v56.286 خانة واحدة للعميل في المبسّطة (الاسم الحر بدل خانة «اسم العميل» المنفصلة)   // v56.286 البحث بالاسم في قوائم الموردين والعملاء (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك 2026-12-15، يُطفأ بـ false)
@@ -28,6 +30,8 @@ export function SalesInvoices(props) {
   if (!siTabOk(props.me && props.me.role)) return <div className="note" data-sinv-denied>فواتير المبيعات يصدرها ويديرها المركز (المالية أو الإدارة) — غير متاحة لحساب الفرع.</div>;
   return <SalesInvoicesIn {...props} />;
 }
+// v56.300 (مراجعة التصميم 9): بند الفاتورة من الأمر — البيان والسعر للقراءة فقط بمظهر غير قابل للتحرير (الكمية وحدها تُعدَّل؛ صفر يستبعد البند)
+const RO = { background: "var(--ink3, transparent)", borderStyle: "dashed", color: "var(--dim)", cursor: "default" };
 function SalesInvoicesIn({ org, ops, me, myBranches, commit, commitOrg, say, pulse }) {
   const all = ops.salesInvoices || [];
   const alCtx = { invoices: all, quotes: ops.salesQuotes || [] };   // v56.316
@@ -55,7 +59,7 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, commitOrg, say, pul
   const sItems = useMemo(() => (org.items || []).filter(it => it && it.isActive !== false && isStocked(it)), [org.items]);
   const itName = (id) => ((org.items || []).find(it => it.id === id) || {}).name || '';
   const fWh = (x) => (x && x.whId) || siDefWh(org, x && x.branchId);
-  const siRootWh = (o) => { let cur = o, n = 0; while (cur && cur.convFrom && n < 10) { const p = all.find(y => y.id === cur.convFrom); if (!p) break; cur = p; n++; } return (cur && cur.whId) || ''; };
+  const siRootWh = (o) => { let cur = o, n = 0; while (cur && cur.convFrom && n < 10) { const p = all.find(y => y.id === cur.convFrom); if (!p) break; cur = p; n++; } return (cur && (cur.whId || (cur.soId && ((cur.lines || []).find(l => l.dnWh) || {}).dnWh))) || ''; };   // v56.300 فاتورة من أمر: مستودع التسليم
   // اختيار الصنف يعبّئ البيان والسعر قبل الضريبة والنسبة من بيانات الصنف متى وُجدت (siItemFill) — والمستخدم يعدّل؛ السعر المكتوب يدويًا لا يُستبدل
   const pickItem = (i, id) => setF(x => ({ ...x, lines: x.lines.map((z, j) => { if (j !== i) return z; const F = id ? siItemFill(org, id) : null;
     const autoP = !String(z.price || '').trim() || (z._ap != null && String(z.price) === String(z._ap));
@@ -77,6 +81,11 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, commitOrg, say, pul
   const fromQuote = (q) => setF({ type: q.customerKey && (q.buyer || {}).vat ? 'standard' : 'simplified', entityId: (ents[0] || {}).id || 'primary', branchId: central ? '' : (brIds[0] || ''), date: today(), time: new Date().toTimeString().slice(0, 5),
     customerKey: q.customerKey || '', buyerName: q.customerKey ? '' : ((q.buyer || {}).name || ''), terms: 'cash', fund: '1101', inClosing: false, fromQuote: q.id,
     lines: (q.lines || []).map(l => ({ desc: l.desc, qty: String(l.qty), price: String(l.price), vatRate: String(l.vatRate), ...(l.itemId ? { itemId: l.itemId } : {}) })) });   // v56.269: ربط الصنف ينتقل من العرض
+  // v56.300: «فاتورة من الأمر» — بنود الأمر بالكمية المسلَّمة غير المفوترة (والخدمات بالمطلوبة)؛ السعر والصنف من الأمر، والفرع فرعه، ولا حركة مخزون (التسليم حرّكه)
+  const fromSo = (so) => { const c = so.customerKey ? custOf(so.customerKey) : null;
+    setF({ type: c && (c.tax || '').trim() ? 'standard' : 'simplified', entityId: so.entityId || (ents[0] || {}).id || 'primary', branchId: so.branchId || '', date: today(), time: new Date().toTimeString().slice(0, 5),
+      customerKey: so.customerKey || '', buyerName: so.customerKey ? '' : ((so.buyer || {}).name || ''), terms: c ? 'credit' : 'cash', fund: '1101', inClosing: false, soId: so.id, soNo: so.no,
+      lines: soInvoiceDraft(org, ops, so).map(l => ({ soLine: l.soLine, desc: l.desc, qty: String(l.qty), max: l.qty, price: String(l.price), vatRate: String(l.vatRate), ...(l.itemId ? { itemId: l.itemId } : {}) })) }); };
   const save = async () => {
     const x = f; const lines = (x.lines || []).filter(l => (l.desc || '').trim() && (Number(l.qty) || 0) > 0 && (Number(l.price) || 0) > 0);
     if (!lines.length) return say('أضف بندًا واحدًا على الأقل (بيان وكمية وسعر)', 'no');
@@ -89,8 +98,10 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, commitOrg, say, pul
     }
     if (x.terms === 'credit' && !c) return say('البيع الآجل يتطلب عميلًا من جهات الاتصال', 'no');
     if (x.terms === 'credit' && x.inClosing) return say('البيع الآجل لا يكون ضمن إغلاق وردية نقدي', 'no');
-    const L = lines.map(l => { const k = lineCalc(l); return { desc: l.desc.trim(), qty: Number(l.qty), price: r2(l.price), vatRate: Number(l.vatRate) || 0, net: k.net, vat: k.vat, ...(itOn && l.itemId ? { itemId: l.itemId } : {}) }; });
-    const whId = itOn && L.some(l => l.itemId) ? fWh(x) : '';   // v56.269: المستودع على الفاتورة متى رُبط بند بصنف
+    const L0 = lines.map(l => { const k = lineCalc(l); return { desc: l.desc.trim(), qty: Number(l.qty), price: r2(l.price), vatRate: Number(l.vatRate) || 0, net: k.net, vat: k.vat, ...(itOn && l.itemId ? { itemId: l.itemId } : {}), ...(x.soId ? { soLine: l.soLine, ...(l.itemId ? { itemId: l.itemId } : {}) } : {}) }; });
+    const soRec = x.soId ? (ops.salesOrders || []).find(o => o.id === x.soId) : null;
+    const L = soRec ? soInvLines(org, ops, soRec, L0, x.date) : L0;   // v56.300 مرجع حركة التسليم لكل بند (للإرجاع بعد الفاتورة بتكلفته)
+    const whId = !x.soId && itOn && L.some(l => l.itemId) ? fWh(x) : '';   // v56.269: المستودع على الفاتورة متى رُبط بند بصنف
     const T = totals(lines);
     if (x.distribution && distributeMonths(x.distribution.from, x.distribution.to, T.net).error)
       return say('أكمل نطاق تواريخ التوزيع وصافي الفاتورة.', 'no');
@@ -101,14 +112,18 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, commitOrg, say, pul
     const base = { id: uid('si'), kind: 'invoice', type: x.type, entityId: x.entityId || 'primary', branchId: x.branchId || '', date: x.date, time: x.time || '',
       customerKey: c ? c.key : '', buyer: c ? { name: c.name, vat: c.tax || '', address: c.address || '', crNo: c.crNo || '' } : { name: (x.buyerName || '').trim() },
       ...(x.distribution ? { serviceAllocation: { ...x.distribution } } : {}),
-      lines: L, net: T.net, vat: T.vat, total: T.total, terms: x.terms, ...(x.terms === 'cash' ? { fund: x.fund || '1101' } : { dueDate: due }), inClosing: !!x.inClosing, ...(x.projectId ? { projectId: x.projectId } : {}), receipts: [], by: me.name, at: nowISO(), ...(whId ? { whId } : {}) };
+      lines: L, net: T.net, vat: T.vat, total: T.total, terms: x.terms, ...(x.soId ? { soId: x.soId, soNo: x.soNo || '' } : {}), ...(x.terms === 'cash' ? { fund: x.fund || '1101' } : { dueDate: due }), inClosing: !!x.inClosing, ...(x.projectId ? { projectId: x.projectId } : {}), receipts: [], by: me.name, at: nowISO(), ...(whId ? { whId } : {}) };
+    if (x.soId) { const e0 = soInvoiceCheck(org, ops, base); if (e0) return say(e0, 'no'); }   // v56.300 الحارس: لا فوترة أكثر من المسلَّم
     // v56.269 (بعد المراجعة المحاسبية): سياسة الرصيد السالب org.siItems.negStock — تُفحص هنا ثم تُعاد على أحدث نسخة داخل الحفظ
     const NC = whId && !x.inClosing ? siNegCheck(org, ops, whId, L, me, !!x.negOk) : { neg: [], block: false };
     if (NC.block) return say(NC.canOverride ? 'الكمية أكبر من المتاح في ' + whName(org, whId) + ' — أكّد التجاوز في النموذج (مسؤول النظام) أو سجّل التوريد أولًا' : 'لم تُصدر: الكمية أكبر من المتاح في ' + whName(org, whId) + ' — سجّل التوريد أو الجرد أولًا، أو اطلب من مسؤول النظام', 'no');
     let made = null, nMv = 0, negLive = NC.neg, blockLive = '';
     const ok = await commit(d => { blockLive = ''; made = null;
+      let baseLive = base;   // v56.300 (F1/F2): تخصيص شرائح التسليم يُعاد على أحدث نسخة ثم يُفحص (لا فوترة قبل التسليم ولا شريحة مرتين)
+      if (x.soId) { const soLive = (d.salesOrders || []).find(o => o.id === x.soId); if (soLive) baseLive = { ...base, lines: soInvLines(org, d, soLive, L0, x.date) };
+        const e1 = soInvoiceCheck(org, d, baseLive); if (e1) { blockLive = 'لم تُصدر: ' + e1 + ' (تغيّر الأمر من جهاز آخر)'; return d; } }
       if (whId && !x.inClosing) { const N2 = siNegCheck(org, d, whId, L, me, !!x.negOk); negLive = N2.neg; if (N2.block) { blockLive = 'لم تُصدر: الرصيد تغيّر من جهاز آخر وصارت الكمية أكبر من المتاح في ' + whName(org, whId); return d; } }
-      const rec = siStamp(d.salesInvoices || [], base, org); made = rec; const mv = siStockPlan(org, d.salesInvoices || [], rec).moves; nMv = mv.length;
+      const rec = siStamp(d.salesInvoices || [], baseLive, org); made = rec; const mv = siStockPlan(org, d.salesInvoices || [], rec).moves; nMv = mv.length;
       return { ...d, salesInvoices: [...(d.salesInvoices || []), rec], ...(mv.length ? { stockMoves: [...(d.stockMoves || []), ...mv] } : {}), ...(x.fromQuote ? { salesQuotes: (d.salesQuotes || []).map(q => q.id === x.fromQuote ? { ...q, convertedTo: rec.id, convertedNo: rec.no, convertedAt: nowISO() } : q) } : {}) }; },
       { skip: () => !!blockLive, actionType: 'create', targetType: 'sales_invoice', targetId: base.id, need: 'post', title: 'أصدر فاتورة مبيعات',
         get details() { return (base.buyer.name || 'عميل نقدي') + ' · ' + money(T.total) + (x.terms === 'credit' ? ' · آجل' : '') + (x.negOk && negLive.length ? ' · ' + siNegAudit(org, negLive) : ''); } });
@@ -192,7 +207,7 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, commitOrg, say, pul
   const kOver = r2(sum(invs.filter(x => x.dueDate && x.dueDate < today()), x => siRem(ops, x)));
   const FLT = { all: () => true, open: x => x.kind !== 'credit' && siRem(ops, x) > 0, credit: x => x.kind === 'invoice' && x.terms === 'credit', cash: x => x.kind === 'invoice' && x.terms !== 'credit', cn: x => x.kind === 'credit', dn: x => x.kind === 'debit' };
   const shown = siSorted(list).reverse().filter(x => (FLT[flt] || FLT.all)(x)
-    && (!q.trim() || [x.no, (x.buyer || {}).name, (x.buyer || {}).vat].some(v => v && String(v).includes(q.trim()))));
+    && (!q.trim() || [x.no, (x.buyer || {}).name, (x.buyer || {}).vat].some(v => v && String(v).toLowerCase().includes(q.trim().toLowerCase()))));
   const trace = list.find(x => x.id === traceId);
   const related = trace ? siSorted(list.filter(x =>
     x.id !== trace.id && (x.id === trace.refId || x.id === trace.convFrom || x.id === trace.convTo ||
@@ -262,7 +277,8 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, commitOrg, say, pul
         <button className="btn sm" data-siconv-printcn onClick={() => printSalesInvoice(org, cvDone.cn, cvDone.orig)}><Printer size={12} />طباعة الإشعار الدائن</button>
         <button className="btn sm" onClick={() => printSalesInvoice(org, cvDone.inv)}><Printer size={12} />طباعة الفاتورة الضريبية</button>
         <button className="btn sm gh" aria-label="إخفاء" onClick={() => setCvDone(null)}><X size={12} /></button></div>}
-      {dpOn(org) && <SalesQuotes org={org} ops={ops} me={me} pulse={pulse} commit={commit} say={say} customers={customers} vatRate={vatRate} canIssue={canIssue} onConvert={fromQuote} />}
+      {dpOn(org) && <SalesQuotes org={org} ops={ops} me={me} pulse={pulse} commit={commit} say={say} customers={customers} vatRate={vatRate} canIssue={canIssue} onConvert={fromQuote} branches={myBranches} />}
+      {(soOn(org) || (ops.salesOrders || []).length > 0) && <SalesOrders org={org} ops={ops} me={me} commit={commit} say={say} canIssue={canIssue} branches={myBranches} onInvoice={fromSo} />}
       <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         {[['all', 'الكل'], ['open', 'مفتوحة'], ['credit', 'آجلة'], ['cash', 'نقدية'], ['cn', 'إشعارات دائنة'], ['dn', 'إشعارات مدينة']].map(([k, t]) => (
           <button key={k} className={'btn sm' + (flt === k ? ' pri' : ' gh')} onClick={() => setFlt(k)}>{t}</button>))}
@@ -347,12 +363,12 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, commitOrg, say, pul
       </Modal>}
 
       {f && (
-        <Modal title="فاتورة مبيعات جديدة" icon={FileText} wide onClose={() => setF(null)}
+        <Modal title={f.soId ? 'فاتورة من أمر البيع ' + f.soNo : 'فاتورة مبيعات جديدة'} icon={FileText} wide onClose={() => setF(null)}
           foot={<><button className="btn gh" onClick={() => setF(null)}>إلغاء</button><button className="btn pri" disabled={!!invoicePlan?.error} onClick={save}><Check size={14} />إصدار وطباعة</button></>}>
           <div className="grid g4">
             <Field label="النوع"><select className="sel" value={f.type} onChange={e => setF(x => ({ ...x, type: e.target.value }))}><option value="simplified">مبسّطة (أفراد)</option><option value="standard">ضريبية (منشآت)</option></select></Field>
             {ents.length > 1 && <Field label="المنشأة البائعة"><select className="sel" value={f.entityId} onChange={e => setF(x => ({ ...x, entityId: e.target.value }))}>{ents.map(en => <option key={en.id} value={en.id}>{en.name}</option>)}</select></Field>}
-            <Field label="الفرع"><select className="sel" value={f.branchId} onChange={e => setF(x => ({ ...x, branchId: e.target.value }))}>{central && <option value="">المركز الرئيسي</option>}{(myBranches || []).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
+            <Field label="الفرع"><select className="sel" disabled={!!f.soId} value={f.branchId} onChange={e => setF(x => ({ ...x, branchId: e.target.value }))}>{central && <option value="">المركز الرئيسي</option>}{(myBranches || []).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
             <Field label="التاريخ"><input type="date" className="inp" value={f.date} onChange={e => setF(x => ({ ...x, date: e.target.value }))} /></Field>
             <Field label="الوقت"><input type="time" className="inp" value={f.time} onChange={e => setF(x => ({ ...x, time: e.target.value }))} /></Field>
           </div>
@@ -375,12 +391,13 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, commitOrg, say, pul
             <input type="checkbox" checked={!!f.inClosing} onChange={e => setF(x => ({ ...x, inClosing: e.target.checked }))} />هذا البيع مسجّل في إغلاق الوردية (تُصدر الفاتورة وتُرقَّم فقط دون قيد ثانٍ)</label>}
           {f.terms === 'cash' && f.inClosing && <div className="note" data-inclosing-warn style={{ margin: '0 0 8px', borderColor: 'var(--amber)' }}>تنبيه: إن كان هذا البيع صدرت له فاتورة من نقطة البيع (الكاشير) فهذا الخيار يُصدر <b>رقم فاتورة ثانيًا</b> لنفس التوريد. فاتورة الكاشير هي الفاتورة — والبيع الآجل من الكاشير يُتابَع من «ذمم الكاشير» أدناه وسندات القبض، لا من هنا.</div>}
           <div className="lbl" style={{ margin: '4px 0 6px' }}>البنود — السعر قبل الضريبة</div>
-          {itOn && !f.inClosing && <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 6 }} data-si-wh>
+          {f.soId && <div className="hint" data-si-fromso style={{ marginBottom: 6 }}>{'فاتورة من أمر البيع ' + f.soNo + ': الأصناف بالكمية المسلَّمة غير المفوترة والخدمات بالمطلوبة — لا تمس المخزون (التسليم خصمه وقيّد تكلفته).'}</div>}
+          {itOn && !f.inClosing && !f.soId && <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 6 }} data-si-wh>
             {whOn(org) ? <Field label="المستودع (للبنود المربوطة بأصناف)"><select className="sel" aria-label="مستودع الفاتورة" value={fWh(f)} onChange={e => setF(x => ({ ...x, whId: e.target.value }))}>
               {whOf(org).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></Field> : null}
             <span className="hint">اختر الصنف لبند يُخصم من المخزون؛ البند بلا صنف (خدمة أو نص حر) لا يمس المخزون.</span></div>}
           {itOn && f.inClosing && <div className="hint" data-si-noinv style={{ marginBottom: 6 }}>البيع المسجّل في إغلاق الوردية لا يُخصم من المخزون هنا.</div>}
-          {itOn && !f.inClosing && (() => { const NC = siNegCheck(org, ops, fWh(f), f.lines, me, !!f.negOk); const W = NC.neg; if (!W.length) return null; const warnOnly = NC.mode === 'warn';
+          {itOn && !f.inClosing && !f.soId && (() => { const NC = siNegCheck(org, ops, fWh(f), f.lines, me, !!f.negOk); const W = NC.neg; if (!W.length) return null; const warnOnly = NC.mode === 'warn';
             return <div className="note" data-si-neg data-si-neg-mode={NC.mode} role={warnOnly ? undefined : 'alert'} style={{ marginBottom: 6, borderColor: warnOnly ? 'var(--amber)' : 'var(--rose)' }}>
               <div><b>{warnOnly ? 'تنبيه (لا يمنع الإصدار): الكمية أكبر من المتاح في' : 'لا يُصدر: الكمية أكبر من المتاح في'}</b> <span>{whName(org, fWh(f))}</span></div>
               <ul style={{ margin: '4px 0', paddingInlineStart: 18 }}>{W.map(w => <li key={w.itemId}><b>{itName(w.itemId)}</b><span>: المطلوب</span> <span className="num">{w.need}</span> <span>والمتاح</span> <span className="num">{w.avail}</span></li>)}</ul>
@@ -391,20 +408,20 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, commitOrg, say, pul
           {f.copyOf && <div className="hint" data-copyhint style={{ marginBottom: 6 }}>نسخة من فاتورة سابقة — راجع البنود والتاريخ قبل الإصدار</div>}
           {(f.lines || []).map((l, i) => { const k = lineCalc(l); return (
             <div key={i} className="row" style={{ gap: 7, marginBottom: 7, flexWrap: 'wrap', alignItems: 'center' }} data-rowgrp="si" data-rowi={i}>
-              <RowGrip grp="si" i={i} n={f.lines.length} onMove={(a, b) => setF(z => ({ ...z, lines: moveIdx(z.lines, a, b) }))} />
-              {itOn && <ItemPick items={sItems} value={l.itemId || ''} label={'صنف البند ' + (i + 1)} onChange={(id) => pickItem(i, id)} style={{ flex: '2 1 240px' }} />}
-              <input className="inp" style={{ flex: 2, minWidth: 170 }} placeholder="البيان (وجبات، تموين حفل…)" value={l.desc} onChange={e => setF(x => ({ ...x, lines: x.lines.map((z, j) => j === i ? { ...z, desc: e.target.value } : z) }))} />
-              <input className="inp n" style={{ width: 80 }} inputMode="decimal" placeholder="الكمية" value={l.qty} onChange={e => setF(x => ({ ...x, lines: x.lines.map((z, j) => j === i ? { ...z, qty: e.target.value.replace(/[^\d.]/g, '') } : z) }))} />
+              {!f.soId && <RowGrip grp="si" i={i} n={f.lines.length} onMove={(a, b) => setF(z => ({ ...z, lines: moveIdx(z.lines, a, b) }))} />}
+              {itOn && !f.soId && <ItemPick items={sItems} value={l.itemId || ''} label={'صنف البند ' + (i + 1)} onChange={(id) => pickItem(i, id)} style={{ flex: '2 1 240px' }} />}
+              <input className="inp" style={{ flex: 2, minWidth: 170, ...(f.soId ? RO : {}) }} readOnly={!!f.soId} data-si-ro={f.soId ? '1' : undefined} placeholder="البيان (وجبات، تموين حفل…)" value={l.desc} onChange={e => setF(x => ({ ...x, lines: x.lines.map((z, j) => j === i ? { ...z, desc: e.target.value } : z) }))} />
+              <input className="inp n" style={{ width: 80 }} inputMode="decimal" placeholder="الكمية" data-si-qty={i} title={f.soId ? 'الحد ' + l.max : undefined} value={l.qty} onChange={e => setF(x => ({ ...x, lines: x.lines.map((z, j) => j === i ? { ...z, qty: e.target.value.replace(/[^\d.]/g, '') } : z) }))} />
               {itOn && l.itemId && (() => { const F = siItemFill(org, l.itemId) || {}; return (F.unit || F.img) ? <span className="row" data-si-unit style={{ gap: 4, alignItems: 'center', fontSize: 11.5, color: 'var(--faint)' }}>
                 {F.img ? <img src={F.img} alt="" width={28} height={28} data-si-thumb style={{ borderRadius: 6, objectFit: 'cover' }} /> : null}{F.unit ? <span>{F.unit}</span> : null}</span> : null; })()}
-              <input className="inp n" style={{ width: 100 }} inputMode="decimal" placeholder="سعر الوحدة" value={l.price} onChange={e => setF(x => ({ ...x, lines: x.lines.map((z, j) => j === i ? { ...z, price: e.target.value.replace(/[^\d.]/g, '') } : z) }))} />
-              <select className="sel" style={{ width: 90 }} value={l.vatRate} onChange={e => setF(x => ({ ...x, lines: x.lines.map((z, j) => j === i ? { ...z, vatRate: e.target.value } : z) }))}>
+              <input className="inp n" style={{ width: 100, ...(f.soId ? RO : {}) }} inputMode="decimal" readOnly={!!f.soId} placeholder="سعر الوحدة" value={l.price} onChange={e => setF(x => ({ ...x, lines: x.lines.map((z, j) => j === i ? { ...z, price: e.target.value.replace(/[^\d.]/g, '') } : z) }))} />
+              <select className="sel" style={{ width: 90 }} disabled={!!f.soId} value={l.vatRate} onChange={e => setF(x => ({ ...x, lines: x.lines.map((z, j) => j === i ? { ...z, vatRate: e.target.value } : z) }))}>
                 {[...new Set([String(vatRate), '15', '0'])].map(v => <option key={v} value={v}>{v}%</option>)}</select>
               <span className="num" style={{ fontSize: 12, minWidth: 90, textAlign: 'end' }}>{money(k.net + k.vat)}</span>
-              {f.lines.length > 1 && <button className="btn sm gh" onClick={() => setF(x => ({ ...x, lines: x.lines.filter((_, j) => j !== i) }))}><X size={13} /></button>}
+              {f.lines.length > 1 && !f.soId && <button className="btn sm gh" onClick={() => setF(x => ({ ...x, lines: x.lines.filter((_, j) => j !== i) }))}><X size={13} /></button>}
             </div>); })}
           <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-            <button className="btn sm" onClick={() => setF(x => ({ ...x, lines: [...x.lines, { desc: '', qty: '1', price: '', vatRate: String(vatRate) }] }))}><Plus size={13} />بند</button>
+            {f.soId ? <span /> : <button className="btn sm" onClick={() => setF(x => ({ ...x, lines: [...x.lines, { desc: '', qty: '1', price: '', vatRate: String(vatRate) }] }))}><Plus size={13} />بند</button>}
             <span className="badge b-brass">قبل الضريبة {money(T.net)} · الضريبة {money(T.vat)} · الإجمالي {money(T.total)}</span>
           </div>
           <PeriodDistribution invoice value={f.distribution} plan={invoicePlan} money={money}
