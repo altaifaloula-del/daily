@@ -1140,8 +1140,9 @@ function attSrvStrip(doc) {
   const hid = Array.isArray(doc._attPastHid) ? doc._attPastHid : [];
   if (!hasSrv && !hid.length && !('_attPast' in doc) && !('_attMissing' in doc) && !('_attPastHid' in doc)) return doc;
   const { _attPast, _attMissing, _attPastHid, ...d } = doc; if (!hasSrv && !hid.length) return d;
-  const keep = (Array.isArray(A) ? A : []).filter(x => !(x && x.srv)), seen = new Set(keep.filter(Boolean).map(attPreFp)), back = [];
-  hid.forEach(x => { if (!x) return; const f = attPreFp(x); if (seen.has(f)) return; seen.add(f); back.push(x); });   // الجولة 6: لا يُسقط إلا الحدث نفسه (البصمة) — لا بالمعرّف ولا لغيابه
+  const keep = (Array.isArray(A) ? A : []).filter(x => !(x && x.srv)), cnt = new Map(), back = [];
+  keep.forEach(x => { if (!x) return; const f = attPreFp(x); cnt.set(f, (cnt.get(f) || 0) + 1); });
+  hid.forEach(x => { if (!x) return; const f = attPreFp(x), n = cnt.get(f) || 0; if (n > 0) { cnt.set(f, n - 1); return; } back.push(x); });   // الجولة 6/7: لا يُسقط إلا الحدث نفسه (البصمة، بعدّ النسخ) — لا بالمعرّف ولا لغيابه، ولا نسخة مكررة
   return { ...d, attendanceEvents: keep.concat(back) };   // الجولة 5: المستبعد من الأرقام يعود إلى الملف كما كان
 }
 /** حضور المستند المكتوب في ملف الفرع (نقي) — مسار brWrite الوحيد */
@@ -1187,7 +1188,7 @@ async function posSplitBranch(b) {
 async function posUnsplitBranch(b) {
   const r = await brRead(b, true); if (r.denied || r.failed) return { ok: false, err: 'تعذّرت قراءة الفرع أو أحد أشهره' };
   const doc = r.value || {}; if (!posSplitOn(doc)) return { ok: true, already: true };
-  const { posMonths, _posLegacy, ...rest } = doc; const w = await cloud.setIfUnchanged(brKey(b), pinStrip(rest));   // v56.274: لا تُكتب أرقام مستند PIN في الحقل القديم
+  const { posMonths, _posLegacy, ...rest } = doc; const w = await cloud.setIfUnchanged(brKey(b), pinStrip(brAttDoc(rest, doc)));   // الجولة 7: حضور الملف كما قُرئ (لا srv ولا _att* ولا حذف للمستبعد) — v56.274: لا تُكتب أرقام مستند PIN في الحقل القديم
   return w === 'ok' ? { ok: true, n: (doc.posOrders || []).length } : { ok: false, err: 'تعذّر تحديث مستند الفرع (' + w + ')' };
 }
 

@@ -882,3 +882,30 @@ test('الجولة 6 (4): عدّاد المستبعد بعد الإطفاء ظا
   assert.deepEqual(A.attPastAddBlock(latest, { attendanceEvents: [{ ...R6_INJ, branchId: 'b2' }] }, P), [], 'فرع آخر');
   assert.ok(A.ATT_PAST_ADD_MSG.length > 10);
 });
+
+// ===== الجولة 7 (المدقق الأمني على 5536778a — CONDITIONAL): التراجع عن فصل أشهر نقطة البيع يمر بحضور الملف كما قُرئ، ولا تسقط نسخة مكررة =====
+test('الجولة 7 (1): posUnsplitBranch لفرع مُطفأ بعد تفعيل لا يحذف حدثًا من الملف، ولا يكتب حدث خادم (srv) ولا مفتاح _att*', async () => {
+  const mem = new Map(), had = globalThis.localStorage;
+  globalThis.localStorage = had || { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => { mem.set(k, String(v)); }, removeItem: (k) => { mem.delete(k); }, key: (i) => [...mem.keys()][i] ?? null, get length() { return mem.size; }, clear: () => mem.clear() };
+  const LS = globalThis.localStorage;
+  const noid = { branchId: 'b1', employeeId: 'e1', type: 'in', at: '2026-11-22T08:00:00+03:00' };
+  const file = [...R5_PRE, R6_INJ, { ...R6_INJ, note: 'نسخة ثانية' }, noid];
+  for (const fp of [R5_FP, null]) {
+    E.attSrvSetForTest(R5_MODE, { b1: R5_SRV() }, { b1: fp });
+    LS.setItem('rms8:br_b1', JSON.stringify({ attendanceEvents: file, posOrders: [], posMonths: ['202611'], closings: [{ id: 'c1', branchId: 'b1' }], rev: 2 }));
+    LS.setItem('rms8:pos_b1_202611', JSON.stringify({ b: 'b1', ym: '202611', orders: [{ id: 'o1', date: '2026-11-03', branchId: 'b1', total: 5, lines: [] }] }));
+    const u = await E.posUnsplitBranch('b1'); assert.equal(u.ok, true, JSON.stringify(u));
+    const w = JSON.parse(LS.getItem('rms8:br_b1'));
+    assert.equal(w.attendanceEvents.length, file.length, 'كل أحداث الملف باقية (fp=' + (fp ? 'لقطة' : 'null') + ')');
+    assert.equal(w.attendanceEvents.some(x => x && x.srv), false, 'لا حدث خادم');
+    assert.deepEqual(Object.keys(w).filter(k => k.startsWith('_att')), [], 'لا مفتاح _att*');
+    assert.equal('posMonths' in w, false); assert.equal(w.posOrders.length, 1);
+  }
+  E.attSrvSetForTest(null, {}, {}); if (!had) delete globalThis.localStorage;
+});
+
+test('الجولة 7 (2): attSrvStrip يعدّ النسخ — مستبعدان بالبصمة نفسها يبقيان معًا، والظاهر المطابق يُحسب مرة واحدة', () => {
+  const a = { id: 'x1', branchId: 'b1', employeeId: 'e1', type: 'out', at: '2026-11-20T21:00:00+03:00' }, b = { ...a, note: 'ب' };
+  assert.equal(E.attSrvStrip({ attendanceEvents: [], _attPastHid: [a, b] }).attendanceEvents.length, 2);
+  assert.equal(E.attSrvStrip({ attendanceEvents: [{ ...a }], _attPastHid: [a, b] }).attendanceEvents.length, 2, 'واحد ظاهر + واحد يعود');
+});
