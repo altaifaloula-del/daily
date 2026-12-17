@@ -2170,7 +2170,7 @@ function snapMonths(A, upTo, existing) {
 }
 // المحتوى المُبصَم: كل ما يغيّر أثر الفاتورة (التحصيلات خارجه لأنها تُضاف لاحقًا)
 const siCanon = (x) => JSON.stringify([x.no, x.kind, x.type, x.date, x.time || '', x.entityId || '', x.branchId || '', x.customerKey || '', (x.buyer || {}).name || '', (x.buyer || {}).vat || '',
-  (x.lines || []).map(l => l.itemId ? [l.desc, l.qty, l.price, l.vatRate, l.net, l.vat, l.itemId] : [l.desc, l.qty, l.price, l.vatRate, l.net, l.vat]), x.net, x.vat, x.total, x.terms, x.fund || '', x.refId || '', !!x.inClosing, x.icv, x.pih || '', ...(x.seller ? [[x.seller.name, x.seller.vat, x.seller.cr, x.seller.addr]] : []), ...(x.whId ? [['wh', x.whId]] : []), ...(x.restock != null ? [['rs', !!x.restock]] : []), ...(x.soId ? [['so', x.soId, (x.lines || []).map(l => [l.soLine ?? null, l.dnMv || '', (l.alloc || []).map(z => [z.mv || '', z.wh || '', z.qty])])]] : [])]);   // v56.269: ربط الصنف والمستودع وخيار إرجاع البضاعة داخل البصمة متى وُجدت (القديم بلا تغيير)   // v56.200 (CO-02): لقطة البائع داخل البصمة متى وُجدت
+  (x.lines || []).map(l => l.itemId ? [l.desc, l.qty, l.price, l.vatRate, l.net, l.vat, l.itemId] : [l.desc, l.qty, l.price, l.vatRate, l.net, l.vat]), x.net, x.vat, x.total, x.terms, x.fund || '', x.refId || '', !!x.inClosing, x.icv, x.pih || '', ...(x.seller ? [[x.seller.name, x.seller.vat, x.seller.cr, x.seller.addr]] : []), ...(x.whId ? [['wh', x.whId]] : []), ...(x.restock != null ? [['rs', !!x.restock]] : []), ...(x.soId ? [['so', x.soId, (x.lines || []).map(l => [l.soLine ?? null, l.dnMv || '', (l.alloc || []).map(z => [z.mv || '', z.wh || '', z.qty])])]] : []), ...(x.adv || x.advSo ? [['adv', !!x.adv, x.advSo || '']] : []), ...(x.advUse ? [['au', (x.advUse || []).map(u => [u.advId || '', u.advNo || '', u.rate, u.net, u.vat]), x.gross ?? null, x.prepaid ?? null]] : [])]);   // v56.326: الدفعة المقدمة وخصمها داخل البصمة متى وُجدا فقط   // v56.269: ربط الصنف والمستودع وخيار إرجاع البضاعة داخل البصمة متى وُجدت (القديم بلا تغيير)   // v56.200 (CO-02): لقطة البائع داخل البصمة متى وُجدت
 const siSorted = (list) => (list || []).slice().sort((a, b) => (a.icv || 0) - (b.icv || 0));
 // بناء سجل جديد داخل دالة الحفظ (على أحدث نسخة) — الرقم والعداد والبصمة تُحسب هنا فلا يتكرر رقم بين جهازين
 /* v33.2 — منع تكرار الفواتير: يُفحص كل حفظ مركزيًا مهما كانت الشاشة.
@@ -4173,6 +4173,8 @@ function buildAccounting(org, ops) {
   }
   // v43.5 — مسار الفحص: بضاعة فُحصت ودخلت المستودع ولم تُفوتر (قرار المالك: حساب وسيط بسعر الأمر) + فروق أسعار الشراء عند الفوترة
   const grnOn = perpFrom && (!!(org.purchaseCfg || {}).inspect || [...(ops.stockMoves || []), ...(ops.whMoves || [])].some(m => m.grnRef));
+  // v56.326: دفعات مقدمة من العملاء (الصافي بلا الضريبة) — متى فُعّلت الميزة أو وُجد مستند دفعة (نمط 2105)
+  if (soAdvOn(org) || (ops.salesInvoices || []).some(x => x && (x.adv || siAdvUse(x)))) addAcc(SO_ADV_ACC, 'دفعات مقدمة من العملاء', 'liab', { link: 'فواتير الدفعات المقدمة على أوامر البيع — تُخصم من الفاتورة النهائية أو تُرد بإشعار دائن' });
   if (grnOn) {
     addAcc('2105', 'بضاعة مستلمة لم تُفوتر', 'liab', { link: 'استلام مفحوص بانتظار فاتورة المورد — يُقفل بالفاتورة' });
     addAcc('5504', 'فروق أسعار الشراء', 'exp', { link: 'فرق سعر فاتورة المورد عن سعر أمر الشراء للبضاعة المفحوصة' });
@@ -4497,16 +4499,24 @@ function buildAccounting(org, ops) {
   const siById = {}; (ops.salesInvoices || []).forEach(x => { siById[x.id] = x; });
   (ops.salesInvoices || []).forEach(x => {
     const fundOf = (f) => (f && accIx[f]) ? f : '1201';
-    if (!x.inClosing && x.total > 0) {
+    // v56.326 (الدفعات المقدمة 7-أ): الفاتورة المخصوم منها مقدم تُقيَّد ولو كان المستحق صفرًا (net + vat > 0) — وإلا لا يُعترف بالإيراد أبدًا
+    const adU = x.kind === 'invoice' && siAdvUse(x) ? x.advUse : null;
+    if (!x.inClosing && (x.total > 0 || (adU && Math.round(((Number(x.net) || 0) + (Number(x.vat) || 0)) * 100) > 0))) {
       const orig = x.kind === 'credit' ? (siById[x.refId] || {}) : x;
       const side = (orig.terms === 'credit' && x.kind !== 'credit') || (x.kind === 'credit' && x.terms === 'credit') ? '1380' : fundOf(x.fund);
       const net = Math.round((x.net || 0) * 100) / 100, vt = Math.round((x.vat || 0) * 100) / 100;
+      // v56.326: فاتورة الدفعة ⇒ دائن 2108 لا الإيراد؛ والإشعار الدائن عليها ⇒ مدين 2108 (لا 4102/4103)؛ والنهائية ⇒ مدين 2108 بصافي المخصوم والضريبة الجديدة = ضريبة التوريد − ضريبة المقدم
+      const advCn = x.kind === 'credit' && !!orig.adv;
+      const adN = adU ? saR2(adU.reduce((t, u) => t + (Number(u.net) || 0), 0)) : 0, adV = adU ? saR2(adU.reduce((t, u) => t + (Number(u.vat) || 0), 0)) : 0;
+      const vO = adU ? saR2(vt - adV) : vt, nS = adU ? saR2(net - adN) : net;
       const lines = x.kind === 'credit'
-        ? [L(x.disc ? '4103' : '4102', net, 0), ...(vt ? [L('2301', vt, 0)] : []), L(side, 0, x.total)]   // v47.4 خصم تعجيل السداد ← 4103
-        : [L(side, x.total, 0), L('4102', 0, net), ...(vt ? [L('2301', 0, vt)] : [])];
-      push({ id: 'si:' + x.id, date: x.date, ...(x.branchId ? { branchId: x.branchId } : {}), ...((x.projectId || (siById[x.refId] || {}).projectId) ? { projectId: x.projectId || siById[x.refId].projectId } : {}), title: (x.kind === 'credit' ? 'إشعار دائن مبيعات ' + x.no + ' (عن ' + (orig.no || '') + ')' : x.kind === 'debit' ? 'إشعار مدين مبيعات ' + x.no + ' (عن ' + ((siById[x.refId] || {}).no || '') + ')' : (x.terms === 'credit' ? 'فاتورة مبيعات آجلة ' : 'فاتورة مبيعات نقدية ') + x.no) + ' — ' + ((x.buyer || {}).name || 'عميل'),
-        src: 'فواتير المبيعات', ref: x.no, lines, vat: vt ? (x.kind === 'credit' ? { out: -vt, inn: 0, netSales: -net, netPurch: 0 } : { out: vt, inn: 0, netSales: net, netPurch: 0 }) : null,
-        reg: (() => { const sg = x.kind === 'credit' ? -1 : 1; const b = x.buyer || orig.buyer || {}; return { k: 's', doc: x.kind === 'credit' ? 'إشعار دائن مبيعات' : x.kind === 'debit' ? 'إشعار مدين مبيعات' : (x.type === 'standard' || b.vat ? 'فاتورة ضريبية' : 'فاتورة مبسطة'), no: x.no, party: b.name || '', pvat: b.vat || b.vatNo || '', net: sg * net, vat: sg * vt, gross: sg * x.total }; })() });
+        ? [L(advCn ? SO_ADV_ACC : x.disc ? '4103' : '4102', net, 0), ...(vt ? [L('2301', vt, 0)] : []), L(side, 0, x.total)]   // v47.4 خصم تعجيل السداد ← 4103
+        : adU ? [...(x.total > 0 ? [L(side, x.total, 0)] : []), L(SO_ADV_ACC, adN, 0), L('4102', 0, net), ...(vO > 0 ? [L('2301', 0, vO)] : vO < 0 ? [L('2301', -vO, 0)] : [])]
+        : [L(side, x.total, 0), L(x.adv ? SO_ADV_ACC : '4102', 0, net), ...(vt ? [L('2301', 0, vt)] : [])];
+      push({ id: 'si:' + x.id, date: x.date, ...(x.branchId ? { branchId: x.branchId } : {}), ...((x.projectId || (siById[x.refId] || {}).projectId) ? { projectId: x.projectId || siById[x.refId].projectId } : {}), title: (x.kind === 'credit' ? (advCn ? 'إشعار دائن — رد دفعة مقدمة ' : 'إشعار دائن مبيعات ') + x.no + ' (عن ' + (orig.no || '') + ')' : x.kind === 'debit' ? 'إشعار مدين مبيعات ' + x.no + ' (عن ' + ((siById[x.refId] || {}).no || '') + ')' : x.adv ? 'فاتورة دفعة مقدمة ' + x.no + (x.soNo ? ' (أمر ' + x.soNo + ')' : '') : (x.terms === 'credit' ? 'فاتورة مبيعات آجلة ' : 'فاتورة مبيعات نقدية ') + x.no) + ' — ' + ((x.buyer || {}).name || 'عميل'),
+        src: 'فواتير المبيعات', ref: x.no, lines, ...(adU ? { advDed: true } : {}),
+        vat: adU ? { out: vO, inn: 0, netSales: nS, netPurch: 0 } : vt ? (x.kind === 'credit' ? { out: -vt, inn: 0, netSales: -net, netPurch: 0 } : { out: vt, inn: 0, netSales: net, netPurch: 0 }) : null,
+        reg: (() => { const sg = x.kind === 'credit' ? -1 : 1; const b = x.buyer || orig.buyer || {}; return { k: 's', doc: (x.kind === 'credit' ? 'إشعار دائن مبيعات' : x.kind === 'debit' ? 'إشعار مدين مبيعات' : (x.type === 'standard' || b.vat ? 'فاتورة ضريبية' : 'فاتورة مبسطة')) + (x.adv || advCn ? ' — دفعة مقدمة' : ''), no: x.no, party: b.name || '', pvat: b.vat || b.vatNo || '', net: sg * nS, vat: sg * vO, gross: sg * x.total }; })() });
     }
     (x.receipts || []).forEach(r => { const a = Math.round((Number(r.amount) || 0) * 100) / 100; if (!(a > 0)) return;
       push({ id: 'sir:' + r.id, date: r.date, ...(x.branchId ? { branchId: x.branchId } : {}), title: 'تحصيل من عميل — ' + ((x.buyer || {}).name || '') + ' عن ' + x.no, src: 'فواتير المبيعات', ref: x.no, ...dmemo(String(r.id || '').endsWith('_' + x.id) ? cvNote[String(r.id).slice(0, -(String(x.id).length + 1))] : ''), lines: [L(fundOf(r.fund), a, 0), L('1380', 0, a)] }); });
@@ -5600,6 +5610,7 @@ function closeAutoChecks(A, ops, month, org) {
     ...(org && (soOn(org) || ((ops.salesOrders || []).length > 0)) ? (() => { const w = soAwaitingAt(org, ops, end); if (!w.length) return [];
       const amt = r2(w.reduce((t, x) => t + x.net, 0));
       return [{ k: 'soawait', soft: true, noDiff: true, n: w.length, amt, ar: 'تنبيه: بضاعة سُلِّمت حتى نهاية ' + month + ' ولم تُفوتر — أوامر البيع ' + w.length + '، بقيمة بيع غير مفوترة (مع خدماتها) ' + amt + ' قبل الضريبة (تكلفتها في هذا الشهر بلا إيرادها؛ المبيعات ← أوامر البيع ← بانتظار الفوترة)' }]; })() : []),
+    ...(org ? soAdvCloseChecks(A, org, ops, end, month) : []),   // v56.326 الدفعات المقدمة على أوامر البيع: تنبيهات لا تمنع القفل
     ...(pmis.length ? [{ k: 'posmis', ar: 'كل إغلاق لا يطابق فواتير نقطة البيع مصحَّح أو مشروح بمستند (صيانة النظام ← قيد الإيراد من نقطة البيع)', n: pmis.length }] : []),
     ...(pcv.length || pds.length ? [{ k: 'pdocs', ar: 'لا سندات صرف ولا أوامر صرف بانتظار الاعتماد (المعلّق في شهر مقفل لا يُعتمد)', n: pcv.length + pds.length }] : []),
     ...(dsUnrec.length ? [{ k: 'dsunrec', ar: 'لا نقد سُلِّم على أمر صرف مرفوض أو مسحوب دون استرداده (الحساب 1402)', n: dsUnrec.length }] : []),
@@ -5820,7 +5831,7 @@ function coaClashNew(prev, next) {
 }
 export { coaClashNew };
 /** حسابات الرقابة: يحرّكها سجلها الفرعي (موردون، عملاء، مخزون) — القيد اليدوي عليها استثناء لمسؤول النظام */
-const coaCtlCodes = (org) => new Set(['2101', '1380', '1601', '1609', '2105', ...((org && org.warehouses) || []).map(w => w && w.accCode).filter(Boolean).map(String)]);
+const coaCtlCodes = (org) => new Set(['2101', '1380', '1601', '1609', '2105', '2108', ...((org && org.warehouses) || []).map(w => w && w.accCode).filter(Boolean).map(String)]);
 export { COA_SUBS, coaSubsOf, coaV2On, coaDefSub, cfParts, coaCtlCodes };
 const COGS_FIXED = ['5501', '5502', '5503', '5504', '5505', '5506', '5508', '5198', '5150'];
 const isCogsAcc = (a) => a.sub ? a.sub === 'cogs' : a.cls === 'pur' ? true : a.cls === 'exp' ? false : COGS_FIXED.includes(a.code) || (/^51/.test(a.code) && IS_COGS_RX.test(a.name || ''));
@@ -6114,7 +6125,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.353';
+const APP_VER = 'v56.355';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -11622,13 +11633,17 @@ function DocPeekHost({ org, ops }) {
     </Modal>);
 }
 
+/** v56.326: أسطر الفاتورة النهائية المخصوم منها مقدم — الإجمالي شامل الضريبة، ثم «يُخصم: دفعة مقدمة رقم (386)» لكل دفعة، ثم المبلغ المستحق */
+const siAdvRowsHtml = (x) => `<tr class="tot"><td colspan="7">الإجمالي شامل الضريبة</td><td class="n">${money(siGross(x))}</td></tr>`
+  + (x.advUse || []).map(u => `<tr data-si-advded><td colspan="7">يُخصم: دفعة مقدمة رقم ${_xe(u.advNo || '')}${u.advDate ? ' بتاريخ ' + _xe(u.advDate) : ''} (صافي ${money(u.net)} + ضريبة ${money(u.vat)})</td><td class="n" style="white-space:nowrap">(${money(saR2(u.net + u.vat))})</td></tr>`).join('')
+  + `<tr class="tot"><td colspan="7">المبلغ المستحق</td><td class="n">${money(x.total)}</td></tr>`;
 function salesInvoiceParts(org, x, orig) {
   const ent = entityById(org, x.entityId); const snap = x.seller;   // v56.200 (CO-02): البائع من لقطة الإصدار متى وُجدت
   const seller = snap ? snap.name : (ent.name || ((org.company || {}).name) || ''), svat = snap ? snap.vat : (ent.taxNumber || ''), scr = snap ? snap.cr : (ent.commercialReg || '');
   const sAddr = snap ? snap.addr : (ent.primary ? ((org.company || {}).address || '') : (ent.address || ''));
   const std = x.type === 'standard', cr = x.kind === 'credit', dr = x.kind === 'debit';
   const ts = x.date + 'T' + (/^\d{2}:\d{2}$/.test(x.time || '') ? x.time : '12:00') + ':00Z';
-  const svg = svat ? qrSvg(zatcaTLV(seller, svat, ts, x.total, x.vat), { ecl: 1, px: 140 }) : '';
+  const svg = svat ? qrSvg(zatcaTLV(seller, svat, ts, siGross(x), x.vat), { ecl: 1, px: 140 }) : '';   // v56.326: الوسم 4 = الإجمالي شامل الضريبة للتوريد كاملًا (advUse ⇒ net + vat)
   const b = x.buyer || {};
   const title = cr ? (std ? 'إشعار دائن ضريبي' : 'إشعار دائن ضريبي مبسّط') : dr ? (std ? 'إشعار مدين ضريبي' : 'إشعار مدين ضريبي مبسّط') : (std ? 'فاتورة ضريبية' : 'فاتورة ضريبية مبسّطة');
   const rows = (x.lines || []).map((l, i) => `<tr><td>${i + 1}</td><td>${_xe(l.desc || '')}</td><td class="n">${_xe(l.qty ?? '')}</td><td class="n">${money(l.price)}</td><td class="n">${money(l.net)}</td><td class="n">${_xe(l.vatRate ?? '')}%</td><td class="n">${money(l.vat)}</td><td class="n">${money(Math.round((l.net + l.vat) * 100) / 100)}</td></tr>`).join('');
@@ -11639,7 +11654,7 @@ function salesInvoiceParts(org, x, orig) {
         <div style="margin-top:8px"><b>البائع:</b> ${_xe(seller)} · الرقم الضريبي: ${_xe(svat || '—')}${scr ? ' · س.ت ' + _xe(scr) : ''}</div>
         ${sAddr ? '<div>العنوان: ' + _xe(sAddr) + '</div>' : ''}
         <div style="margin-top:6px">الرقم: <b>${_xe(x.no)}</b> · التاريخ: <span class="n">${_xe(x.date ?? '')}${x.time ? ' ' + _xe(x.time) : ''}</span>${x.terms === 'credit' && !cr && x.dueDate ? ' · الاستحقاق: <span class="n">' + _xe(x.dueDate || '') + '</span>' : ''}</div>
-        ${(cr || dr) && orig ? '<div>عن الفاتورة: <b>' + _xe(orig.no) + '</b> بتاريخ ' + _xe(orig.date ?? '') + (x.reason ? ' — السبب: ' + _xe(x.reason) : '') + '</div>' : ''}
+        ${(cr || dr) && orig ? '<div>عن الفاتورة: <b>' + _xe(orig.no) + '</b> بتاريخ ' + _xe(orig.date ?? '') + (x.reason ? ' — السبب: ' + _xe(x.reason) : '') + '</div>' : ''}${x.adv ? '<div data-si-adv>فاتورة دفعة مقدمة عن أمر البيع: <b>' + _xe(x.soNo || '') + '</b></div>' : ''}
         ${b.name ? `<div style="margin-top:6px"><b>${std ? 'المشتري' : 'العميل'}:</b> ${_xe(b.name)}${b.vat ? ' · الرقم الضريبي: ' + _xe(b.vat) : ''}${b.crNo ? ' · س.ت ' + _xe(b.crNo) : ''}${std && b.address ? '<br>العنوان: ' + _xe(b.address) : ''}</div>` : ''}
       </div>
       <div style="text-align:center">${svg}<div class="sub" style="margin-top:3px">${svg ? 'امسح رمز QR للتحقق' : ''}</div></div>
@@ -11649,7 +11664,7 @@ function salesInvoiceParts(org, x, orig) {
       <tbody>${rows}
         <tr><td colspan="7">الإجمالي قبل الضريبة</td><td class="n">${money(x.net)}</td></tr>
         <tr><td colspan="7">ضريبة القيمة المضافة</td><td class="n">${money(x.vat)}</td></tr>
-        <tr class="tot"><td colspan="7">${cr || dr ? 'إجمالي الإشعار' : 'الإجمالي شامل الضريبة'}</td><td class="n">${money(x.total)}</td></tr>
+        ${siAdvUse(x) ? siAdvRowsHtml(x) : `<tr class="tot"><td colspan="7">${cr || dr ? 'إجمالي الإشعار' : 'الإجمالي شامل الضريبة'}</td><td class="n">${money(x.total)}</td></tr>`}
       </tbody>
     </table>
     <div class="box" style="font-size:9.5px;color:#888">التسلسل في السجل: ${_xe(x.icv ?? '')} · البصمة الرقمية: <span style="direction:ltr;unicode-bidi:embed">${x.hash ? _xe(String(x.hash).slice(0, 32)) + '…' : ''}</span></div>`;
@@ -11662,7 +11677,7 @@ function salesInvoiceParts(org, x, orig) {
 const PRO_EN = { 'فاتورة ضريبية': 'Tax Invoice', 'فاتورة ضريبية مبسّطة': 'Simplified Tax Invoice', 'إشعار دائن ضريبي': 'Tax Credit Note', 'إشعار دائن ضريبي مبسّط': 'Simplified Tax Credit Note', 'إشعار مدين ضريبي': 'Tax Debit Note', 'إشعار مدين ضريبي مبسّط': 'Simplified Tax Debit Note' };
 function proInvoiceBody(P) {
   const { x, orig, title, std, cr, dr, seller, svat, scr, sAddr, ts, b } = P;
-  const svg = svat ? qrSvg(zatcaTLV(seller, svat, ts, x.total, x.vat), { ecl: 1, px: 130 }) : '';
+  const svg = svat ? qrSvg(zatcaTLV(seller, svat, ts, siGross(x), x.vat), { ecl: 1, px: 130 }) : '';   // v56.326
   const meta = [['رقم المستند', 'Doc No.', x.no], ['التاريخ', 'Date', x.date || ''], ['الوقت', 'Time', x.time || '—'], (cr || dr) && orig ? ['عن الفاتورة', 'Ref. Invoice', orig.no] : ['الاستحقاق', 'Due', x.terms === 'credit' && x.dueDate ? x.dueDate : (x.terms === 'credit' ? 'آجل' : 'نقدًا')]];
   const kv = (ar, en, v) => v ? `<div class="pro-kv"><span>${ar}</span><b class="n">${_xe(v)}</b><span class="pro-en">${en}</span></div>` : '';
   const rows = (x.lines || []).map((l, i) => `<tr><td class="n">${i + 1}</td><td>${_xe(l.desc || '')}</td><td class="n">${_xe(l.qty ?? '')}</td><td class="n">${money(l.price)}</td><td class="n">${money(l.net)}</td><td class="n">${_xe(l.vatRate ?? '')}%</td><td class="n">${money(l.vat)}</td><td class="n">${money((Number(l.net) || 0) + (Number(l.vat) || 0))}</td></tr>`).join('');
@@ -11673,12 +11688,13 @@ function proInvoiceBody(P) {
     <div class="pro-card"><div class="pro-ch"><b>${std ? 'المشتري' : 'العميل'}</b><span class="pro-en">${std ? 'Buyer' : 'Customer'}</span></div><div class="pro-cb"><div class="pro-nm">${_xe(b.name || '—')}</div>${kv('الرقم الضريبي', 'VAT No.', b.vat)}${kv('السجل التجاري', 'CR No.', b.crNo)}${b.address ? `<div class="pro-ad">${_xe(b.address)}</div>` : ''}</div></div>
     <div class="pro-qr">${svg}<div>${svg ? 'امسح للتحقق · Scan to verify' : ''}</div></div>
   </div>
-  ${(cr || dr) && x.reason ? `<div class="box">سبب ${cr ? 'الإشعار الدائن' : 'الإشعار المدين'} · <i class="pro-en">Reason</i>: ${_xe(x.reason)}</div>` : ''}
+  ${(cr || dr) && x.reason ? `<div class="box">سبب ${cr ? 'الإشعار الدائن' : 'الإشعار المدين'} · <i class="pro-en">Reason</i>: ${_xe(x.reason)}</div>` : ''}${x.adv ? `<div class="box" data-si-adv>فاتورة دفعة مقدمة عن أمر البيع: <b><bdi>${_xe(x.soNo || '')}</bdi></b> · <i class="pro-en">Advance payment invoice for sales order</i></div>` : ''}
   <table class="pro-t"><thead><tr><th>#</th><th>البيان<div class="pro-en">Description</div></th><th class="n">الكمية<div class="pro-en">Qty</div></th><th class="n">سعر الوحدة<div class="pro-en">Unit Price</div></th><th class="n">قبل الضريبة<div class="pro-en">Taxable</div></th><th class="n">النسبة<div class="pro-en">Rate</div></th><th class="n">الضريبة<div class="pro-en">VAT</div></th><th class="n">الإجمالي<div class="pro-en">Total</div></th></tr></thead><tbody>${rows}</tbody></table>
   <div class="pro-sum"><div class="pro-words"><span style="color:var(--tb-h);font-weight:700">المبلغ كتابةً</span> <i class="pro-en">Amount in words</i><div style="margin-top:3px">${_xe(tafqeet(x.total))}</div></div><div class="pro-tots">
     <div><span>الإجمالي قبل الضريبة · <i class="pro-en">Total excl. VAT</i></span><b class="n">${money(x.net)}</b></div>
     <div><span>ضريبة القيمة المضافة · <i class="pro-en">VAT</i></span><b class="n">${money(x.vat)}</b></div>
-    <div class="pro-grand"><span>${cr || dr ? 'إجمالي الإشعار' : 'الإجمالي شامل الضريبة'} · <i class="pro-en">${cr || dr ? 'Note Total' : 'Total incl. VAT'}</i></span><b class="n">${money(x.total)} ر.س</b></div></div></div>
+    ${siAdvUse(x) ? `<div><span>الإجمالي شامل الضريبة · <i class="pro-en">Total incl. VAT</i></span><b class="n">${money(siGross(x))}</b></div>${x.advUse.map(u => `<div data-si-advded><span>يُخصم: دفعة مقدمة رقم <bdi>${_xe(u.advNo || '')}</bdi> · <i class="pro-en" style="white-space:nowrap">Less: prepayment</i><span style="display:block;font-size:.9em;color:#6B7280">${u.advDate ? 'بتاريخ <span class="n">' + _xe(u.advDate) + '</span> · ' : ''}صافي ${money(u.net)} + ضريبة ${money(u.vat)}</span></span><b class="n" style="white-space:nowrap">(${money(saR2(u.net + u.vat))})</b></div>`).join('')}<div class="pro-grand"><span>المبلغ المستحق · <i class="pro-en">Amount due</i></span><b class="n">${money(x.total)} ر.س</b></div>`
+    : `<div class="pro-grand"><span>${cr || dr ? 'إجمالي الإشعار' : 'الإجمالي شامل الضريبة'} · <i class="pro-en">${cr || dr ? 'Note Total' : 'Total incl. VAT'}</i></span><b class="n">${money(x.total)} ر.س</b></div>`}</div></div>
   <div class="pro-foot">التسلسل في السجل: ${_xe(x.icv ?? '')} · البصمة الرقمية: <span style="direction:ltr;unicode-bidi:embed">${x.hash ? _xe(String(x.hash).slice(0, 32)) + '…' : ''}</span></div>`;
 }
 /** v56.0: HTML الفاتورة كاملًا بقالب المنشأة (classic/modern/compact) ولون فرعها — دالة نقية للطباعة والاختبار */
@@ -15133,9 +15149,12 @@ function printReceipt(c, org, size) {
 /* Suppliers: نُقل إلى mods/inv/Suppliers.jsx (تحميل كسول) */
 
 /* ================= دفتر الشركاء: طباعة كشف حساب A4 ================= */
-function printPartnerStatement(p, org) {
+function printPartnerStatement(p, org, ops) {
   const w = openDocWin('width=900,height=1000');
   if (!w) return false;
+  // v56.326 (قرار المالك 4): الدفعات المقدمة على أوامر البيع في مربع مستقل خارج الرصيد الجاري — بلا مقدم ⇒ المطبوع كما كان حرفيًا
+  const SA = ops && p && p.type === 'customer' ? soAdvCust(ops, p.key) : null;
+  const advBox = SA ? `<div class="who" data-stmt-adv style="margin-top:14px"><b>دفعات مقدمة على أوامر البيع (خارج الرصيد أعلاه — شامل الضريبة)</b><br>المستلم ${money(SA.received.gross)} · المخصوم في الفواتير ${money(SA.used.gross)} · المردود ${money(SA.credited.gross)} · <b>المتبقي ${money(SA.remaining.gross)}</b>${SA.rows.length ? '<br>' + SA.rows.map(r => _xe(r.soNo) + ': ' + money(r.rem.gross)).join(' · ') : ''}</div>` : '';
   const co = org.company || {};
   const typeAr = { customer: 'عميل', supplier: 'مورد', employee: 'موظف' };
   let run = 0, sdr = 0, scr = 0;
@@ -15167,7 +15186,7 @@ function printPartnerStatement(p, org) {
   <div class="bal"><div>الرصيد الحالي</div><div class="v">${balT}</div></div>
   <table><thead><tr><th>التاريخ</th><th>البيان</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead>
   <tbody>${rows || '<tr><td colspan=5 style="text-align:center;color:#999;padding:20px">لا حركات</td></tr>'}</tbody>
-  <tfoot><tr><td colspan="2">الإجماليات</td><td class="n">${money(sdr)}</td><td class="n">${money(scr)}</td><td class="n">${money(Math.abs(bal))}${bal > 0 ? ' دائن' : bal < 0 ? ' مدين' : ''}</td></tr></tfoot></table>
+  <tfoot><tr><td colspan="2">الإجماليات</td><td class="n">${money(sdr)}</td><td class="n">${money(scr)}</td><td class="n">${money(Math.abs(bal))}${bal > 0 ? ' دائن' : bal < 0 ? ' مدين' : ''}</td></tr></tfoot></table>${advBox}
   <div class="ft">كشف حساب صادر من مُكتسَب — ${_xe(co.name || '')} · ${arDate(today())}</div></body></html>`);
   w.document.close();
   setTimeout(() => { w.focus(); w.print(); }, 400);
@@ -17080,6 +17099,7 @@ const siConvOf = (list, id) => (list || []).find(y => y && y.convFrom === id) ||
 function siConvCheck(org, ops, x, c, date) {
   if (!siConvOn(org)) return 'تحويل المبسّطة إلى ضريبية غير مفعّل';
   if (!x || x.kind !== 'invoice' || x.type !== 'simplified') return 'التحويل لفاتورة مبيعات مبسّطة فقط';
+  if (x.adv || x.advUse) return 'فاتورة دفعة مقدمة أو مخصوم منها مقدم — لا تُحوَّل';   // v56.326
   const L = (ops && ops.salesInvoices) || [];
   if (siConvOf(L, x.id) || L.some(y => y && y.kind === 'credit' && y.refId === x.id && y.convTo)) return 'حُوّلت هذه الفاتورة سابقًا';
   if (siCredited(ops, x) > 0.004) return 'على الفاتورة إشعار دائن (ملغاة كليًا أو جزئيًا) — لا تُحوَّل';
@@ -17411,6 +17431,7 @@ function soInvoiceDraft(org, ops, so) {
 }
 /** حارس الفاتورة من الأمر (يُعاد على أحدث نسخة داخل الحفظ) — '' إن جازت */
 function soInvoiceCheck(org, ops, inv) {
+  if (inv && inv.advUse != null) { const ea = soAdvUseCheck(org, ops, inv); if (ea) return ea; }   // v56.326 الخصم من الدفعة المقدمة
   if (!inv || !inv.soId) return '';
   const so = ((ops && ops.salesOrders) || []).find(x => x && x.id === inv.soId); if (!so) return 'أمر البيع غير موجود';
   if (so.status === 'cancelled') return 'الأمر ملغى';
@@ -17427,7 +17448,7 @@ function soInvoiceCheck(org, ops, inv) {
   const U = soDeliveredUpTo(org, ops, so, inv.date);
   for (const r of P.lines) { const q = SO_R3(want[r.i] || 0); const u = SO_R3(U[r.i] || 0); if (r.stock && q > u + 0.0005) return 'تاريخ الفاتورة ' + inv.date + ' يسبق تسليم البند «' + r.desc + '»: المسلَّم غير المفوتر حتى هذا التاريخ ' + u + ' — اجعل تاريخ الفاتورة في يوم التسليم أو بعده'; }
   if (!Object.keys(want).length) return 'لا بنود للفوترة';
-  return '';
+  return soAdvShortCheck(org, ops, so, inv, want);   // v56.326 (A1): آخر فاتورة تخصم أقل من المقدم المتبقي ⇒ سبب مكتوب
 }
 /** سطور الفاتورة من الأمر بتخصيص FIFO على شرائح التسليم (الأقدم أولًا، والمؤرخة ≤ تاريخ الفاتورة فقط): alloc = [{ mv, wh, qty }]
     — الإشعار الدائن يُعيد كل شريحة إلى مستودعها بتكلفة حركتها. dnMv/dnWh = أول شريحة (توافق مع القرّاء القدامى). يُستدعى على أحدث نسخة داخل الحفظ. */
@@ -17440,16 +17461,27 @@ function soInvLines(org, ops, so, lines, date) {
     return { ...l, alloc, dnMv: alloc[0].mv, dnWh: alloc[0].wh }; });
 }
 /** إلغاء الأمر (لا تسليم ولا فاتورة) أو إغلاق الباقي (بعد تسليم أو فاتورة) — سبب إلزامي: { next } أو { err } */
-function soEnd(org, d, soId, kind, reason, me, at) {
+function soEnd(org, d, soId, kind, reason, me, at, adv) {
   const so = ((d && d.salesOrders) || []).find(x => x && x.id === soId); if (!so) return { err: 'الأمر غير موجود' };
   if (so.status !== 'open') return { err: 'الأمر ' + (SO_ST_AR[so.status] || so.status) };
   if (!String(reason || '').trim()) return { err: 'اكتب السبب' };
   const P = soProgress(org, d, so);
   if (kind === 'cancel' && (P.invs.length || P.lines.some(r => r.stock && r.dNet > 0.0005))) return { err: 'على الأمر تسليم صافٍ أو فاتورة — استعمل «إغلاق الباقي»' };   // v56.300 (F4): المسلَّم المرتجع كله قبل الفوترة يجيز الإلغاء؛ ووجود فاتورة يجيز «إغلاق الباقي» ولو أعاد الإشعار الدائن كل المسلَّم (المراجعة 2)
   if (kind === 'close' && !P.anyDelivered && !P.invs.length) return { err: 'لا تسليم ولا فاتورة على الأمر — استعمل «إلغاء»' };
+  // v56.326 (قرار المالك 3): مقدم متبقٍ ⇒ اختيار إلزامي «رد نقدي» (إشعار دائن بمبلغ على كل فاتورة دفعة) أو «نقل إلى أمر جديد لنفس العميل» — في الحفظ نفسه
+  const AB = soAdvBal(d, so.id); let d2 = d, cns = [], recs = [];
+  if (AB.remaining.net > 0.004) {
+    adv = adv || {};
+    if (adv.mode !== 'refund' && adv.mode !== 'xfer') return { err: 'على الأمر دفعة مقدمة متبقية (' + AB.remaining.gross + ' شامل الضريبة) — اختر «رد نقدي» أو «نقل إلى أمر جديد لنفس العميل»', adv: AB.remaining };
+    if (adv.mode === 'xfer') { const r = soAdvXfer(org, d2, { soId: so.id, toSo: adv.toSo, date: adv.date, reason: adv.reason || reason, td: adv.td, at }, me); if (r.err) return { err: r.err }; d2 = r.next; recs = r.recs; }
+    else for (const [k, x] of AB.list.filter(z => z.remaining.net > 0.004).entries()) {
+      const r = soAdvRefund(org, d2, { soId: so.id, advId: x.advId, net: x.remaining.net, date: adv.date, time: adv.time, fund: adv.fund, reason: adv.reason || reason, td: adv.td, at, ...(adv.id ? { id: adv.id + '_' + k } : {}) }, me);
+      if (r.err) return { err: r.err }; d2 = r.next; cns.push(r.cn); }
+  }
+  const so2 = (d2.salesOrders || []).find(x => x.id === so.id);
   const st = kind === 'cancel' ? 'cancelled' : 'closed';
-  const rec = { ...so, status: st, end: { kind, reason: String(reason).trim().slice(0, 300), by: (me && me.name) || '', byId: (me && me.id) || '', at: at || nowISO() } };
-  return { next: { ...d, salesOrders: (d.salesOrders || []).map(x => x.id === so.id ? rec : x) }, so: rec };
+  const rec = { ...so2, status: st, end: { kind, reason: String(reason).trim().slice(0, 300), by: (me && me.name) || '', byId: (me && me.id) || '', at: at || nowISO(), ...(cns.length ? { adv: 'refund' } : recs.length ? { adv: 'xfer', toSo: recs[0].toSo, toSoNo: recs[0].toSoNo } : {}) } };
+  return { next: { ...d2, salesOrders: (d2.salesOrders || []).map(x => x.id === so.id ? rec : x) }, so: rec, ...(cns.length ? { cns } : {}), ...(recs.length ? { recs } : {}) };
 }
 /** «بانتظار الفوترة»: الأوامر التي فيها مسلَّم غير مفوتر (أو خدمات غير مفوترة بعد تسليم) — { so, lines, net } */
 function soAwaiting(org, ops) {
@@ -17482,6 +17514,237 @@ function dnHtml(org, so, dn) {
 }
 export { soOn, soSodOn, DN_MV_PRE, dnMoveId, SQ_APPR_METHODS, SQ_APPR_AR, SO_ST_AR, soNext, dnNext, sqApproveCheck, sqApprove, soCreateCheck, soCreate, soProgress, dnPlan, soDnRef, soSlices, soLineAlloc, soDeliveredUpTo, dnReturnable, soInvoiceDraft, soInvoiceCheck, soInvLines, soEnd, soAwaiting, soAwaitingAt, dnHtml };   // v56.300 أمر البيع والتسليم
 
+/* ============================================================
+   v56.326 — الدفعات المقدمة من العملاء على أوامر البيع (المرحلة 2ب؛ org.soAdv.on — مُطفأ افتراضيًا، ويتطلب soOn وتفعيل الضريبة).
+   التصميم: docs/design/SALES_ADVANCES_SPEC.md — قرارات المالك 2026-12-16 «موافق على التوصيات»:
+   • فاتورة الدفعة (386، في سلسلة الفواتير نفسها عبر siStamp) عند استلام المال فعلًا فقط: مدين النقد/البنك / دائن 2108 الصافي / دائن 2301 الضريبة.
+     الإدخال شامل: الصافي = المبلغ ÷ (1 + النسبة)، والضريبة من الصافي كالفواتير القائمة؛ customerKey إلزامي. الربط بالحقل advSo (لا soId) فلا تعدّها soProgress فاتورة بضاعة.
+   • الخصم من الفواتير الجزئية بنسبة المقدم من الأمر (قابل للتعديل)، والأخيرة تخصم الصافي المتبقي بالضبط؛ ضريبة كل خصم = round(الصافي × النسبة)
+     ولا تُعدَّل أبدًا (BR-KSA-79) — فرق الهللة يبقى ظاهرًا. الفاتورة النهائية: advUse/gross/prepaid، وtotal = المستحق (قد يكون صفرًا).
+   • الإلغاء مع مقدم متبقٍ: رد نقدي بإشعار دائن بمبلغ على فاتورة الدفعة (مدين 2108 / مدين 2301 / دائن النقد — لا 4102)، أو نقل إلى أمر جديد
+     للعميل نفسه وبالنسبة نفسها بسجل نقل (advXfer على الأمر المصدر) بلا تعديل الفاتورة القديمة. لا خيار «إبقاؤه رصيدًا مع عكس الضريبة».
+   • الرد الجزئي والأمر مفتوح مسموح بحد المتبقي غير المخصوم. كشف العميل: صندوق منفصل خارج الرصيد. سند قبض «على الحساب» لعميل له أمر مفتوح بلا مقدم: تنبيه فقط.
+   • لا رصيد يُخزَّن على الأمر: soAdvBal يحسب من الفواتير والإشعارات وسجلات النقل — مصدر واحد للحقيقة. البيانات تحكم لا المفتاح.
+   ============================================================ */
+const SO_ADV_ACC = '2108';
+const soAdvOn = (org) => !!(org && org.soAdv && org.soAdv.on) && soOn(org) && !!(org.taxCfg && org.taxCfg.enabled);
+// تقريب نصف للأعلى بلا أخطاء الفاصلة العائمة — مطابق لـ r2 في zatca/invoice.js (BR-KSA-79)
+const saR2 = (n) => { const v = Number(n) || 0; const s = v < 0 ? -1 : 1; return s * Math.round(Number((Math.abs(v) * 100).toPrecision(12))) / 100; };
+const saVat = (net, rate) => saR2(saR2(net) * (Number(rate) || 0) / 100);
+const saZ = () => ({ net: 0, vat: 0, gross: 0 });
+const saAdd = (a, n, v) => { a.net = saR2(a.net + (Number(n) || 0)); a.vat = saR2(a.vat + (Number(v) || 0)); a.gross = saR2(a.net + a.vat); return a; };
+const saDiff = (a, ...bs) => { const o = { net: a.net, vat: a.vat }; bs.forEach(b => { o.net = saR2(o.net - b.net); o.vat = saR2(o.vat - b.vat); }); o.gross = saR2(o.net + o.vat); return o; };
+/** المبلغ المدخل شاملًا ⇒ { net, vat, total }: الصافي أولًا ثم الضريبة منه (قد يختلف الإجمالي عن المدخل بهللة — يُعرض قبل الحفظ) */
+function soAdvCalc(amount, rate) { const r = Number(rate) || 0; const net = saR2((Number(amount) || 0) / (1 + r / 100)); const vat = saVat(net, r); return { net, vat, total: saR2(net + vat) }; }
+/** نسبة ضريبة الأمر (واحدة لكل بنوده) أو null إن اختلفت */
+function soAdvRate(so) { const R = [...new Set(((so && so.lines) || []).filter(l => l && Number(l.qty) > 0).map(l => Number(l.vatRate) || 0))]; return R.length === 1 ? R[0] : null; }
+const soAdvRateOf = (a) => Number((((a && a.lines) || [])[0] || {}).vatRate) || 0;
+/** فاتورة مخصوم منها مقدم؟ (advUse بمبلغ) */
+const siAdvUse = (x) => !!(x && Array.isArray(x.advUse) && x.advUse.length);
+/** الإجمالي شامل الضريبة للتوريد كاملًا (QR الوسم 4 والطباعة) — الفاتورة بلا advUse: total كما هو */
+const siGross = (x) => siAdvUse(x) ? saR2((Number(x.net) || 0) + (Number(x.vat) || 0)) : (Number(x && x.total) || 0);
+/** v56.326 (A3): مؤشر «مبيعات الفواتير هذا الشهر» — الفواتير والإشعارات المدينة بالتوريد كاملًا (siGross) ناقص الإشعارات الدائنة،
+    بلا فواتير الدفعة المقدمة ولا إشعارات ردها (ليست مبيعات) — متسق مع siRev في المؤشرات. بلا مستندات مقدم ⇒ الرقم السابق حرفيًا */
+const siMonthSales = (list, ym) => { const L = (list || []).filter(x => x && String(x.date || '').startsWith(ym));
+  return saR2(L.filter(x => x.kind !== 'credit' && !x.adv).reduce((t, x) => t + siGross(x), 0) - L.filter(x => x.kind === 'credit' && !x.advSo).reduce((t, x) => t + (Number(x.total) || 0), 0)); };
+/** رصيد المقدم على أمر: المستلم والمنقول إليه ومنه والمخصوم والمردود والمتبقي (صافي/ضريبة/إجمالي) لكل فاتورة دفعة وللأمر — end اختياري (حتى تاريخ) */
+function soAdvBal(ops, soId, end) {
+  const upTo = (x) => !end || String((x && x.date) || '') <= String(end);
+  const S = ((ops && ops.salesInvoices) || []).filter(x => x && upTo(x)), O = (ops && ops.salesOrders) || [];
+  const so = O.find(x => x && x.id === soId);
+  const xf = []; O.forEach(o => ((o && o.advXfer) || []).forEach(t => { if (t && upTo(t)) xf.push({ ...t, fromSo: o.id }); }));
+  const advs = S.filter(x => x.kind === 'invoice' && x.adv);
+  const ids = new Set([...advs.filter(a => a.advSo === soId).map(a => a.id), ...xf.filter(t => t.toSo === soId).map(t => t.advId)]);
+  const key = (a) => String(a.date || '') + '|' + String(a.time || '') + '|' + String(a.icv || 0).padStart(9, '0');
+  const list = advs.filter(a => ids.has(a.id)).sort((a, b) => key(a).localeCompare(key(b))).map(a => {
+    const r = { advId: a.id, no: a.no || '', date: a.date || '', time: a.time || '', rate: soAdvRateOf(a), type: a.type || '', fromSo: a.advSo || '', received: saZ(), xferIn: saZ(), xferOut: saZ(), used: saZ(), credited: saZ() };
+    if (a.advSo === soId) saAdd(r.received, a.net, a.vat);
+    xf.filter(t => t.advId === a.id && t.toSo === soId).forEach(t => saAdd(r.xferIn, t.net, t.vat));
+    xf.filter(t => t.advId === a.id && t.fromSo === soId).forEach(t => saAdd(r.xferOut, t.net, t.vat));
+    S.filter(x => x.kind === 'invoice' && x.soId === soId).forEach(x => (x.advUse || []).filter(u => u && u.advId === a.id).forEach(u => saAdd(r.used, u.net, u.vat)));
+    S.filter(c => c.kind === 'credit' && c.refId === a.id && (c.advSo || a.advSo) === soId).forEach(c => saAdd(r.credited, c.net, c.vat));
+    r.held = saDiff(saAdd({ ...r.received }, r.xferIn.net, r.xferIn.vat), r.xferOut, r.credited);
+    r.remaining = saDiff(r.held, r.used);
+    return r; });
+  const T = (k) => list.reduce((t, r) => saAdd(t, r[k].net, r[k].vat), saZ());
+  return { so: so || null, list, received: T('received'), xferIn: T('xferIn'), xferOut: T('xferOut'), used: T('used'), credited: T('credited'), held: T('held'), remaining: T('remaining') };
+}
+const saDateErr = (org, date, td, lo, loMsg) => !soDateOk(date) ? 'أدخل التاريخ' : date > (td || today()) ? 'لا تاريخ مستقبلي' : (lo && date < String(lo)) ? loMsg : periodLocked(org, date) ? LOCK_MSG(date) : '';
+const soAdvOpen = (org, ops, so) => !!so && so.status === 'open' && soProgress(org, ops, so).status !== 'done';
+/** فحص فاتورة الدفعة المقدمة — o: { soId, amount (شامل), date, terms, fund } — '' إن جازت */
+function soAdvCheck(org, ops, o, td) {
+  o = o || {};
+  if (!soAdvOn(org)) return 'الدفعات المقدمة على أوامر البيع غير مفعّلة';
+  const so = ((ops && ops.salesOrders) || []).find(x => x && x.id === o.soId); if (!so) return 'أمر البيع غير موجود';
+  if (!soAdvOpen(org, ops, so)) return 'الأمر غير مفتوح — لا دفعة مقدمة عليه';
+  if (!so.customerKey) return 'الأمر بلا عميل من جهات الاتصال — الدفعة المقدمة تتطلب عميلًا مسجَّلًا';
+  if ((o.terms || 'cash') !== 'cash') return 'الدفعة المقدمة تُسجَّل عند استلام المال فعلًا — لا دفعة مقدمة آجلة';
+  const de = saDateErr(org, o.date, td, so.date, 'تاريخ الدفعة قبل تاريخ الأمر'); if (de) return de;
+  const rate = soAdvRate(so); if (rate == null) return 'بنود الأمر بنسب ضريبة مختلفة — الدفعة المقدمة لأمر بنسبة واحدة فقط';
+  const c = soAdvCalc(o.amount, rate); if (!(c.net > 0)) return 'أدخل مبلغ الدفعة';
+  const B = soAdvBal(ops, so.id); const after = saR2(B.held.gross + c.total);
+  if (after > saR2(so.total) + 0.004) return 'مجموع الدفعات المقدمة (' + after + ') أكبر من إجمالي الأمر شامل الضريبة (' + saR2(so.total) + ')';
+  return '';
+}
+/** إصدار فاتورة الدفعة ذريًا على أحدث نسخة d: { next, inv } أو { err } — o: { amount, date, time, fund, buyer, id, at, td } */
+function soAdvMake(org, d, soId, o, me) {
+  o = o || {};
+  const e = soAdvCheck(org, d, { ...o, soId, terms: 'cash' }, o.td); if (e) return { err: e };
+  const list = (d && d.salesInvoices) || [];
+  if (o.id && list.some(x => x && x.id === o.id)) return { err: 'الفاتورة محفوظة من قبل (ضغط مكرر على «إصدار»)' };
+  const so = d.salesOrders.find(x => x.id === soId), rate = soAdvRate(so), c = soAdvCalc(o.amount, rate);
+  const b0 = o.buyer || so.buyer || {}; const buyer = { name: b0.name || '', vat: String(b0.vat || '').trim(), address: b0.address || '', crNo: b0.crNo || '' };
+  const base = { id: o.id || uid('si'), kind: 'invoice', adv: true, advSo: so.id, soNo: so.no || '', type: buyer.vat ? 'standard' : 'simplified', entityId: so.entityId || 'primary', branchId: String(so.branchId || ''),
+    date: o.date, time: o.time || '', customerKey: so.customerKey, buyer, lines: [{ desc: 'دفعة مقدمة عن أمر البيع ' + (so.no || ''), qty: 1, price: c.net, vatRate: rate, net: c.net, vat: c.vat }],
+    net: c.net, vat: c.vat, total: c.total, terms: 'cash', fund: o.fund || '1201', inClosing: false, receipts: [], by: (me && me.name) || '', at: o.at || nowISO() };
+  const inv = siStamp(list, base, org);
+  return { inv, next: { ...d, salesInvoices: [...list, inv] } };
+}
+/** الخصم المقترح (صافي) من فاتورة من الأمر: نسبة المقدم من الأمر × صافي الفاتورة، والأخيرة تخصم المتبقي بالضبط — بحد المتبقي وصافي الفاتورة */
+function soAdvSuggest(so, bal, invNet, isLast) {
+  const rem = saR2(bal && bal.remaining && bal.remaining.net), n = saR2(invNet);
+  if (!(rem > 0.004) || !(n > 0)) return 0;
+  if (isLast) return saR2(Math.min(rem, n));
+  const pct = (Number(so && so.net) || 0) > 0 ? saR2(bal.held.net) / Number(so.net) : 0;
+  return saR2(Math.min(rem, n, saR2(n * pct)));
+}
+/** هل هذه الفاتورة آخر فاتورة على الأمر؟ (لا يبقى بعدها ما يُسلَّم ولا ما يُفوتر) — qtys: { [soLine]: كمية الفاتورة } */
+function soIsLastInv(org, ops, so, qtys) {
+  const P = soProgress(org, ops, so);
+  return P.lines.every(r => (r.stock ? r.toDeliver <= 0.0005 : true) && SO_R3(r.toInvoice - (Number((qtys || {})[r.i]) || 0)) <= 0.0005);
+}
+/** توزيع صافي الخصم على فواتير الدفعة الأقدم أولًا: [{ advId, advNo, advDate, advTime, rate, net, vat }] — ضريبة كل سطر = round(الصافي × النسبة) */
+function soAdvAlloc(bal, net) {
+  let left = saR2(net); const out = [];
+  ((bal && bal.list) || []).forEach(r => { if (!(left > 0.004)) return; const t = saR2(Math.min(left, r.remaining.net)); if (!(t > 0.004)) return;
+    out.push({ advId: r.advId, advNo: r.no, advDate: r.date, advTime: r.time, rate: r.rate, net: t, vat: saVat(t, r.rate) }); left = saR2(left - t); });
+  return out;
+}
+/** يطبّق الخصم على الفاتورة: advUse + gross + prepaid، وtotal = gross − prepaid (المستحق). بلا خصم ⇒ الفاتورة كما هي حرفيًا */
+function soAdvApply(inv, advUse) {
+  const U = (advUse || []).filter(u => u && saR2(u.net) > 0); if (!U.length) return inv;
+  const gross = saR2((Number(inv.net) || 0) + (Number(inv.vat) || 0)), prepaid = saR2(U.reduce((t, u) => t + saR2(u.net) + saR2(u.vat), 0));
+  return { ...inv, advUse: U.map(u => ({ advId: u.advId, advNo: u.advNo || '', advDate: u.advDate || '', advTime: u.advTime || '', rate: Number(u.rate) || 0, net: saR2(u.net), vat: saR2(u.vat) })), gross, prepaid, total: saR2(gross - prepaid) };
+}
+/** حارس الخصم من المقدم في الفاتورة النهائية (يُعاد على أحدث نسخة داخل الحفظ) — '' إن جاز */
+function soAdvUseCheck(org, ops, inv) {
+  if (!inv || inv.advUse == null) return '';
+  const U = inv.advUse; if (!Array.isArray(U) || !U.length) return 'خصم المقدم فارغ';
+  if (inv.kind !== 'invoice' || !inv.soId || inv.adv) return 'الخصم من الدفعة المقدمة في فاتورة من أمر البيع فقط';
+  if (inv.inClosing) return 'الفاتورة المخصوم منها مقدم لا تكون ضمن إغلاق وردية';
+  if (periodLocked(org, inv.date)) return LOCK_MSG(inv.date);   // v56.326 (A4): دفاع إضافي — كالدفعة والرد والنقل
+  const B = soAdvBal(ops, inv.soId); const per = {}; const byRate = {};
+  for (const u of U) {
+    const r = B.list.find(x => x.advId === (u && u.advId)); if (!r) return 'الدفعة المقدمة ' + ((u && u.advNo) || '') + ' ليست على هذا الأمر';
+    const n = saR2(u.net); if (!(n > 0)) return 'صافي الخصم يجب أن يكون موجبًا';
+    if ((Number(u.rate) || 0) !== r.rate) return 'نسبة الخصم غير نسبة الدفعة المقدمة ' + r.no;
+    if (saR2(u.vat) !== saVat(n, r.rate)) return 'ضريبة الخصم يجب أن تساوي الصافي × النسبة مقرّبة لمنزلتين (BR-KSA-79)';
+    if (String(inv.date || '') < String(r.date || '')) return 'تاريخ الفاتورة قبل تاريخ الدفعة المقدمة ' + r.no;
+    per[r.advId] = saR2((per[r.advId] || 0) + n); byRate[r.rate] = saR2((byRate[r.rate] || 0) + n);
+  }
+  for (const r of B.list) if ((per[r.advId] || 0) > r.remaining.net + 0.004) return 'الخصم من الدفعة ' + r.no + ' أكبر من المتبقي غير المخصوم (' + r.remaining.net + ' قبل الضريبة)';
+  for (const k of Object.keys(byRate)) { const ln = saR2((inv.lines || []).filter(l => (Number(l && l.vatRate) || 0) === Number(k)).reduce((t, l) => t + (Number(l.net) || 0), 0));
+    if (byRate[k] > ln + 0.004) return 'الخصم أكبر من صافي بنود الفاتورة بنسبة ' + k + '%'; }
+  const gross = saR2((Number(inv.net) || 0) + (Number(inv.vat) || 0)), prepaid = saR2(U.reduce((t, u) => t + saR2(u.net) + saR2(u.vat), 0));
+  if (saR2(inv.gross) !== gross || saR2(inv.prepaid) !== prepaid || saR2(inv.total) !== saR2(gross - prepaid)) return 'مبالغ الفاتورة لا تطابق الخصم (الإجمالي شامل الضريبة − المقدم = المستحق)';
+  if (saR2(inv.total) < 0) return 'المقدم المخصوم أكبر من إجمالي الفاتورة';
+  return '';
+}
+/** v56.326 (A1 — توصية المجلس بانتظار تأكيد المالك): آخر فاتورة على الأمر (soIsLastInv على النسخة قبلها) تخصم أقل من المقدم المتبقي
+    ⇒ سبب مكتوب إلزامي يُحفظ على الفاتورة (advShortWhy) — كي لا يبقى مال في 2108 على أمر مفوتر بالكامل بلا تفسير. '' إن جاز */
+function soAdvShortCheck(org, ops, so, inv, qtys) {
+  if (!so || !inv || inv.kind !== 'invoice' || inv.adv) return '';
+  const rem = soAdvBal(ops, so.id).remaining.net; if (!(rem > 0.004)) return '';
+  if (!soIsLastInv(org, ops, so, qtys)) return '';
+  const ded = saR2((inv.advUse || []).reduce((t, u) => t + saR2(u && u.net), 0)), left = saR2(rem - ded);
+  if (!(left > 0.004) || String(inv.advShortWhy || '').trim()) return '';
+  return 'آخر فاتورة على الأمر ويبقى من المقدم ' + left + ' قبل الضريبة غير مخصوم — اكتب سبب عدم خصمه (يُسوّى لاحقًا برد أو نقل)';
+}
+/** فحص رد (جزء من) المقدم بإشعار دائن بمبلغ على فاتورة الدفعة — o: { soId, advId, net, date, td } — '' إن جاز */
+function soAdvRefundCheck(org, ops, o) {
+  o = o || {};
+  const r = soAdvBal(ops, o.soId).list.find(x => x.advId === o.advId); if (!r) return 'الدفعة المقدمة غير موجودة على هذا الأمر';
+  const n = saR2(o.net); if (!(n > 0)) return 'أدخل مبلغ الرد';
+  if (n > r.remaining.net + 0.004) return 'الرد أكبر من المتبقي غير المخصوم (' + r.remaining.net + ' قبل الضريبة)';
+  return saDateErr(org, o.date, o.td, r.date, 'تاريخ الرد قبل تاريخ الدفعة المقدمة');
+}
+/** الإشعار الدائن النقدي على فاتورة الدفعة ذريًا: { next, cn } أو { err } — o: { soId, advId, net, date, time, fund, reason, id, at, td } */
+function soAdvRefund(org, d, o, me) {
+  o = o || {};
+  const e = soAdvRefundCheck(org, d, o); if (e) return { err: e };
+  if (!String(o.reason || '').trim()) return { err: 'اكتب سبب الرد' };
+  const list = (d && d.salesInvoices) || [];
+  if (o.id && list.some(x => x && x.id === o.id)) return { err: 'الإشعار محفوظ من قبل (ضغط مكرر)' };
+  const a = list.find(x => x && x.id === o.advId), so = ((d && d.salesOrders) || []).find(x => x && x.id === o.soId) || {};
+  const rate = soAdvRateOf(a), net = saR2(o.net), vat = saVat(net, rate);
+  const base = { id: o.id || uid('si'), kind: 'credit', refId: a.id, advSo: o.soId, type: a.type, entityId: a.entityId || 'primary', branchId: String(a.branchId || ''), date: o.date, time: o.time || '',
+    customerKey: a.customerKey || '', buyer: a.buyer || {}, lines: [{ desc: 'رد دفعة مقدمة عن أمر البيع ' + (so.no || a.soNo || ''), qty: 1, price: net, vatRate: rate, net, vat }],
+    net, vat, total: saR2(net + vat), terms: 'cash', fund: o.fund || a.fund || '1201', inClosing: false, reason: String(o.reason).trim().slice(0, 300), receipts: [], by: (me && me.name) || '', at: o.at || nowISO() };
+  const cn = siStamp(list, base, org);
+  return { cn, next: { ...d, salesInvoices: [...list, cn] } };
+}
+/** فحص نقل المقدم المتبقي إلى أمر بيع آخر — o: { soId, toSo, date, reason, td } — '' إن جاز */
+function soAdvXferCheck(org, ops, o) {
+  o = o || {};
+  const O = (ops && ops.salesOrders) || [];
+  const src = O.find(x => x && x.id === o.soId), dst = O.find(x => x && x.id === o.toSo);
+  if (!src) return 'أمر البيع غير موجود'; if (!dst) return 'اختر الأمر الهدف';
+  if (dst.id === src.id) return 'الأمر الهدف هو الأمر نفسه';
+  if (!soAdvOpen(org, ops, dst)) return 'الأمر الهدف غير مفتوح';
+  if (!src.customerKey || dst.customerKey !== src.customerKey) return 'النقل لأمر العميل نفسه فقط — لعميل آخر: رد بإشعار دائن ثم فاتورة دفعة جديدة';
+  const B = soAdvBal(ops, src.id), L = B.list.filter(r => r.remaining.net > 0.004);
+  if (!L.length) return 'لا مقدم متبقٍ للنقل';
+  const rt = soAdvRate(dst); if (L.some(r => r.rate !== rt)) return 'نسبة الضريبة في الأمر الهدف غير نسبة الدفعة — رد بإشعار دائن ثم فاتورة دفعة جديدة';
+  const D = soAdvBal(ops, dst.id); if (saR2(D.held.gross + B.remaining.gross) > saR2(dst.total) + 0.004) return 'المقدم المنقول أكبر من إجمالي الأمر الهدف شامل الضريبة';
+  if (!String(o.reason || '').trim()) return 'اكتب سبب النقل';
+  return saDateErr(org, o.date, o.td, L.reduce((m, r) => r.date > m ? r.date : m, ''), 'تاريخ النقل قبل تاريخ الدفعة المقدمة');
+}
+/** النقل ذريًا: سجل advXfer على الأمر المصدر لكل فاتورة دفعة بمتبقيها (بلا قيد ولا تعديل لفاتورة 386) — { next, recs } أو { err } */
+function soAdvXfer(org, d, o, me) {
+  const e = soAdvXferCheck(org, d, o); if (e) return { err: e };
+  const O = d.salesOrders, dst = O.find(x => x.id === o.toSo), at = o.at || nowISO();
+  const recs = soAdvBal(d, o.soId).list.filter(r => r.remaining.net > 0.004).map(r => ({ advId: r.advId, advNo: r.no, toSo: dst.id, toSoNo: dst.no || '', net: r.remaining.net, vat: r.remaining.vat, date: o.date,
+    reason: String(o.reason).trim().slice(0, 300), by: (me && me.name) || '', byId: (me && me.id) || '', at }));
+  return { recs, next: { ...d, salesOrders: O.map(x => x.id === o.soId ? { ...x, advXfer: [...(x.advXfer || []), ...recs] } : x) } };
+}
+/** ملخص المقدم لعميل (صندوق كشف الحساب — خارج الرصيد الجاري) أو null إن لم يكن له مقدم */
+function soAdvCust(ops, key, end) {
+  if (!key) return null;
+  const S = (ops && ops.salesInvoices) || [];
+  const so = new Set(); S.forEach(x => { if (x && x.kind === 'invoice' && x.adv && x.customerKey === key && (!end || String(x.date || '') <= String(end))) so.add(x.advSo); });
+  if (!so.size) return null;
+  const ords = ((ops && ops.salesOrders) || []).filter(o => o && o.customerKey === key); ords.forEach(o => so.add(o.id));
+  const t = { received: saZ(), used: saZ(), credited: saZ(), xferOut: saZ(), xferIn: saZ(), remaining: saZ() };
+  const rows = [...so].map(id => { const B = soAdvBal(ops, id, end); Object.keys(t).forEach(k => saAdd(t[k], B[k].net, B[k].vat)); return { soId: id, soNo: (B.so && B.so.no) || '', rem: B.remaining }; }).filter(r => r.rem.net > 0.004 || r.rem.vat > 0.004);
+  return { ...t, rows };
+}
+/** تنبيه سند القبض «على الحساب» (قرار المالك 5 — تنبيه لا يمنع): أوامر مفتوحة للعميل بلا دفعة مقدمة — أرقامها */
+function soAdvRvWarn(org, ops, key) {
+  if (!key || !soAdvOn(org)) return [];
+  return ((ops && ops.salesOrders) || []).filter(o => o && o.customerKey === key && soAdvOpen(org, ops, o) && !(soAdvBal(ops, o.id).held.gross > 0.004)).map(o => o.no);
+}
+/** فحوص الإقفال (تنبيه لا يمنع القفل): رصيد 2108 = المتبقي في السجل الفرعي؛ مقدم متبقٍ على أمر ملغى/مغلق؛ عميل له مقدم ورصيد دائن في 1380 */
+function soAdvCloseChecks(A, org, ops, end, month) {
+  const S = (ops && ops.salesInvoices) || [];
+  if (!soAdvOn(org) && !S.some(x => x && (x.adv || siAdvUse(x)))) return [];
+  const r2 = (n) => saR2(n);
+  const gl = r2((A.entries || []).filter(e => String(e.date || '') <= end).reduce((t, e) => t + (e.lines || []).filter(l => String(l.code) === SO_ADV_ACC).reduce((a, l) => a + l.credit - l.debit, 0), 0));
+  const O = (ops && ops.salesOrders) || [];
+  const B = O.map(o => ({ o, b: soAdvBal(ops, o.id, end) }));
+  const sub = r2(B.reduce((t, x) => t + x.b.remaining.net, 0));
+  // v56.326 (A1): ومعها الأوامر المفوترة بالكامل (حالة التقدم «done») وعليها مقدم متبقٍ
+  const ended = B.filter(x => x.b.remaining.net > 0.004 && (x.o.status === 'cancelled' || x.o.status === 'closed' || soProgress(org, ops, x.o).status === 'done'));
+  const custs = [...new Set(B.filter(x => x.b.remaining.net > 0.004 && x.o.customerKey).map(x => x.o.customerKey))];
+  const P = custs.length ? buildPartners(org, ops) : [];
+  const cr = custs.filter(k => { const p = P.find(y => y.key === k); return p && r2((p.txns || []).filter(t => !t.date || String(t.date) <= end).reduce((a, t) => a + (t.credit || 0) - (t.debit || 0), 0)) > 0.004; });
+  return [
+    { k: 'soadvgl', soft: true, ar: 'دفعات مقدمة من العملاء 2108 في الأستاذ (' + gl + ') = المتبقي غير المخصوم على أوامر البيع (' + sub + ')', n: Math.abs(r2(gl - sub)) > 0.004 ? 1 : 0, amt: r2(gl - sub) },
+    ...(ended.length ? [{ k: 'soadvend', soft: true, noDiff: true, n: ended.length, amt: r2(ended.reduce((t, x) => t + x.b.remaining.gross, 0)), ar: 'تنبيه: مقدم متبقٍ على أوامر بيع ملغاة أو مغلقة أو مفوترة بالكامل حتى نهاية ' + month + ' — ' + ended.map(x => x.o.no).join('، ') + ' (رد نقدي أو نقل إلى أمر جديد)' }] : []),
+    ...(cr.length ? [{ k: 'soadv1380', soft: true, noDiff: true, n: cr.length, ar: 'تنبيه: عملاء لهم دفعة مقدمة في 2108 ورصيد دائن في 1380 معًا (' + cr.length + ') — تحقّق ألّا يكون المبلغ سُجّل مرتين (فاتورة دفعة وسند قبض على الحساب)' }] : []),
+  ];
+}
+export { SO_ADV_ACC, soAdvOn, saVat as soAdvVat, soAdvCalc, soAdvRate, siAdvUse, siGross, siMonthSales, soAdvBal, soAdvCheck, soAdvMake, soAdvSuggest, soIsLastInv, soAdvAlloc, soAdvApply, soAdvUseCheck, soAdvShortCheck, soAdvRefundCheck, soAdvRefund, soAdvXferCheck, soAdvXfer, soAdvCust, soAdvRvWarn, soAdvCloseChecks };   // v56.326 الدفعات المقدمة على أوامر البيع
+
 /* (4) تعديل ضريبة المخرجات للدين المعدوم — org.badDebtVat = { on, minMonths, ok } (المدة يُدخلها المالك ويُوسمها «أكّده المختص»؛ لا قيمة افتراضية).
    على مستند الشطب (eclDocs kind 'wo' — فاتورة مبيعات أو مستند ذمة الكاشير pos:) حقلان اختياريان: bdv (ضريبة الجزء المشطوب) وbdvRef (مرجع شهادة المحاسب القانوني/المستند البديل).
    القيد الإضافي ecl:<id>:vat: مدين 2301 / دائن مصروف الخسائر الائتمانية (الحساب المثبّت على المستند).
@@ -17497,7 +17760,9 @@ function bdvDocOf(ops, org, siId) {
   if (/^pos:/.test(id)) { const o = ((ops && ops.posOrders) || []).find(y => y && y.id === id.slice(4)); if (!o) return null;
     return { no: o.no || o.id, date: String(o.date || '').slice(0, 10), due: String((o.ar && o.ar.dueDate) || o.date || '').slice(0, 10), vat: Number(o.vat) || 0, total: Number(o.total) || 0, party: posArCust(o).name || '' }; }
   const x = ((ops && ops.salesInvoices) || []).find(y => y && y.id === id); if (!x) return null;
-  return { no: x.no || '', date: String(x.date || '').slice(0, 10), due: String(x.dueDate || x.date || '').slice(0, 10), vat: Number(x.vat) || 0, total: Number(x.total) || 0, party: (x.buyer || {}).name || '', pvat: (x.buyer || {}).vat || '' };
+  // v56.326: الفاتورة المخصوم منها مقدم — ضريبة المستحق وحده (ضريبة التوريد − ضريبة المقدم المقَرّ بها عند الاستلام)
+  const vX = siAdvUse(x) ? saR2((Number(x.vat) || 0) - x.advUse.reduce((t, u) => t + (Number(u.vat) || 0), 0)) : Number(x.vat) || 0;
+  return { no: x.no || '', date: String(x.date || '').slice(0, 10), due: String(x.dueDate || x.date || '').slice(0, 10), vat: vX, total: Number(x.total) || 0, party: (x.buyer || {}).name || '', pvat: (x.buyer || {}).vat || '' };
 }
 /** (مراجعة المجلس 6 — للمختص) بداية المدة: 'invoice' تاريخ الفاتورة (الافتراضي) أو 'due' تاريخ الاستحقاق — يختارها المالك مع الوسم */
 const bdvBasis = (org) => ((org && org.badDebtVat) || {}).basis === 'due' ? 'due' : 'invoice';
@@ -19654,7 +19919,7 @@ function roleDash(org, ops, kind, opt = {}) {
   const pmEnd = monthEnd(pm), pmB = UP ? pmCap : pmEnd;   // v56.312: مع upto رصيد المقارنة في اليوم نفسه من الشهر السابق
   const brOk = (b) => !brIds || brIds.includes(b);
   const clsRev = (mm, d) => sum((O.closings || []).filter(c => countedClosing(c) && brOk(c.branchId) && (d ? c.date === d : inM(c.date, mm))), c => c.totalRevenue);
-  const siRev = (mm) => sum((O.salesInvoices || []).filter(x => inM(x.date, mm) && x.kind !== 'credit' && eOk(x.branchId)), x => x.total);
+  const siRev = (mm) => sum((O.salesInvoices || []).filter(x => inM(x.date, mm) && x.kind !== 'credit' && !x.adv && eOk(x.branchId)), x => siGross(x));   // v56.326: الدفعة المقدمة ليست مبيعات، والنهائية بالتوريد كاملًا
   const purch = (mm) => sum((O.invoices || []).filter(i => inM(i.date, mm) && (i.amount || 0) > 0 && eOk(i.branchId)), i => i.amount);
   const K = [], push = (id, ar, v, prev, fmt, good, tab) => K.push({ id, ar, v: Math.round((Number(v) || 0) * 100) / 100, prev: prev == null ? null : Math.round((Number(prev) || 0) * 100) / 100, fmt, good, tab: tabOk(tab) });
   let trend = [], trendAr = '';

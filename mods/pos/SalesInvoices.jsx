@@ -18,7 +18,8 @@ import { PartyBalNote } from '../inv/PartyBalNote.jsx';   // v56.217 رصيد ا
 import { dpOn } from '../../App.jsx';   // v56.205 عروض الأسعار
 import { SalesQuotes } from './SalesQuotes.jsx';
 import { SalesOrders } from './SalesOrders.jsx';   // v56.300 أوامر البيع والتسليم (org.soFlow، مُطفأ افتراضيًا)
-import { soOn, soInvoiceDraft, soInvoiceCheck, soInvLines } from '../../App.jsx';   // v56.63 قرار المالك: الشاشة للمركز فقط
+import { soOn, soInvoiceDraft, soInvoiceCheck, soInvLines } from '../../App.jsx';
+import { soAdvBal, soAdvSuggest, soIsLastInv, soAdvAlloc, soAdvApply, siAdvUse, siGross, siMonthSales } from '../../App.jsx';   // v56.326 الدفعات المقدمة على أوامر البيع (org.soAdv، مُطفأ افتراضيًا)   // v56.63 قرار المالك: الشاشة للمركز فقط
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 import { PartyPick } from '../ui/PartyPick.jsx';
 import { partyPickOn } from '../../party-pick.js';   // v56.286 خانة واحدة للعميل في المبسّطة (الاسم الحر بدل خانة «اسم العميل» المنفصلة)   // v56.286 البحث بالاسم في قوائم الموردين والعملاء (org.uiCfg.partyPick، مُفعّل افتراضيًا بقرار المالك 2026-12-15، يُطفأ بـ false)
@@ -71,6 +72,13 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, commitOrg, say, pul
   const fundOpts = (<><option value="1101">نقدًا — الخزينة الرئيسية</option><option value="1201">البنك التجميعي</option>{branchBanks(org).map(bb => <option key={bb.code} value={bb.code}>{bb.name}</option>)}</>);
   const lineCalc = (l) => { const qty = Number(l.qty) || 0, pr = Number(l.price) || 0, net = r2(qty * pr), vt = r2(net * (Number(l.vatRate) || 0) / 100); return { net, vat: vt }; };
   const totals = (lines) => { const L = lines.map(lineCalc); return { net: r2(sum(L, x => x.net)), vat: r2(sum(L, x => x.vat)), total: r2(sum(L, x => x.net + x.vat)) }; };
+  // v56.326: خصم المقدم في «فاتورة من الأمر» — المقترح نسبيًا (والأخيرة الباقي بالضبط) ما لم يعدّله المستخدم؛ { net, vat, sug, bal, last }
+  const advOf = (x, T0) => { const so0 = x && x.soId ? (ops.salesOrders || []).find(o => o.id === x.soId) : null; if (!so0) return { net: 0, vat: 0, sug: 0, bal: null };
+    const bal = soAdvBal(ops, so0.id); if (!(bal.remaining.net > 0.004)) return { net: 0, vat: 0, sug: 0, bal };
+    const qtys = {}; (x.lines || []).forEach(l => { if (l.soLine != null) qtys[l.soLine] = (qtys[l.soLine] || 0) + (Number(l.qty) || 0); });
+    const last = soIsLastInv(org, ops, so0, qtys), sug = soAdvSuggest(so0, bal, T0.net, last);
+    const net = x.advNet != null ? r2(x.advNet) : sug; const U = soAdvAlloc(bal, net);
+    return { net, vat: r2(U.reduce((t, u) => t + u.vat, 0)), sug, bal, last }; };
   const newInv = () => setF({ type: 'simplified', entityId: (ents[0] || {}).id || 'primary', branchId: central ? '' : (brIds[0] || ''), date: today(), time: new Date().toTimeString().slice(0, 5), customerKey: '', buyerName: '', terms: 'cash', fund: '1101', inClosing: false, lines: [{ desc: '', qty: '1', price: '', vatRate: String(vatRate) }] });
 
   // v47.8 — نسخة مطابقة من فاتورة مبيعات (نفس العميل والبنود والأسعار) بتاريخ اليوم ورقم جديد في السلسلة
@@ -103,30 +111,37 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, commitOrg, say, pul
     const L = soRec ? soInvLines(org, ops, soRec, L0, x.date) : L0;   // v56.300 مرجع حركة التسليم لكل بند (للإرجاع بعد الفاتورة بتكلفته)
     const whId = !x.soId && itOn && L.some(l => l.itemId) ? fWh(x) : '';   // v56.269: المستودع على الفاتورة متى رُبط بند بصنف
     const T = totals(lines);
+    // v56.326 (قرار المالك 2): الخصم من الدفعة المقدمة — صافٍ يوزَّع على فواتير الدفعة الأقدم أولًا، وضريبة كل سطر = الصافي × النسبة مقرّبة (لا تعديل)
+    const AO = x.soId ? advOf(x, T) : null, advNet = AO ? r2(AO.net) : 0;
+    // v56.326 (A1): آخر فاتورة تخصم أقل من المتبقي ⇒ سبب مكتوب يُحفظ على الفاتورة (والمحرك يرفض بدونه)
+    const advShort = !!(AO && AO.last && AO.bal && r2(AO.bal.remaining.net - advNet) > 0.004), advWhy = advShort ? String(x.advShortWhy || '').trim().slice(0, 300) : '';
+    if (advNet > 0 && x.inClosing) return say('الفاتورة المخصوم منها مقدم لا تكون ضمن إغلاق وردية', 'no');
+    if (advShort && !advWhy) { setF(y => ({ ...y, advTried: true })); return say('اكتب سبب عدم خصم باقي المقدم', 'no'); }
+    const withAdv = (b, ops0) => advNet > 0 ? soAdvApply(b, soAdvAlloc(soAdvBal(ops0, x.soId), advNet)) : b;
     if (x.distribution && distributeMonths(x.distribution.from, x.distribution.to, T.net).error)
       return say('أكمل نطاق تواريخ التوزيع وصافي الفاتورة.', 'no');
-    if (x.terms === 'credit') { const lim = Number(c.creditLimit) || 0; const owed = custOwed(c.key);
-      if (lim > 0 && owed + T.total > lim + 0.004) { if (!ROLES[me.role]?.admin) return say('تتجاوز حد ائتمان العميل (' + money(lim) + ') — المستحق الحالي ' + money(owed) + '. يلزم اعتماد مسؤول النظام', 'no');
+    if (x.terms === 'credit') { const lim = Number(c.creditLimit) || 0; const owed = custOwed(c.key); const dueT = r2(T.total - (advNet > 0 ? advNet + advOf(x, T).vat : 0));
+      if (lim > 0 && owed + dueT > lim + 0.004) { if (!ROLES[me.role]?.admin) return say('تتجاوز حد ائتمان العميل (' + money(lim) + ') — المستحق الحالي ' + money(owed) + '. يلزم اعتماد مسؤول النظام', 'no');
         if (!window.confirm('الفاتورة تتجاوز حد ائتمان العميل ' + money(lim) + ' (المستحق ' + money(owed) + '). تجاوز الحد باعتمادك؟')) return; } }
     const due = (() => { const dd = new Date(x.date + 'T12:00:00'); dd.setDate(dd.getDate() + (Number(c && c.terms) || 0)); return isoD(dd); })();
     const base = { id: uid('si'), kind: 'invoice', type: x.type, entityId: x.entityId || 'primary', branchId: x.branchId || '', date: x.date, time: x.time || '',
       customerKey: c ? c.key : '', buyer: c ? { name: c.name, vat: c.tax || '', address: c.address || '', crNo: c.crNo || '' } : { name: (x.buyerName || '').trim() },
       ...(x.distribution ? { serviceAllocation: { ...x.distribution } } : {}),
-      lines: L, net: T.net, vat: T.vat, total: T.total, terms: x.terms, ...(x.soId ? { soId: x.soId, soNo: x.soNo || '' } : {}), ...(x.terms === 'cash' ? { fund: x.fund || '1101' } : { dueDate: due }), inClosing: !!x.inClosing, ...(x.projectId ? { projectId: x.projectId } : {}), receipts: [], by: me.name, at: nowISO(), ...(whId ? { whId } : {}) };
-    if (x.soId) { const e0 = soInvoiceCheck(org, ops, base); if (e0) return say(e0, 'no'); }   // v56.300 الحارس: لا فوترة أكثر من المسلَّم
+      lines: L, net: T.net, vat: T.vat, total: T.total, terms: x.terms, ...(x.soId ? { soId: x.soId, soNo: x.soNo || '' } : {}), ...(advWhy ? { advShortWhy: advWhy } : {}), ...(x.terms === 'cash' ? { fund: x.fund || '1101' } : { dueDate: due }), inClosing: !!x.inClosing, ...(x.projectId ? { projectId: x.projectId } : {}), receipts: [], by: me.name, at: nowISO(), ...(whId ? { whId } : {}) };
+    if (x.soId) { const e0 = soInvoiceCheck(org, ops, withAdv(base, ops)); if (e0) return say(e0, 'no'); }   // v56.300 الحارس: لا فوترة أكثر من المسلَّم
     // v56.269 (بعد المراجعة المحاسبية): سياسة الرصيد السالب org.siItems.negStock — تُفحص هنا ثم تُعاد على أحدث نسخة داخل الحفظ
     const NC = whId && !x.inClosing ? siNegCheck(org, ops, whId, L, me, !!x.negOk) : { neg: [], block: false };
     if (NC.block) return say(NC.canOverride ? 'الكمية أكبر من المتاح في ' + whName(org, whId) + ' — أكّد التجاوز في النموذج (مسؤول النظام) أو سجّل التوريد أولًا' : 'لم تُصدر: الكمية أكبر من المتاح في ' + whName(org, whId) + ' — سجّل التوريد أو الجرد أولًا، أو اطلب من مسؤول النظام', 'no');
     let made = null, nMv = 0, negLive = NC.neg, blockLive = '';
     const ok = await commit(d => { blockLive = ''; made = null;
       let baseLive = base;   // v56.300 (F1/F2): تخصيص شرائح التسليم يُعاد على أحدث نسخة ثم يُفحص (لا فوترة قبل التسليم ولا شريحة مرتين)
-      if (x.soId) { const soLive = (d.salesOrders || []).find(o => o.id === x.soId); if (soLive) baseLive = { ...base, lines: soInvLines(org, d, soLive, L0, x.date) };
+      if (x.soId) { const soLive = (d.salesOrders || []).find(o => o.id === x.soId); if (soLive) baseLive = { ...base, lines: soInvLines(org, d, soLive, L0, x.date) }; baseLive = withAdv(baseLive, d);
         const e1 = soInvoiceCheck(org, d, baseLive); if (e1) { blockLive = 'لم تُصدر: ' + e1 + ' (تغيّر الأمر من جهاز آخر)'; return d; } }
       if (whId && !x.inClosing) { const N2 = siNegCheck(org, d, whId, L, me, !!x.negOk); negLive = N2.neg; if (N2.block) { blockLive = 'لم تُصدر: الرصيد تغيّر من جهاز آخر وصارت الكمية أكبر من المتاح في ' + whName(org, whId); return d; } }
       const rec = siStamp(d.salesInvoices || [], baseLive, org); made = rec; const mv = siStockPlan(org, d.salesInvoices || [], rec).moves; nMv = mv.length;
       return { ...d, salesInvoices: [...(d.salesInvoices || []), rec], ...(mv.length ? { stockMoves: [...(d.stockMoves || []), ...mv] } : {}), ...(x.fromQuote ? { salesQuotes: (d.salesQuotes || []).map(q => q.id === x.fromQuote ? { ...q, convertedTo: rec.id, convertedNo: rec.no, convertedAt: nowISO() } : q) } : {}) }; },
       { skip: () => !!blockLive, actionType: 'create', targetType: 'sales_invoice', targetId: base.id, need: 'post', title: 'أصدر فاتورة مبيعات',
-        get details() { return (base.buyer.name || 'عميل نقدي') + ' · ' + money(T.total) + (x.terms === 'credit' ? ' · آجل' : '') + (x.negOk && negLive.length ? ' · ' + siNegAudit(org, negLive) : ''); } });
+        get details() { return (base.buyer.name || 'عميل نقدي') + ' · ' + money(T.total) + (advNet > 0 ? ' · يُخصم مقدم ' + money(r2(advNet + advOf(x, T).vat)) : '') + (x.terms === 'credit' ? ' · آجل' : '') + (x.negOk && negLive.length ? ' · ' + siNegAudit(org, negLive) : ''); } });
     if (ok && blockLive) return say(blockLive, 'no');
     if (ok && made) { setF(null); say(['صدرت ' + made.no + ' ✓', ...(nMv ? ['عدد البنود المخصومة من ' + whName(org, whId) + ': ' + nMv] : []), ...(negLive.length ? [(x.negOk ? 'تجاوز الرصيد السالب للأصناف: ' : 'تنبيه: صار الرصيد سالبًا للأصناف: ') + negLive.length] : [])].join(' · ')); printSalesInvoice(org, made); }
   };
@@ -202,7 +217,7 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, commitOrg, say, pul
 
   const mth = today().slice(0, 7);
   const invs = list.filter(x => x.kind !== 'credit');
-  const kMonth = r2(sum(invs.filter(x => (x.date || '').startsWith(mth)), x => x.total) - sum(list.filter(x => x.kind === 'credit' && (x.date || '').startsWith(mth)), x => x.total));
+  const kMonth = siMonthSales(list, mth);   // v56.326 (A3): بلا فواتير الدفعة المقدمة وردّها، والمخصوم منها مقدم بإجماليها الشامل (siGross)
   const kOpen = r2(sum(invs, x => siRem(ops, x)));
   const kOver = r2(sum(invs.filter(x => x.dueDate && x.dueDate < today()), x => siRem(ops, x)));
   const FLT = { all: () => true, open: x => x.kind !== 'credit' && siRem(ops, x) > 0, credit: x => x.kind === 'invoice' && x.terms === 'credit', cash: x => x.kind === 'invoice' && x.terms !== 'credit', cn: x => x.kind === 'credit', dn: x => x.kind === 'debit' };
@@ -293,7 +308,7 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, commitOrg, say, pul
             <tr key={x.id}>
               <td><DocLink to={{ si: x.id }} title="استعراض الفاتورة"><span className="num" style={{ fontSize: 11.5, fontWeight: 700 }}>{x.no}</span></DocLink><div style={{ fontSize: 9.5, color: 'var(--faint)' }}>{x.date} · {x.by}</div></td>
               <td style={{ fontSize: 12.5 }}>{(x.buyer || {}).name || <span style={{ color: 'var(--faint)' }}>عميل نقدي</span>}{(x.buyer || {}).vat ? <div className="num" style={{ fontSize: 9.5, color: 'var(--faint)' }}>{x.buyer.vat}</div> : null}</td>
-              <td>{(x.convFrom || x.convTo || siConvOf(all, x.id)) && <div><span className="badge b-sky" data-siconv-tag style={{ marginBottom: 3 }}>{x.convFrom ? 'ضريبية بدل ' + ((byId(x.convFrom) || {}).no || '') : x.convTo ? 'إلغاء للتحويل إلى ' + ((byId(x.convTo) || {}).no || '') : 'حُوّلت إلى ' + (siConvOf(all, x.id).no || '')}</span></div>}<span className="badge b-dim">{x.kind === 'credit' ? 'إشعار دائن' + (o ? ' عن ' + o.no : '') : x.kind === 'debit' ? 'إشعار مدين' + (o ? ' عن ' + o.no : '') + (x.terms === 'credit' ? ' · آجل' : ' · نقدي') : (x.type === 'standard' ? 'ضريبية' : 'مبسّطة') + ' · ' + (x.terms === 'credit' ? 'آجل' : 'نقدي')}</span>{x.inClosing && <div><span className="badge b-dim" style={{ marginTop: 3 }}>ضمن إغلاق وردية</span></div>}</td>
+              <td>{(x.convFrom || x.convTo || siConvOf(all, x.id)) && <div><span className="badge b-sky" data-siconv-tag style={{ marginBottom: 3 }}>{x.convFrom ? 'ضريبية بدل ' + ((byId(x.convFrom) || {}).no || '') : x.convTo ? 'إلغاء للتحويل إلى ' + ((byId(x.convTo) || {}).no || '') : 'حُوّلت إلى ' + (siConvOf(all, x.id).no || '')}</span></div>}<span className="badge b-dim">{x.kind === 'credit' ? 'إشعار دائن' + (o ? ' عن ' + o.no : '') : x.kind === 'debit' ? 'إشعار مدين' + (o ? ' عن ' + o.no : '') + (x.terms === 'credit' ? ' · آجل' : ' · نقدي') : (x.type === 'standard' ? 'ضريبية' : 'مبسّطة') + ' · ' + (x.terms === 'credit' ? 'آجل' : 'نقدي')}</span>{x.adv && <div><span className="badge b-sky" data-si-adv style={{ marginTop: 3 }}>{'دفعة مقدمة · ' + (x.soNo || '')}</span></div>}{siAdvUse(x) && <div><span className="badge b-sky" data-si-advuse style={{ marginTop: 3 }}>{'يُخصم مقدم ' + money(x.prepaid)}</span></div>}{x.inClosing && <div><span className="badge b-dim" style={{ marginTop: 3 }}>ضمن إغلاق وردية</span></div>}</td>
               <td className="num" style={{ textAlign: 'end', fontWeight: 700, color: x.kind === 'credit' ? 'var(--rose)' : undefined }}>{x.kind === 'credit' ? '−' : ''}{money(x.total)}</td>
               <td className="num" style={{ textAlign: 'end' }}>{x.kind !== 'credit' && x.terms === 'credit' ? money(rem) : '—'}</td>
               <td>{x.kind === 'credit' ? <span className="badge b-amber">{x.reason || 'مرتجع'}</span>
@@ -307,10 +322,10 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, commitOrg, say, pul
                 <ActLogButton org={org} me={me} pulse={pulse} kind="si" rec={x} ctx={alCtx} title={x.no} />
                 <button className="btn sm gh" title="طباعة" onClick={() => printSalesInvoice(org, x, o)}><Printer size={12} /></button>
                 {canIssue && x.kind !== 'credit' && x.terms === 'credit' && rem > 0.004 && <button className="btn sm" onClick={() => setRc({ id: x.id, amount: String(rem), date: today(), fund: '1201' })}>تحصيل</button>}
-                {canIssue && x.kind === 'invoice' && crd < x.total - 0.004 && <button className="btn sm gh" onClick={() => setCn({ id: x.id, date: today(), reason: '', settle: 'credit', fund: x.fund || '1101', qtys: x.lines.map(() => '') })}>إشعار دائن</button>}
-                {convOn && canIssue && x.kind === 'invoice' && x.type === 'simplified' && crd < 0.005 && !siConvOf(all, x.id) && <button className="btn sm gh" data-siconv onClick={() => setCv({ id: x.id, key: x.terms === 'credit' ? (x.customerKey || '') : ((custOf(x.customerKey) || {}).tax ? x.customerKey : ''), date: today() })}>تحويل إلى ضريبية</button>}
-                {canIssue && x.kind === 'invoice' && <button className="btn sm gh" data-copysi title="نسخة مطابقة بتاريخ اليوم" onClick={() => copySi(x)}>⧉ نسخ</button>}
-                {canIssue && x.kind === 'invoice' && <button className="btn sm gh" data-dn onClick={() => setDn({ id: x.id, date: today(), reason: '', settle: x.customerKey ? (x.terms === 'credit' ? 'credit' : 'cash') : 'cash', fund: x.fund || '1101', lines: [{ desc: '', amount: '', vatRate: String((x.lines[0] || {}).vatRate ?? 15) }] })}>إشعار مدين</button>}
+                {canIssue && x.kind === 'invoice' && !x.adv && crd < siGross(x) - 0.004 && <button className="btn sm gh" onClick={() => setCn({ id: x.id, date: today(), reason: '', settle: 'credit', fund: x.fund || '1101', qtys: x.lines.map(() => '') })}>إشعار دائن</button>}
+                {convOn && canIssue && x.kind === 'invoice' && !x.adv && !siAdvUse(x) && x.type === 'simplified' && crd < 0.005 && !siConvOf(all, x.id) && <button className="btn sm gh" data-siconv onClick={() => setCv({ id: x.id, key: x.terms === 'credit' ? (x.customerKey || '') : ((custOf(x.customerKey) || {}).tax ? x.customerKey : ''), date: today() })}>تحويل إلى ضريبية</button>}
+                {canIssue && x.kind === 'invoice' && !x.adv && <button className="btn sm gh" data-copysi title="نسخة مطابقة بتاريخ اليوم" onClick={() => copySi(x)}>⧉ نسخ</button>}
+                {canIssue && x.kind === 'invoice' && !x.adv && <button className="btn sm gh" data-dn onClick={() => setDn({ id: x.id, date: today(), reason: '', settle: x.customerKey ? (x.terms === 'credit' ? 'credit' : 'cash') : 'cash', fund: x.fund || '1101', lines: [{ desc: '', amount: '', vatRate: String((x.lines[0] || {}).vatRate ?? 15) }] })}>إشعار مدين</button>}
               </div></td>
             </tr>); })}
           {shown.length === 0 && <tr><td colSpan={7}><div className="empty">لا فواتير بعد — كل فاتورة تصدر هنا تُرقَّم تلقائيًا ولا تُحذف، وتُصحَّح بإشعار دائن.</div></td></tr>}
@@ -424,6 +439,26 @@ function SalesInvoicesIn({ org, ops, me, myBranches, commit, commitOrg, say, pul
             {f.soId ? <span /> : <button className="btn sm" onClick={() => setF(x => ({ ...x, lines: [...x.lines, { desc: '', qty: '1', price: '', vatRate: String(vatRate) }] }))}><Plus size={13} />بند</button>}
             <span className="badge b-brass">قبل الضريبة {money(T.net)} · الضريبة {money(T.vat)} · الإجمالي {money(T.total)}</span>
           </div>
+          {f.soId && (() => { const A = advOf(f, T); if (!A.bal || !(A.bal.remaining.net > 0.004)) return null; const pre = r2(A.net + A.vat);
+            const left = A.last ? r2(A.bal.remaining.net - A.net) : 0, short = left > 0.004, whyErr = short && f.advTried && !String(f.advShortWhy || '').trim();   // v56.326 (A1/D3)
+            return <div className="note" data-si-adv-box style={{ marginTop: 8 }}>
+              <div className="lbl" style={{ marginBottom: 6 }}>{'الخصم من الدفعة المقدمة — المتبقي غير المخصوم ' + money(A.bal.remaining.net) + ' قبل الضريبة'}</div>
+              <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+                <Field label="الصافي المخصوم (قبل الضريبة)"><input className="inp n" inputMode="decimal" aria-label="صافي الخصم من المقدم" data-si-adv-net value={f.advNet != null ? f.advNet : String(A.sug)} onChange={e => { const v = e.target.value.replace(/[^\d.]/g, ''); setF(x => ({ ...x, advNet: v })); }} style={{ width: 140, minHeight: 44 }} /></Field>
+                {f.advNet != null && <button type="button" className="btn sm gh" data-si-adv-sug style={{ minHeight: 44 }} onClick={() => setF(x => { const { advNet, ...y } = x; return y; })}>{'المقترح ' + money(A.sug)}</button>}
+                {!short && <span className="hint">{A.last ? 'آخر فاتورة على الأمر: تُخصم بقية المقدم بالضبط.' : 'المقترح: نسبة المقدم من الأمر × صافي هذه الفاتورة.'}</span>}
+              </div>
+              {short && <div data-si-adv-short style={{ marginTop: 8 }}>
+                <div className="row" role="alert" style={{ gap: 6, alignItems: 'flex-start', flexWrap: 'nowrap', fontWeight: 700, fontSize: 12.5 }}><AlertTriangle size={15} color="var(--amber)" style={{ flexShrink: 0, marginTop: 3 }} /><span style={{ flex: 1, minWidth: 0 }}>{'آخر فاتورة على الأمر ويبقى من المقدم ' + money(left) + ' قبل الضريبة غير مخصوم — يبقى في 2108 حتى يُرد أو يُنقل.'}</span></div>
+                <Field label="سبب عدم خصم الباقي (إلزامي)"><input className="inp" aria-label="سبب عدم خصم باقي المقدم" data-si-adv-why aria-invalid={whyErr} aria-describedby={whyErr ? 'si-adv-why-err' : undefined} value={f.advShortWhy || ''} onChange={e => setF(x => ({ ...x, advShortWhy: e.target.value }))} style={{ minHeight: 44, ...(whyErr ? { borderColor: 'var(--rose)' } : {}) }} /></Field>
+                {whyErr && <div id="si-adv-why-err" role="alert" style={{ color: 'var(--rose)', fontSize: 12, marginTop: 4 }}>اكتب السبب</div>}
+              </div>}
+              <div data-si-adv-sum style={{ marginTop: 6, display: 'grid', gap: 2, fontSize: 12.5, maxWidth: 360, marginInlineStart: 'auto' }}>
+                <div className="row" style={{ justifyContent: 'space-between' }}><span>الإجمالي شامل الضريبة</span><span className="num">{money(T.total)}</span></div>
+                <div className="row" style={{ justifyContent: 'space-between' }}><span>{'يُخصم: دفعة مقدمة (الضريبة ' + money(A.vat) + ')'}</span><span className="num" data-si-adv-ded>{'(' + money(pre) + ')'}</span></div>
+                <div className="row" style={{ justifyContent: 'space-between', fontWeight: 700 }}><span>المبلغ المستحق</span><span className="num" data-si-adv-due>{money(r2(T.total - pre))}</span></div>
+              </div>
+            </div>; })()}
           <PeriodDistribution invoice value={f.distribution} plan={invoicePlan} money={money}
             onChange={distribution => setF(x => ({ ...x, distribution }))} />
           {!tax.enabled && <div className="note" style={{ marginTop: 8 }}>ضريبة القيمة المضافة غير مفعّلة في المنصة — تُصدر الفاتورة بنسبة 0% ما لم تختر نسبة للبند.</div>}
