@@ -13889,7 +13889,8 @@ test('v56.365 قالب منشأة جديدة: مخفي افتراضيًا، وا
   const hrBefore = await p.evaluate(() => JSON.stringify(window.curOrg.hrPolicies || null));
   await p.locator('[data-tpl-file]').setInputFiles({ name: 'tpl.json', mimeType: 'application/json', buffer: Buffer.from(txt) });
   await p.waitForSelector('[data-tpl-plan]');
-  assert.match(await p.locator('[data-tpl-plan]').innerText(), /الحسابات المضافة للدليل/);
+  assert.match(await p.locator('[data-tpl-plan]').innerText(), /الحسابات المضافة للدليل/); assert.equal(await p.locator('[data-tpl-blocked]').count(), 0);
+  assert.ok(!/coaV2|eosCfg|hrPolicies/.test(txt), 'لا مفاتيح تشغيل ولا سياسات');
   await p.locator('[data-tpl-plan]').scrollIntoViewIfNeeded(); await shot(p, 'tpl-plan');
   await p.locator('[data-tpl-apply]').click(); await p.waitForTimeout(400);
   assert.match(await say(p), /استُورد القالب/);
