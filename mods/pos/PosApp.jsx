@@ -5,7 +5,7 @@ import { Store, X, RefreshCw, FileText, Clock, ShieldCheck, Check, Plus, Printer
 import { posAreas, tableArea, salesByArea, DLV_ST, posDrivers, dlvNeeded, dlvRecord, dlvMove, dlvSummary } from '../../App.jsx';   // v49.2 التوصيل   // v49.2 الصالات
 import { posTables, kdsOn, openTab, tabSum, tableStates, KDS_NEXT, KDS_ST, kdsLive, kdsTicket, posTrim } from '../../App.jsx';   // v42.9
 import { couponWhy, cpnReserve, cpnRelease, loyEarnX, loyTier, loyGet } from '../../App.jsx';
-import { domFilter, domOk, userBrIds, DomainChips, ROLES as ROLES_D } from '../../App.jsx';   // v53.0 مجالات النشاط   // v48.1 الكوبونات المحدودة والولاء المتقدم
+import { domFilter, domOk, userBrIds, DomainChips, ROLES as ROLES_D, isRetailBr } from '../../App.jsx';   // v53.0 مجالات النشاط   // v48.1 الكوبونات المحدودة والولاء المتقدم
 import { posReturnRecheck, posReturnable, posReturnCalc, posRefundOptions, posReturnHtml, posReturnLoyDed, WASTE_REASONS } from '../../App.jsx';   // v46.8 المرتجع
 import { posDocView, APPS, CloudHealth, Field, Modal, Num, POS_SH_KEY, PosLoyalty, PosPromos, PosQuickProducts, PosSettings, PosShifts, QUOTA_MSG, ROLES, businessDay, isoD, logClientError, loyBal, loyEarn, loyPost, loyQ, loyQSet, loyRedeemMax, makeXlsx, money, normPhone, nowISO, pendShiftsGet, pendShiftsSet, posCashNet, posDaySummary, posDev, posOrdersStats, posPriceCart, posPrint, posQueue, posQueueSet, posR2, posReceiptHtml, posTotals, posZHtml, promoActive, promoHits, sha256Hex, uid, recCfgOf, recIndex, recFor } from '../../App.jsx';
 
@@ -116,13 +116,16 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
   const [view, setView] = useState('sell'); const [showCart, setShowCart] = useState(false);
   const [ret, setRet] = useState(null);   // v46.8 نافذة المرتجع: { o, q:{i:qty}, reason, note, k }
   const [tbl, setTbl] = useState(''); const [areaF, setAreaF] = useState(''); const dlvOn = !!br && (posDrivers(org, br.id).length > 0 || (ops.posDeliveries || []).some(x => x.branchId === br.id)); const [dlv, setDlv] = useState({ phone: '', addr: '' }); const [payTab, setPayTab] = useState(null); const [tblSel, setTblSel] = useState(null); const [, setTick] = useState(0);   // v42.9
-  const tables = br ? posTables(org, br.id) : []; const useTabs = tables.length > 0; const kds = kdsOn(org);
+  // v56.363 نشاط لكل فرع: فرع «معرض تجزئة» بلا طاولات ولا مطبخ ولا نادل ولا «محلي» — إلا إن بقيت فيه طاولة مفتوحة (لا يختفي حساب قائم)
+  const retailBr = !!br && isRetailBr(org, br.id) && !((ops.posTabs || []).some(t => t && t.branchId === br.id && t.status === 'open'));
+  const tables = br && !retailBr ? posTables(org, br.id) : []; const useTabs = tables.length > 0; const kds = kdsOn(org) && !retailBr;
   // v56.52 — المطعم: الأشخاص، النادل، الدمج، التقسيم، محطات المطبخ والأولوية، تقرير أوقات التحضير (كلها من posCfg.rest، مُطفأة افتراضيًا)
-  const RC = restCfg(org); const waiters = RC.waiters && br ? posWaiters(org, br.id) : []; const kdsSTs = kds && br ? kdsStations(org, br.id) : [];
+  const RC = retailBr ? { ...restCfg(org), covers: false, waiters: false, merge: false, split: false, stations: false, rush: false, prepRpt: false } : restCfg(org); const waiters = RC.waiters && br ? posWaiters(org, br.id) : []; const kdsSTs = kds && br ? kdsStations(org, br.id) : [];
   const [tmeta, setTmeta] = useState({ covers: '', waiterId: '' }); const [rush, setRush] = useState(false); const [payPart, setPayPart] = useState(null); const [splitF, setSplitF] = useState(null); const [eqF, setEqF] = useState(null);   /* v56.56 التقسيم بالتساوي */
   const [kdsStM, setKdsStM] = useState(() => { try { return JSON.parse(localStorage.getItem('mizan:kdsStation') || '{}') || {}; } catch { return {}; } });
   const [rptF, setRptF] = useState(() => ({ d: businessDay(), sh: '' }));
-  useEffect(() => { if (!useTabs && !kds) return; const t = setInterval(() => setTick(x => x + 1), 30000); return () => clearInterval(t); }, [useTabs, kds]);   // تحديث الدقائق المنقضية (قبل أي عودة مبكرة — قاعدة الخطافات)
+  useEffect(() => { if (!useTabs && !kds) return; const t = setInterval(() => setTick(x => x + 1), 30000); return () => clearInterval(t); }, [useTabs, kds]);
+  useEffect(() => { if (!retailBr) return; if (channel === 'dinein') setChannel('takeaway'); if (view === 'tables' || view === 'kds' || view === 'rest') setView('sell'); }, [retailBr, channel, view]);   // v56.363 فرع تجزئة: لا «محلي» ولا شاشات المطعم   // تحديث الدقائق المنقضية (قبل أي عودة مبكرة — قاعدة الخطافات)
   const [queueL, setQueue] = useState(posQueue); const [cfgF, setCfgF] = useState(null); const [shiftF, setShiftF] = useState(null);
   // v56.53: العمل دون اتصال — مع التفعيل الصادر في IndexedDB بدل الطابور (queue/pendClose من الصادر)، وبلا تفعيل كما كان حرفيًا
   const offOn = posOffOn(org); const OB = usePosOutbox(offOn, () => { setQueue(posQueue()); setPendClose(pendShiftsGet()); });
@@ -685,9 +688,9 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
           <span className="row" style={{ gap: 4 }}><button className="btn sm pri" onClick={() => recallHold(h)}>استدعاء</button><button className="btn sm gh" style={{ color: 'var(--rose)' }} aria-label="حذف المعلّق" onClick={() => dropHold(h)}>حذف</button></span>
         </div>)}
       </div>}
-      <div className="pos-seg" role="group" aria-label="نوع الطلب">{[['takeaway', 'سفري'], ['dinein', 'محلي'], ['delivery', 'توصيل']].map(([k, t]) => <button key={k} className={channel === k ? 'on' : ''} onClick={() => setChannel(k)}>{t}</button>)}</div>
+      <div className="pos-seg" role="group" aria-label="نوع الطلب" {...(retailBr ? { 'data-retail-ch': '' } : {})}>{(retailBr ? [['takeaway', 'استلام من المعرض'], ['delivery', 'توصيل']] : [['takeaway', 'سفري'], ['dinein', 'محلي'], ['delivery', 'توصيل']]).map(([k, t]) => <button key={k} className={channel === k ? 'on' : ''} onClick={() => setChannel(k)}>{t}</button>)}</div>
       {plApps.length > 0 && !payTab && <div className="row" style={{ gap: 6, alignItems: 'center', margin: '0 0 8px' }} data-pricelist><span style={{ fontSize: 13, fontWeight: 600 }}>قائمة الأسعار</span>
-        <select className="sel" style={{ width: 'auto', minWidth: 130 }} aria-label="قائمة الأسعار" value={plId} onChange={e => setPriceList(e.target.value)}><option value="">المطعم</option>{plApps.map(a => <option key={a.id} value={a.id}>{a.n}</option>)}</select></div>}
+        <select className="sel" style={{ width: 'auto', minWidth: 130 }} aria-label="قائمة الأسعار" value={plId} onChange={e => setPriceList(e.target.value)}><option value="">{retailBr ? 'السعر الأساسي' : 'المطعم'}</option>{plApps.map(a => <option key={a.id} value={a.id}>{a.n}</option>)}</select></div>}
       {channel === 'delivery' && <div className="row" style={{ gap: 6, flexWrap: 'wrap', margin: '0 0 8px' }} data-dlvform>
         <input className="inp" style={{ width: 130 }} inputMode="tel" aria-label="جوال التوصيل" placeholder="جوال العميل" value={dlv.phone || cust.phone || ''} onChange={e => setDlv(x => ({ ...x, phone: e.target.value }))} />
         <input className="inp" style={{ flex: 1, minWidth: 160 }} aria-label="عنوان التوصيل" placeholder="العنوان / الحي / وصف الموقع" value={dlv.addr} onChange={e => setDlv(x => ({ ...x, addr: e.target.value }))} />

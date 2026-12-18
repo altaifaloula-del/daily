@@ -13,6 +13,7 @@ import { Building2, Users, Receipt, Truck, ShieldCheck, Grid3x3, Settings, Plus,
 import { Top3Tabs, ui3On } from '../../App.jsx';   // v56.229
 import { brCodeNext, brCodeErr } from '../../je-core.js';   // v56.344 رمز الفرع
 import { EDIT_KINDS, editPermOf, usersApi, ALL_TABS, AppPermsPanel, BranchForm, CategoriesPanel, DeliveryAppsPanel, ROLES, SystemPanel, TAB_AR, UserForm, clr, money, newBranchDraft, sha, today, uid, domCfgOf, catListOf, CAT_FOR, DomainChips, Field } from '../../App.jsx';
+import { actOn, actCounts, brActRaw, ACT_TPL, ACT_TITLE } from '../../biz-act.js';   // v56.363 نشاط لكل فرع
 import { InfoNote } from '../ui/InfoTip.jsx';
 import { SettingsHome } from './SettingsHome.jsx';   // v56.362 النموذج «ب»: الصفحة الرئيسية للإعدادات
 import { shOn } from '../../settings-hub.js';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
@@ -218,6 +219,7 @@ export function Admin({ org, ops, me, commit, commitOrg, say, setTab: setAppTab,
         </button>}
       </div>
 
+      {tab === 'branches' && <ActCard org={org} commitOrg={commitOrg} say={say} />}
       {tab === 'branches' && <DomainsCard org={org} commitOrg={commitOrg} say={say} />}
       {tab === 'branches' && <CatsCard org={org} commitOrg={commitOrg} say={say} />}
       {tab === 'branches' && (
@@ -233,6 +235,7 @@ export function Admin({ org, ops, me, commit, commitOrg, say, setTab: setAppTab,
                 <div>الجوال: <span className="num">{b.phone}</span> · نهاية الوردية: <span className="num">{b.shiftEndTime}</span></div>
                 <div>العهدة الافتراضية: <span className="num" style={{ color: 'var(--brass)' }}>{money(b.defaultFloat)}</span> ر.س</div>
                 {b.posCode && <div data-br-poscode-show>رمز الفرع في فواتير نقاط البيع: <span className="num" dir="ltr" style={{ color: 'var(--brass)' }}>{b.posCode}</span></div>}   {/* v56.344 */}
+                {actOn(org) && <div data-bract>النشاط: <b style={{ color: 'var(--brass)' }} data-noact>{ACT_TPL[brActRaw(b)].ar}</b></div>}   {/* v56.363 */}
                 {domCfgOf(org).on && <div data-brdom>المجال: <b style={{ color: 'var(--brass)' }}>{(b.domains || []).length ? b.domains.join('، ') : 'كل المجالات'}</b></div>}
                 {(b.bankName || b.bankIban) && <div>🏦 بنك الفرع: <b style={{ color: 'var(--brass)' }}>{b.bankName || '—'}</b>{b.bankIban ? <> · <span className="num" style={{ direction: 'ltr', unicodeBidi: 'embed' }}>{b.bankIban}</span></> : ''}</div>}
               </div>
@@ -343,6 +346,24 @@ export function Admin({ org, ops, me, commit, commitOrg, say, setTab: setAppTab,
       {uEdit && <UserForm u={uEdit} org={org} onSave={saveUser} onClose={() => setUEdit(null)} canPw={me && me.role === 'system_admin'} />}
     </div>
   );
+}
+
+/* v56.363 — نشاط لكل فرع (طلب المالك 2026-12-18): مفتاح المنشأة وشرحه. نشاط كل فرع يُختار من «تعديل» الفرع. عرض فقط. */
+function ActCard({ org, commitOrg, say }) {
+  const on = actOn(org); const c = actCounts(org); const [busy, setBusy] = useState(false);
+  const flip = async (v) => { if (busy) return; setBusy(true);
+    try { const ok = await commitOrg(d => ({ ...d, actCfg: { ...(d.actCfg || {}), on: !!v } }), { actionType: 'update', targetType: 'system_settings', targetId: 'actCfg', title: (v ? 'فعّل' : 'أطفأ') + ' «' + ACT_TITLE + '»', details: JSON.stringify({ on: !!v }) });
+      if (ok !== false) say(v ? 'فُعّل — اختر نشاط كل فرع من «تعديل» الفرع ✓' : 'أُطفئ — كل الفروع بالسلوك السابق ✓'); }
+    finally { setBusy(false); } };
+  return (<div className="card" data-actcard data-noact style={{ marginBottom: 12 }}>
+    <div className="card-h"><div className="card-t"><Store size={15} color="var(--brass)" />{ACT_TITLE}</div>
+      <label className="row" style={{ gap: 6, fontSize: 12.5 }}><input type="checkbox" aria-label={ACT_TITLE} checked={on} disabled={busy} onChange={e => flip(e.target.checked)} />تفعيل اختلاف النشاط بين الفروع</label></div>
+    <div style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9 }}>
+      لكل فرع نشاط رئيسي: <b>{ACT_TPL.food.ar}</b> (الوضع الحالي) أو <b>{ACT_TPL.retail.ar}</b>. في فرع التجزئة تُخفى أقسام المطعم في نقطة البيع (نوع الطلب والطاولات والمطبخ والنادل)
+      وقسم تطبيقات التوصيل في الإغلاق اليومي ما لم يكن فيه مبلغ، وأقسام التحضير والإنتاج وهندسة القائمة في المخزون، وتصير «تكلفة الطعام» «تكلفة البضاعة» حين تكون كل فروعك تجزئة.
+      عرض فقط: لا يتغير رقم ولا قيد ولا حركة مخزون، والتقارير المجمعة كما هي. الإطفاء يعيد كل شيء كما كان فورًا.
+      {on && <div data-actcounts style={{ marginTop: 4 }}>الفروع الآن: {ACT_TPL.food.ar} <b className="num">{c.food}</b> · {ACT_TPL.retail.ar} <b className="num">{c.retail}</b></div>}</div>
+  </div>);
 }
 
 /* v53.0 — مجالات النشاط: خيار إظهار الأصناف والمنتجات في كل فرع حسب مجاله */

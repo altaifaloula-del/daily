@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { Building2, Check, Landmark } from 'lucide-react';
 import { Field, Modal, Num, PhotoField, DomainChips } from '../../App.jsx';
+import { actOn, ACT_TPL, ACT_KEYS, brActRaw } from '../../biz-act.js';   // v56.363 نشاط لكل فرع
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function BranchForm({ b, org, say, onSave, onClose }) {
@@ -20,6 +21,9 @@ export function BranchForm({ b, org, say, onSave, onClose }) {
         <Field label="رمز الفرع في فواتير نقاط البيع"><input className="inp n" data-br-poscode dir="ltr" maxLength={6} value={f.posCode || ''} onChange={e => set('posCode', e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} placeholder={b.name ? 'مثل B01' : 'يتولد تلقائيًا (B01، B02…)'} /></Field>   {/* v56.344 */}
         <Field label="وقت نهاية الوردية"><input type="time" className="inp" value={f.shiftEndTime} onChange={e => set('shiftEndTime', e.target.value)} /></Field>
       </div>
+      {actOn(org) && <Field label="نشاط الفرع الرئيسي"><select className="sel" data-br-act aria-label="نشاط الفرع الرئيسي" value={brActRaw(f)} onChange={e => set('act', e.target.value)}>
+        {ACT_KEYS.map(k => <option key={k} value={k}>{ACT_TPL[k].ar}</option>)}</select>
+        <div data-noact style={{ fontSize: 10.5, color: 'var(--faint)', marginTop: 4, lineHeight: 1.7 }}>{ACT_TPL[brActRaw(f)].hint}. عرض فقط: لا يغيّر أرقامًا ولا قيودًا.</div></Field>}   {/* v56.363 */}
       <Field label="مجال نشاط الفرع"><DomainChips org={org} value={f.domains} onChange={v => set('domains', v)} hint="بلا اختيار = يرى أصناف ومنتجات كل المجالات" /></Field>
       <div className="card" style={{ marginTop: 6, background: 'rgba(200,162,74,.05)', borderColor: 'var(--frame)' }}>
         <div className="card-t" style={{ marginBottom: 4 }}><Landmark size={14} color="var(--brass)" />الحساب البنكي للفرع (اختياري)</div>

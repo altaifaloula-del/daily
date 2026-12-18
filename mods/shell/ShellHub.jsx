@@ -58,11 +58,13 @@ export const INV_MENUS = [
   { id: 'reports', ar: 'التقارير', en: 'Reporting', items: [
     { k: '@printStock', ar: 'تقرير المخزون والأرصدة', en: 'Stock & balances report' }, { k: '@printCount', ar: 'ورقة جرد ورقية', en: 'Paper count sheet' }] },
 ];
+/** v56.363 نشاط لكل فرع: نطاق المستخدم كله «معرض تجزئة» ⇒ قائمة «المنتجات» بدل «المطبخ والوصفات» (بلا التحضير والإنتاج وهندسة القائمة) */
+export const INV_RETAIL_MENU = { id: 'kitchen', ar: 'المنتجات', en: 'Products', items: [{ k: 'recipes', ar: 'المنتجات والتكلفة', en: 'Products & costing' }] };
 /** شريط «المخزون» العلوي — badges: { waste, prices } · onAct: { printStock, printCount } · end: زر إعدادات التطبيق القائم */
-export function InvTopMenu({ cur, onPick, onAct, onHome, badges, mainLabel, end, brWh }) {
+export function InvTopMenu({ cur, onPick, onAct, onHome, badges, mainLabel, end, brWh, retail }) {
   const B = badges || {};
   // v56.311: «مستودع الفرع» قسم في «المخزون» لمن يملك الشاشتين
-  const menus = INV_MENUS.map(m => (brWh && m.id === 'stock' ? { ...m, items: [...m.items, { k: 'brwh', ar: 'مستودع الفرع', en: 'Branch warehouse' }] } : m)).map(m => ({ ...m, items: m.items.map(x => ({ ...x, ...(x.k === 'count' && mainLabel ? { ar: x.ar + mainLabel.ar, en: x.en + mainLabel.en } : {}), ...(B[x.k] ? { badge: B[x.k] } : {}) })) }));
+  const menus = INV_MENUS.map(m => (retail && m.id === 'kitchen' ? INV_RETAIL_MENU : m)).map(m => (brWh && m.id === 'stock' ? { ...m, items: [...m.items, { k: 'brwh', ar: 'مستودع الفرع', en: 'Branch warehouse' }] } : m)).map(m => ({ ...m, items: m.items.map(x => ({ ...x, ...(x.k === 'count' && mainLabel ? { ar: x.ar + mainLabel.ar, en: x.en + mainLabel.en } : {}), ...(B[x.k] ? { badge: B[x.k] } : {}) })) }));
   const pick = (k) => { if (k === '@printStock') return onAct.printStock(); if (k === '@printCount') return onAct.printCount(); onPick(k); };
   return <TopMenu app={{ ar: 'المخزون والمنتجات', en: 'Inventory' }} icon={HardDrive} menus={menus} cur={cur} onPick={pick} onHome={onHome} end={end} />;
 }

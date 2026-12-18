@@ -13766,3 +13766,70 @@ test('v56.362 الإعدادات (ب): الجوال 390 بلا تجاوز أفق
   await shShot(p, 'acct-mobile-390-ar');
   assert.deepEqual(errs, []); await ctx.close();
 });
+test('v56.363 نشاط لكل فرع: مطفأ ⇒ كما كان؛ مفعّل وفرع «معرض تجزئة» ⇒ نقطة البيع والإغلاق والمخزون والمصطلحات حسب النشاط، والإعداد من الفروع', { timeout: 180000 }, async () => {
+  const dir = process.env.SHOT363 || ''; const shot = (p, n) => dir ? p.screenshot({ path: dir + '/' + n + '.png' }) : null;
+  const ALL_RETAIL = () => window.setOrg(g => ({ ...g, actCfg: { on: true }, branches: g.branches.map(b => ({ ...b, act: 'retail' })) }));
+  const bodyTxt = (p) => p.evaluate(() => document.body.innerText);
+  // ١) الإعداد: البطاقة مطفأة افتراضيًا، والتفعيل يحفظ المفتاح، ونشاط الفرع من «تعديل»
+  { const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Admin/admin');
+    await p.waitForSelector('[data-actcard]');
+    const tg = p.locator('[data-actcard] input[type=checkbox]');
+    assert.equal(await tg.isChecked(), false, 'مطفأ افتراضيًا'); assert.equal(await p.locator('[data-bract]').count(), 0, 'لا شارة نشاط وهو مطفأ');
+    await tg.click(); await p.waitForTimeout(300);
+    assert.equal(await p.evaluate(() => window.curOrg.actCfg.on), true); assert.match(await say(p), /فُعّل/);
+    const first = await p.evaluate(() => window.curOrg.branches[0].name);
+    await p.locator('.card').filter({ has: p.locator('.card-t', { hasText: first }) }).locator('button:has-text("تعديل")').first().click(); await p.waitForTimeout(400); await settle(p);
+    assert.equal(await p.locator('[data-br-act]').inputValue(), 'food', 'الفرع بلا نشاط = مطعم أو مقهى');
+    await p.locator('[data-br-act]').selectOption('retail'); await shot(p, 'branch-form');
+    await p.locator('button:has-text("حفظ الفرع")').click(); await p.waitForTimeout(400);
+    assert.equal(await p.evaluate(() => window.curOrg.branches[0].act), 'retail');
+    assert.match(await p.locator('[data-bract]').first().innerText(), /معرض تجزئة/); await shot(p, 'admin-card');
+    assert.deepEqual(errs, []); await ctx.close(); }
+  // ٢) نقطة البيع: مطفأ ⇒ «محلي» كما كان؛ فرع تجزئة ⇒ بلا «محلي» و«استلام من المعرض»
+  { const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 900 } }, 'live/PosApp/bm');
+    await p.evaluate(() => { window.setOrg(g => ({ ...g, posCfg: { branches: ['b1'], tables: { b1: 4 }, kds: true, autoPrint: false } })); window.setOps(o => ({ ...o, posTabs: [], kdsTickets: [] })); }); await p.waitForTimeout(400);
+    const ob = p.locator('button:has-text("فتح الوردية")'); if (await ob.count()) { await ob.click(); await p.waitForTimeout(400); }
+    assert.equal(await p.locator('.pos-seg button:has-text("محلي")').count(), 1, 'مطفأ: كما كان');
+    assert.ok(await p.locator('button:has-text("الطاولات")').count() > 0 && await p.locator('button:has-text("المطبخ")').count() > 0, 'مطفأ: الطاولات والمطبخ');
+    await p.evaluate(() => window.setOrg(g => ({ ...g, branches: g.branches.map(b => ({ ...b, act: 'retail' })) }))); await p.waitForTimeout(300);
+    assert.equal(await p.locator('.pos-seg button:has-text("محلي")').count(), 1, 'حقل الفرع وحده بلا المفتاح لا يغيّر شيئًا');
+    await p.evaluate(ALL_RETAIL); await p.waitForTimeout(300);
+    assert.equal(await p.locator('.pos-seg button:has-text("محلي")').count(), 0); assert.equal(await p.locator('.pos-seg button:has-text("استلام من المعرض")').count(), 1);
+    assert.equal(await p.locator('.pos-seg button:has-text("توصيل")').count(), 1, 'التوصيل باقٍ');
+    assert.equal(await p.locator('button:has-text("الطاولات")').count(), 0); assert.equal(await p.locator('button:has-text("المطبخ")').count(), 0, 'فرع تجزئة: بلا طاولات ولا مطبخ');
+    await shot(p, 'pos-retail');
+    assert.deepEqual(errs, []); await ctx.close(); }
+  // ٣) الإغلاق اليومي: فرع تجزئة بلا مبيعات تطبيقات ⇒ بلا قائمة التطبيقات ويبقى إجمالي الإيراد
+  { const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/ClosingForm/bm');
+    assert.ok((await bodyTxt(p)).includes('تطبيقات التوصيل'), 'مطفأ: كما كان');
+    await p.evaluate(ALL_RETAIL); await p.waitForTimeout(400);
+    const t = await bodyTxt(p); assert.ok(!t.includes('مبيعات تطبيقات التوصيل'), 'لا قائمة تطبيقات'); assert.ok(t.includes('إجمالي الإيراد'));
+    await p.locator('button', { hasText: 'إجمالي الإيراد' }).first().click(); await p.waitForTimeout(300);
+    await shot(p, 'closing-retail');
+    await p.locator('[data-dlv-show]').click(); await p.waitForTimeout(300);
+    assert.ok((await bodyTxt(p)).includes('مبيعات تطبيقات التوصيل'), 'زر يُظهر القائمة لفرع تجزئة يبيع عبر منصات');
+    assert.deepEqual(errs, []); await ctx.close(); }
+  // ٤) المخزون والمصطلحات للمركز: كل الفروع تجزئة ⇒ بلا أقسام المطبخ، و«تكلفة البضاعة»؛ فرع مطعم واحد ⇒ يعود كما كان
+  { const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Inventory/admin/items');
+    const km = () => p.locator('button', { hasText: 'المطبخ والوصفات' });
+    assert.ok(await km().count() > 0, 'مطفأ: قائمة المطبخ والوصفات');
+    await p.evaluate(ALL_RETAIL); await p.waitForTimeout(400);
+    assert.equal(await km().count(), 0, 'لا قائمة المطبخ');
+    const mt = p.locator('button', { hasText: 'المنتجات والتكلفة' }).first(); assert.equal(await mt.count(), 1, 'قسم «المنتجات والتكلفة»');
+    await mt.click(); await p.waitForTimeout(400); await settle(p);
+    const t = await bodyTxt(p); assert.ok(!t.includes('قائمة التحضير اليومية') && !t.includes('أوامر الإنتاج'), 'لا أقسام التحضير والإنتاج');
+    await shot(p, 'inv-retail');
+    assert.deepEqual(errs, []); await ctx.close(); }
+  { const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Hub/admin/analytics:profit'); await p.reload(); await p.waitForTimeout(600); await settle(p);
+    assert.ok((await bodyTxt(p)).includes('تكلفة الطعام'), 'مطفأ: كما كان');
+    await p.evaluate(ALL_RETAIL); await p.waitForTimeout(500);
+    let t = await bodyTxt(p); assert.ok(!t.includes('تكلفة الطعام'), 'كل الفروع تجزئة ⇒ لا «تكلفة الطعام»'); assert.ok(t.includes('تكلفة البضاعة'));
+    assert.equal(await p.evaluate(() => [...document.querySelectorAll('input,select')].filter(i => (i.value || '').includes('\u2060')).length), 0, 'الحقول لا تُمس');
+    await shot(p, 'profit-retail');
+    await p.evaluate(() => window.setOrg(g => ({ ...g, branches: g.branches.map((b, i) => i ? b : { ...b, act: 'food' }) }))); await p.waitForTimeout(500);
+    t = await bodyTxt(p); assert.ok(t.includes('تكلفة الطعام'), 'نطاق مختلط ⇒ المصطلح الأصلي');
+    await p.evaluate(ALL_RETAIL); await p.waitForTimeout(400);
+    await p.evaluate(() => window.setOrg(g => ({ ...g, actCfg: { on: false } }))); await p.waitForTimeout(500);
+    t = await bodyTxt(p); assert.ok(t.includes('تكلفة الطعام') && !t.includes('\u2060'), 'الإطفاء يعيد النص الأصلي فورًا');
+    assert.deepEqual(errs, []); await ctx.close(); }
+});

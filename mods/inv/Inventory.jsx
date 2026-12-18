@@ -9,7 +9,7 @@ import { Production } from './Production.jsx';   // v42.8
 import { APPS, posAppPricesOn } from '../../App.jsx';   // v56.47 (P4) قوائم أسعار التطبيقات
 import { _xe } from '../../App.jsx';   // v56.94 (إصلاح أمني): تهريب النص في المطبوعات
 import { itemBin, binOrder, costMethod } from '../../App.jsx';
-import { domFilter, domOk, userBrIds, DomainChips, ROLES as ROLES_D, catsFor, catOf } from '../../App.jsx';   // v53.0 مجالات النشاط   // v49.2 MQ-013 · v49.3
+import { domFilter, domOk, userBrIds, DomainChips, ROLES as ROLES_D, catsFor, catOf, actScopeOf } from '../../App.jsx';   // v53.0 مجالات النشاط   // v49.2 MQ-013 · v49.3
 import { CostPolicy } from './CostPolicy.jsx';   // v49.3 سياسة التكلفة
 import { CostAdjust } from './CostAdjust.jsx';   // v56.134 مستند تعديل التكلفة (org.costAdjCfg.on، معطّل افتراضيًا)
 import { costAdjOn } from '../../App.jsx';
@@ -32,6 +32,9 @@ export function Inventory({ org, ops, me, myBranches, brWhTab, commit, commitOrg
   // v56.90: مع org.uiShell.v2 === true وحده ⇒ شريط القوائم العلوي + الأصناف والسندات بالواجهة الجديدة؛ وإلا كما كان حرفيًا
   const shell = shellApp(org, 'inv');
   const [view, setView] = useState('items');        // items | moves | count | recipes
+  // v56.363 نشاط لكل فرع: نطاق المستخدم كله «معرض تجزئة» ⇒ بلا أقسام التحضير والإنتاج وهندسة القائمة، و«الوصفات» تُسمّى «المنتجات والتكلفة»
+  const invRetail = actScopeOf(org, me) === 'retail';
+  useEffect(() => { if (invRetail && ['prep', 'production', 'menu'].includes(view)) setView('items'); }, [invRetail, view]);
   const [repOpen, setRepOpen] = useState(false);    // v9.4 قائمة تقارير التطبيق
   const [itemF, setItemF] = useState(null);         // نموذج صنف
   const [binWh, setBinWh] = useState(MAIN_WH);       // v56.313 (طلب المالك): المستودع المختار لموقع التخزين
@@ -392,7 +395,7 @@ export function Inventory({ org, ops, me, myBranches, brWhTab, commit, commitOrg
   ) : null;
   return (
     <div className={shell ? 'grid shv-root' : 'grid'} style={{ gap: 14 }} {...(shell ? { 'data-shv-root': 'inv' } : {})}>
-      {shell && <InvTopMenu brWh={brWhOn} cur={view} onPick={setView} onAct={{ printStock, printCount: printCountSheet }} onHome={() => setTab && setTab('home')} mainLabel={whOn(org) ? { ar: ' (الرئيسي)', en: ' (main)' } : null}
+      {shell && <InvTopMenu brWh={brWhOn} retail={invRetail} cur={view} onPick={setView} onAct={{ printStock, printCount: printCountSheet }} onHome={() => setTab && setTab('home')} mainLabel={whOn(org) ? { ar: ' (الرئيسي)', en: ' (main)' } : null}
         badges={{ waste: (ops.wasteRequests || []).filter(r => r.status === 'pending').length || null, prices: (ops.purchaseOrders || []).filter(po => po.status === 'pending' && po.priceAlert).length || null }}
         end={<AppSettingsButton appId="inventory" org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} setTab={setTab} openAcctView={openAcctView} openInvView={openInvView} openView={setView} />} />}
       {/* شريط التطبيق — v9.4 */}
@@ -414,7 +417,7 @@ export function Inventory({ org, ops, me, myBranches, brWhTab, commit, commitOrg
       </div>}
 
       {!shell && <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-        <SectionNav label="أقسام المخزون" app="المخزون" ctl={ctlBarOn(org)} cur={view} onPick={setView} items={[{ id: 'items', ar: 'الأصناف والأرصدة', group: 'المخزون', icon: HardDrive }, { id: 'moves', ar: 'الحركات', group: 'المخزون', icon: ArrowLeftRight }, { id: 'count', ar: 'الجرد' + (whOn(org) ? ' (الرئيسي)' : ''), group: 'المخزون', icon: ClipboardCheck }, { id: 'vouchers', ar: 'السندات المخزنية', group: 'المخزون', icon: FileText }, { id: 'wh', ar: 'المستودعات', group: 'المخزون', icon: Truck }, ...(brWhOn ? [{ id: 'brwh', ar: 'مستودع الفرع', group: 'المخزون', icon: Truck }] : []), { id: 'recipes', ar: 'الوصفات والتكلفة', group: 'المطبخ والوصفات', icon: Store }, { id: 'prep', ar: 'قائمة التحضير اليومية', group: 'المطبخ والوصفات', icon: Store }, { id: 'production', ar: 'أوامر الإنتاج', group: 'المطبخ والوصفات', icon: Store }, { id: 'menu', ar: 'هندسة القائمة', group: 'المطبخ والوصفات', icon: BarChart3 }, { id: 'usage', ar: 'الاستهلاك النظري والفعلي', group: 'الرقابة', icon: AlertTriangle }, { id: 'turnover', ar: 'الدوران وفروق أسعار الشراء', group: 'الرقابة', icon: TrendingUp }, { id: 'waste', ar: 'ضبط الهدر', group: 'الرقابة', icon: Trash2, badge: (ops.wasteRequests || []).filter(r => r.status === 'pending').length || null }, { id: 'prices', ar: 'تنبيهات الأسعار', group: 'الرقابة', icon: TrendingUp, badge: (ops.purchaseOrders || []).filter(po => po.status === 'pending' && po.priceAlert).length || null }]} />
+        <SectionNav label="أقسام المخزون" app="المخزون" ctl={ctlBarOn(org)} cur={view} onPick={setView} items={[{ id: 'items', ar: 'الأصناف والأرصدة', group: 'المخزون', icon: HardDrive }, { id: 'moves', ar: 'الحركات', group: 'المخزون', icon: ArrowLeftRight }, { id: 'count', ar: 'الجرد' + (whOn(org) ? ' (الرئيسي)' : ''), group: 'المخزون', icon: ClipboardCheck }, { id: 'vouchers', ar: 'السندات المخزنية', group: 'المخزون', icon: FileText }, { id: 'wh', ar: 'المستودعات', group: 'المخزون', icon: Truck }, ...(brWhOn ? [{ id: 'brwh', ar: 'مستودع الفرع', group: 'المخزون', icon: Truck }] : []), ...(invRetail ? [{ id: 'recipes', ar: 'المنتجات والتكلفة', group: 'المنتجات', icon: Store }] : [{ id: 'recipes', ar: 'الوصفات والتكلفة', group: 'المطبخ والوصفات', icon: Store }, { id: 'prep', ar: 'قائمة التحضير اليومية', group: 'المطبخ والوصفات', icon: Store }, { id: 'production', ar: 'أوامر الإنتاج', group: 'المطبخ والوصفات', icon: Store }, { id: 'menu', ar: 'هندسة القائمة', group: 'المطبخ والوصفات', icon: BarChart3 }]), { id: 'usage', ar: 'الاستهلاك النظري والفعلي', group: 'الرقابة', icon: AlertTriangle }, { id: 'turnover', ar: 'الدوران وفروق أسعار الشراء', group: 'الرقابة', icon: TrendingUp }, { id: 'waste', ar: 'ضبط الهدر', group: 'الرقابة', icon: Trash2, badge: (ops.wasteRequests || []).filter(r => r.status === 'pending').length || null }, { id: 'prices', ar: 'تنبيهات الأسعار', group: 'الرقابة', icon: TrendingUp, badge: (ops.purchaseOrders || []).filter(po => po.status === 'pending' && po.priceAlert).length || null }]} />
       </div>}
 
       {!shellRec && <div className="grid g4">

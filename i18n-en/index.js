@@ -191,6 +191,8 @@ import * as operationsReview from './b360-operations.js';
 parts.push(operationsReview);
 import * as P362 from './b362-settings-hub.js';   // v56.362 شاشات الإعدادات بالنموذج «ب»
 parts.push(P362);
+import * as bizAct from './b363-biz-act.js';   // v56.363 نشاط لكل فرع (b363)
+parts.push(bizAct);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;

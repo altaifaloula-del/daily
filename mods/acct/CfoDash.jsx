@@ -1,7 +1,7 @@
 /* v54.3 — المرحلة 4: «لوحة المدير المالي» — درجات بمنهجية ومدخلات ظاهرة، تنقيب الشركة ← الفرع ← الحساب ← القيد، الحالات والتوصيات والوفر، والتوقع مقابل الفعلي. */
 import React, { useMemo, useState } from 'react';
 import { Gauge, Download } from 'lucide-react';
-import { finPicture } from '../../App.jsx';   // v56.22 (FINANCE G1)
+import { finPicture, isRetailBr } from '../../App.jsx';   // v56.22 (FINANCE G1) · v56.363 نشاط لكل فرع
 import { cfoDash, finAnalyze, buildAccounting, isLayout, acctActivity, DocLink, Kpi, money, today, exportExcel } from '../../App.jsx';
 
 const col = (v) => v == null ? 'var(--faint)' : v >= 70 ? 'var(--mint)' : v >= 40 ? 'var(--amber)' : 'var(--rose)';
@@ -37,7 +37,7 @@ export function CfoDash({ org, ops, myBranches, setTab }) {
           {[['صافي المبيعات', 'netSales'], ['مجمل الربح', 'gross'], ['صافي الربح', 'net']].map(([t, k]) => <div key={k} className="me-row"><span className="me-a"><b>{t}</b><small>الشهر السابق {money(P.profit.prev[k])}</small></span><span style={{ textAlign: 'end' }}><b className="num" style={{ color: P.profit.cur[k] < 0 ? 'var(--rose)' : undefined }}>{money(P.profit.cur[k])}</b><div className="num" style={{ fontSize: 11, color: (P.profit.chg[k] || 0) < 0 ? 'var(--rose)' : 'var(--mint)' }}>{pc(P.profit.chg[k])}</div></span></div>)}
           <div className="hint">هامش المجمل: {P.profit.cur.gm == null ? '—' : P.profit.cur.gm + '%'} · الشهر الجاري حتى {P.td}</div></div>
         <div className="card" data-fp="costs"><div className="card-t" style={{ marginBottom: 6 }}>التكاليف بالفرع · {P.profit.cur.ym} <small style={{ color: 'var(--dim)', fontWeight: 400 }}>نسبة تكلفة الطعام</small></div>
-          {P.costs.branches.map(b => <div key={b.id} className="me-row" data-fp-br={b.id}><span className="me-a"><b>{b.name}</b><small>صافي المبيعات {money(b.netSales)} · التكلفة {money(b.cogs)}</small></span><b className="num" style={{ color: b.foodPct != null && b.foodPct > 35 ? 'var(--rose)' : undefined }}>{b.foodPct == null ? '—' : b.foodPct + '%'}</b></div>)}
+          {P.costs.branches.map(b => <div key={b.id} className="me-row" data-fp-br={b.id}><span className="me-a"><b>{b.name}</b><small>صافي المبيعات {money(b.netSales)} · التكلفة {money(b.cogs)}</small></span><b className="num" style={{ color: b.foodPct != null && b.foodPct > 35 && !isRetailBr(org, b.id) ? 'var(--rose)' : undefined }}>{b.foodPct == null ? '—' : b.foodPct + '%'}</b></div>)}
           <div className="me-row" style={{ marginTop: 6 }}><span className="me-a"><b>العمالة (الرواتب) للشركة</b><small>نسبتها من صافي المبيعات — الرواتب بلا فرع في الدفاتر فلا تتوزع على الفروع</small></span><b className="num">{money(P.costs.labor)} · {P.costs.laborPct == null ? '—' : P.costs.laborPct + '%'}</b></div></div>
         <div className="card" data-fp="tax"><div className="card-t" style={{ marginBottom: 6 }}>الضريبة والالتزامات</div>
           {P.tax.vat ? <div className="me-row"><span className="me-a"><b>ضريبة الفترة الجارية (تقديرية)</b><small>{P.tax.vat.end ? 'تنتهي ' + P.tax.vat.end + ' · السداد حتى ' + P.tax.vat.due : 'حدّد دورية الإقرار (شهري/ربعي) في التوقّع النقدي لمعرفة الموعد'}{P.tax.vat.unpaid.length ? ' · إقرارات غير مسددة: ' + P.tax.vat.unpaid.length : ''}</small></span><b className="num">{money(P.tax.vat.accrued)}</b></div> : <div className="hint">الضريبة غير مفعّلة.</div>}
