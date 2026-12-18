@@ -528,13 +528,14 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     });
     // فحص الوعاء: ضريبة المخرجات مقابل الإيراد المسجّل في 4101/4102 × النسبة (يكشف مبيعات سُجّلت بلا ضريبة)
     const r1 = mv('4101', pe), r2 = mv('4102', pe);
-    const revNet = r2x(r1.c - r1.d + r2.c - r2.d);
+    const r8 = mv('2108', pe);   // v56.326: صافي حركة الدفعات المقدمة من العملاء (دائن − مدين) — ضريبتها استحقت عند الاستلام
+    const revNet = r2x(r1.c - r1.d + r2.c - r2.d + r8.c - r8.d);
     const expOut = r2x(revNet * taxRate / 100);
     const dBase = r2x(vsum.out - vatX.F.rcV - expOut);   // v56.51: مخرجات الاحتساب العكسي ليست على إيراد
-    const untaxed = pe.filter(e => !isTaxSettle(e) && !e.vat && e.lines.some(l => (l.code === '4101' || l.code === '4102') && l.credit > 0.004))
+    const untaxed = pe.filter(e => !isTaxSettle(e) && !e.vat && !e.advDed && e.lines.some(l => (l.code === '4101' || l.code === '4102') && l.credit > 0.004))
       .map(e => ({ date: e.date, title: e.title, src: e.src, amt: r2x(sum(e.lines.filter(l => l.code === '4101' || l.code === '4102'), l => l.credit - l.debit)) }));
     const s2 = mv('2302', pe);
-    return { tbOut, tbIn, dOut, dIn, causes, revNet, expOut, dBase, untaxed, o, i, closeCr: r2x(s2.c), payDr: r2x(s2.d),
+    return { tbOut, tbIn, dOut, dIn, causes, revNet, expOut, dBase, untaxed, o, i, closeCr: r2x(s2.c), payDr: r2x(s2.d), r8: !!(r8.c || r8.d),
       ok: Math.abs(dOut) < 0.01 && Math.abs(dIn) < 0.01 };
   })();
   const vatChecks = [
@@ -2394,7 +2395,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
                 <tr className={'is-line' + (Math.abs(vatRec.dOut) >= 0.01 ? ' bad' : '')}><td>ضريبة المخرجات — حركة 2301 (دائن {money(vatRec.o.c)} − مدين {money(vatRec.o.d)})</td><td className="is-amt"><span className="num">{money(vatRec.tbOut)}</span></td><td className="is-amt"><span className="num">{money(vsum.out)}</span></td><td className={'is-amt' + (Math.abs(vatRec.dOut) >= 0.01 ? ' neg' : '')}><span className="num">{Math.abs(vatRec.dOut) < 0.01 ? '✓ 0.00' : fmtBal(vatRec.dOut)}</span></td></tr>
                 <tr className={'is-line' + (Math.abs(vatRec.dIn) >= 0.01 ? ' bad' : '')}><td>ضريبة المدخلات — حركة 1501 (مدين {money(vatRec.i.d)} − دائن {money(vatRec.i.c)})</td><td className="is-amt"><span className="num">{money(vatRec.tbIn)}</span></td><td className="is-amt"><span className="num">{money(vsum.inn)}</span></td><td className={'is-amt' + (Math.abs(vatRec.dIn) >= 0.01 ? ' neg' : '')}><span className="num">{Math.abs(vatRec.dIn) < 0.01 ? '✓ 0.00' : fmtBal(vatRec.dIn)}</span></td></tr>
                 <tr className="is-total"><td>صافي الضريبة للفترة</td><td className="is-amt"><span className="num">{fmtBal(r2x(vatRec.tbOut - vatRec.tbIn))}</span></td><td className="is-amt"><span className="num">{fmtBal(vatDue)}</span></td><td className={'is-amt' + (vatRec.ok ? '' : ' neg')}><span className="num">{fmtBal(r2x(vatRec.dOut - vatRec.dIn))}</span></td></tr>
-                <tr className={'is-line' + (Math.abs(vatRec.dBase) >= 1 ? ' warnr' : '')}><td>فحص الوعاء: إيراد المبيعات 4101+4102 ({money(vatRec.revNet)}) × {taxRate}%</td><td className="is-amt"><span className="num">{money(vatRec.expOut)}</span></td><td className="is-amt"><span className="num">{money(vsum.out - vatX.F.rcV)}</span></td><td className={'is-amt' + (Math.abs(vatRec.dBase) >= 1 ? ' neg' : '')}><span className="num">{Math.abs(vatRec.dBase) < 1 ? '✓' : fmtBal(vatRec.dBase)}</span></td></tr>
+                <tr className={'is-line' + (Math.abs(vatRec.dBase) >= 1 ? ' warnr' : '')}><td>فحص الوعاء: إيراد المبيعات 4101+4102 ({money(vatRec.revNet)}) × {taxRate}%{vatRec.r8 ? <div data-vat-r8 style={{ fontSize: 11, color: 'var(--dim)' }}>يشمل صافي حركة الدفعات المقدمة من العملاء 2108</div> : null}</td><td className="is-amt"><span className="num">{money(vatRec.expOut)}</span></td><td className="is-amt"><span className="num">{money(vsum.out - vatX.F.rcV)}</span></td><td className={'is-amt' + (Math.abs(vatRec.dBase) >= 1 ? ' neg' : '')}><span className="num">{Math.abs(vatRec.dBase) < 1 ? '✓' : fmtBal(vatRec.dBase)}</span></td></tr>
                 {(vatRec.closeCr > 0 || vatRec.payDr > 0) && <tr className="is-line"><td>الحساب الوسيط 2302 في الفترة: إقفالات (دائن) / سداد (مدين)</td><td className="is-amt"><span className="num">{money(vatRec.closeCr)}</span></td><td className="is-amt"><span className="num">{money(vatRec.payDr)}</span></td><td className="is-amt"><span className="num">{fmtBal(r2x(vatRec.closeCr - vatRec.payDr))}</span></td></tr>}
               </tbody>
             </table>

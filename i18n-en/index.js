@@ -165,6 +165,8 @@ import * as P142 from './b132-home-hero.js';   // v56.332 رأس الرئيسي�
 parts.push(P142);
 import * as P121 from './b104-so-flow.js';   // v56.300 أوامر البيع والتسليم (b104/P121)
 parts.push(P121);
+import * as P122 from './b105-so-adv.js';   // v56.326 الدفعات المقدمة على أوامر البيع (b105/P122)
+parts.push(P122);
 import * as P155 from './b145-doc-codes.js';   // v56.338 الرموز الموحّدة MISC / BILL / INV (b145/P155)
 parts.push(P155);
 import * as P193 from './b193-inv-scan.js';   // v56.345 قراءة الفاتورة من الماسح والكاميرا وPDF + رمز QR الضريبي (b193/P193)

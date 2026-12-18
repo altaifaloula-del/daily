@@ -2,9 +2,10 @@
    الشاشة للمركز فقط (داخل «فواتير المبيعات» — siTabOk). كل المنطق في دوال المحرك النقية في App.jsx (soProgress/dnPlan/soEnd/soAwaiting)
    وتُعاد على أحدث نسخة داخل الحفظ؛ هنا العرض والنماذج فقط. */
 import React, { useMemo, useState, useRef } from 'react';
-import { ClipboardList, Truck, Printer, Undo2, FileText, Check, XCircle } from 'lucide-react';
-import { uid, Modal, Field, money, today, nowISO, printA4, whOf, whOn, whName, siNegCheck, siNegAudit } from '../../App.jsx';
+import { ClipboardList, Truck, Printer, Undo2, FileText, Check, XCircle, Banknote } from 'lucide-react';
+import { Modal, Field, money, today, nowISO, printA4, whOf, whOn, whName, siNegCheck, siNegAudit } from '../../App.jsx';
 import { SO_ST_AR, SQ_APPR_AR, soProgress, dnPlan, soEnd, soAwaiting, dnHtml, dnReturnable } from '../../App.jsx';
+import { soAdvOn, soAdvVat, soAdvBal, soAdvCalc, soAdvRate, soAdvCheck, soAdvMake, soAdvRefund, soAdvRefundCheck, printSalesInvoice, branchBanks, uid } from '../../App.jsx';   // v56.326 الدفعات المقدمة (org.soAdv، مُطفأ افتراضيًا)
 
 const ST_CLS = { open: 'b-sky', partial: 'b-amber', delivered: 'b-brass', done: 'b-mint', closed: 'b-dim', cancelled: 'b-rose' };
 const q3 = (n) => Math.round((Number(n) || 0) * 10000) / 10000;
@@ -12,6 +13,8 @@ const q3 = (n) => Math.round((Number(n) || 0) * 10000) / 10000;
 const TH_N = { textAlign: 'end' }, TD_N = { textAlign: 'end', direction: 'inherit' };
 // (مراجعة التصميم 1): أزرار تذييل النافذة تلتف على الجوال بدل التداخل
 const FOOT = { display: 'flex', flexWrap: 'wrap', gap: 8, width: '100%' }, FB = { flex: '1 1 auto', minWidth: 'fit-content' };
+// v56.326 (D1): زر الاختيار يلتصق بنصه في 390 — صف لا يلتف، والنص يأخذ الباقي وينكسر داخله
+const RADIO_L = { gap: 8, alignItems: 'flex-start', flexWrap: 'nowrap', minHeight: 44, cursor: 'pointer', paddingBlock: 8 }, RADIO_I = { flexShrink: 0, marginTop: 3 }, RADIO_T = { flex: 1, minWidth: 0 };
 const keyAct = (fn) => (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(); } };
 
 export function SalesOrders({ org, ops, me, commit, say, canIssue, branches, onInvoice }) {
@@ -20,12 +23,41 @@ export function SalesOrders({ org, ops, me, commit, say, canIssue, branches, onI
   const [open, setOpen] = useState(true); const [tab, setTab] = useState('orders');
   const [cur, setCur] = useState(null);   // معرّف الأمر المفتوح
   const [dn, setDn] = useState(null);     // نموذج إذن التسليم أو الإرجاع
-  const [end, setEnd] = useState(null);   // { kind, reason }
+  const [end, setEnd] = useState(null);   // { kind, reason, advMode, toSo, fund }
+  const [adv, setAdv] = useState(null);   // v56.326 استلام دفعة مقدمة { soId, amount, date, time, fund }
+  const [rf, setRf] = useState(null);     // v56.326 رد جزء من المقدم { soId, advId, net, date, fund, reason }
   const so = cur ? list.find(x => x.id === cur) : null;
   const P = so ? soProgress(org, ops, so) : null;
   const itName = (id) => ((org.items || []).find(it => it.id === id) || {}).name || '';
   const brName = (id) => id ? ((branches || []).find(b => b.id === id) || (org.branches || []).find(b => b.id === id) || {}).name || id : 'المركز الرئيسي';
   const td = today();
+  const advOn = soAdvOn(org);
+  const AB = so ? soAdvBal(ops, so.id) : null;   // v56.326 سجل المقدم للأمر المفتوح
+  const advHas = !!(AB && AB.list.length);
+  const fundOpts = (<><option value="1101">نقدًا — الخزينة الرئيسية</option><option value="1201">البنك التجميعي</option>{branchBanks(org).map(bb => <option key={bb.code} value={bb.code}>{bb.name}</option>)}</>);
+  const invById = (id) => (ops.salesInvoices || []).find(x => x.id === id);
+  const xferTargets = (o) => list.filter(y => y.id !== o.id && y.customerKey && y.customerKey === o.customerKey && y.status === 'open' && soProgress(org, ops, y).status !== 'done');
+  // v56.326 (قرار المالك 1): الدفعة تُسجَّل عند استلام المال — المبلغ شامل الضريبة، ويُعرض الصافي والضريبة والإجمالي قبل الحفظ
+  const saveAdv = async () => {
+    const x = adv; const o = list.find(y => y.id === x.soId); const opt = { amount: Number(x.amount) || 0, date: x.date, time: x.time, fund: x.fund, td };
+    const e0 = soAdvCheck(org, ops, { ...opt, soId: o.id, terms: 'cash' }, td); if (e0) return say(e0, 'no');
+    const id = uid('si'), C = soAdvCalc(opt.amount, soAdvRate(o)); let made = null, errLive = '';
+    const ok = await commit(d => { made = null; const r = soAdvMake(org, d, o.id, { ...opt, id, at: nowISO() }, me); errLive = r.err || ''; if (r.err) return d; made = r.inv; return r.next; },
+      { skip: () => !!errLive, actionType: 'create', targetType: 'sales_invoice', targetId: id, need: 'post', title: 'أصدر فاتورة دفعة مقدمة', get details() { return (made ? made.no + ' · ' : '') + o.no + ' · ' + money(C.total); } });
+    if (ok && errLive) return say(errLive, 'no');
+    if (ok && made) { setAdv(null); say('صدرت فاتورة الدفعة المقدمة ' + made.no + ' ✓'); printSalesInvoice(org, made); }
+  };
+  // v56.326 (قرار المالك 6): رد جزء من المقدم والأمر مفتوح — بحد المتبقي غير المخصوم، بإشعار دائن بمبلغ على فاتورة الدفعة
+  const saveRf = async () => {
+    const x = rf; const o = list.find(y => y.id === x.soId); const opt = { soId: o.id, advId: x.advId, net: Number(x.net) || 0, date: x.date, fund: x.fund, reason: x.reason, td };
+    if (!String(x.reason || '').trim()) return setRf(z => ({ ...z, tried: true }));
+    const e0 = soAdvRefundCheck(org, ops, opt); if (e0) return say(e0, 'no');
+    const id = uid('si'); let made = null, errLive = '';
+    const ok = await commit(d => { made = null; const r = soAdvRefund(org, d, { ...opt, id, time: new Date().toTimeString().slice(0, 5), at: nowISO() }, me); errLive = r.err || ''; if (r.err) return d; made = r.cn; return r.next; },
+      { skip: () => !!errLive, actionType: 'create', targetType: 'sales_invoice', targetId: id, need: 'post', title: 'أصدر إشعارًا دائنًا برد دفعة مقدمة', get details() { return (made ? made.no + ' · ' : '') + o.no + ' · ' + x.reason; } });
+    if (ok && errLive) return say(errLive, 'no');
+    if (ok && made) { setRf(null); say('صدر ' + made.no + ' (إشعار دائن) ✓'); printSalesInvoice(org, made, invById(x.advId)); }
+  };
 
   const printDn = (o, n) => printA4(org, (n.kind === 'return' ? 'إذن إرجاع ' : 'إذن تسليم ') + n.no, (o.buyer || {}).name || '', dnHtml(org, o, n)) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
   const newDn = (o, P0) => setDn({ id: uid('dn'), soId: o.id, date: td, whId: o.whId || '', receiver: '', note: '', negOk: false, qtys: Object.fromEntries(P0.lines.filter(r => r.stock && r.toDeliver > 0).map(r => [r.i, String(r.toDeliver)])) });
@@ -53,11 +85,13 @@ export function SalesOrders({ org, ops, me, commit, say, canIssue, branches, onI
   const saveEnd = async () => {
     const o = so; let errLive = '';
     if (!String(end.reason || '').trim()) return setEnd(x => ({ ...x, tried: true }));   // (مراجعة التصميم 10) خطأ تحت الحقل
-    const r0 = soEnd(org, ops, o.id, end.kind, end.reason, me); if (r0.err) return say(r0.err, 'no');
-    const ok = await commit(d => { const r = soEnd(org, d, o.id, end.kind, end.reason, me, nowISO()); errLive = r.err || ''; return r.err ? d : r.next; },
+    const advArg = end.advMode ? { mode: end.advMode, toSo: end.toSo, fund: end.fund, date: td, td, time: new Date().toTimeString().slice(0, 5), id: uid('si') } : undefined;   // v56.326 (قرار المالك 3)
+    const r0 = soEnd(org, ops, o.id, end.kind, end.reason, me, undefined, advArg); if (r0.err) return say(r0.err, 'no');
+    let cnsLive = [];
+    const ok = await commit(d => { const r = soEnd(org, d, o.id, end.kind, end.reason, me, nowISO(), advArg); errLive = r.err || ''; cnsLive = r.cns || []; return r.err ? d : r.next; },
       { skip: () => !!errLive, actionType: 'update', targetType: 'sales_order', targetId: o.id, title: (end.kind === 'cancel' ? 'ألغى أمر البيع ' : 'أغلق باقي أمر البيع ') + o.no, details: end.reason });
     if (ok && errLive) return say(errLive, 'no');
-    if (ok) { setEnd(null); say('حُدّث ✓'); }
+    if (ok) { setEnd(null); say(cnsLive.length ? 'حُدّث ✓ · صدر ' + cnsLive.map(c => c.no).join('، ') + ' (رد الدفعة المقدمة)' : 'حُدّث ✓'); cnsLive.forEach(c => printSalesInvoice(org, c, invById(c.refId))); }
   };
   const dnSo = dn ? list.find(y => y.id === dn.soId) : null;
   const dnP = dnSo ? soProgress(org, ops, dnSo) : null;
@@ -91,7 +125,8 @@ export function SalesOrders({ org, ops, me, commit, say, canIssue, branches, onI
     {so && P && <Modal title={'أمر البيع ' + so.no} icon={ClipboardList} wide onClose={() => setCur(null)}
       foot={<div data-so-foot style={FOOT}>{canIssue && P.status !== 'cancelled' && P.status !== 'closed' && P.status !== 'done' && P.lines.some(r => r.toDeliver > 0) && <button className="btn pri" style={FB} data-so-dn onClick={() => newDn(so, P)}><Truck size={14} />إذن تسليم</button>}
         {canIssue && P.lines.some(r => r.toInvoice > 0) && <button className="btn" style={FB} data-so-inv2 onClick={() => { setCur(null); onInvoice(so); }}><FileText size={14} />فاتورة من الأمر</button>}
-        {canIssue && so.status === 'open' && P.status !== 'done' && <button className="btn gh" style={FB} data-so-end onClick={() => setEnd({ kind: P.anyDelivered ? 'close' : 'cancel', reason: '' })}><XCircle size={14} />{P.anyDelivered ? 'إغلاق الباقي' : 'إلغاء الأمر'}</button>}
+        {canIssue && advOn && so.status === 'open' && P.status !== 'done' && <button className="btn" style={FB} data-so-adv onClick={() => setAdv({ soId: so.id, amount: '', date: td, time: new Date().toTimeString().slice(0, 5), fund: '1101' })}><Banknote size={14} style={{ flexShrink: 0 }} />استلام دفعة مقدمة</button>}
+        {canIssue && so.status === 'open' && P.status !== 'done' && <button className="btn gh" style={FB} data-so-end onClick={() => setEnd({ kind: P.anyDelivered ? 'close' : 'cancel', reason: '', advMode: AB && AB.remaining.net > 0.004 ? 'refund' : '', toSo: '', fund: '1101' })}><XCircle size={14} />{P.anyDelivered ? 'إغلاق الباقي' : 'إلغاء الأمر'}</button>}
         <button className="btn gh" style={FB} onClick={() => setCur(null)}>إغلاق</button></div>}>
       <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
         <span className={'badge ' + (ST_CLS[P.status] || 'b-dim')} data-so-dst>{SO_ST_AR[P.status]}</span>
@@ -106,6 +141,22 @@ export function SalesOrders({ org, ops, me, commit, say, canIssue, branches, onI
           <td className="num" style={TD_N}>{r.ordered}</td><td className="num" style={TD_N} data-so-dl>{r.stock ? r.dNet : '—'}</td>
           <td className="num" style={TD_N} data-so-il>{r.iNet}</td><td className="num" style={TD_N} data-so-rem>{r.stock ? r.toDeliver : '—'}</td>
           <td className="num" style={TD_N} data-so-ti>{r.toInvoice}</td></tr>))}</tbody></table></div>
+      {(advOn || advHas) && <div data-so-advs>
+        <div className="lbl" style={{ margin: '10px 0 6px' }}>الدفعات المقدمة (شامل الضريبة)</div>
+        {!advHas ? <div className="empty" data-so-advempty>لا دفعة مقدمة على الأمر — تُسجَّل عند استلام المال فعلًا، وتصدر بها فاتورة ضريبية بتاريخ الاستلام.</div>
+          : <div className="tw"><table className="tb" style={{ fontSize: 12 }}><thead><tr><th><span className="sr-only">إجراء</span></th><th>فاتورة الدفعة</th><th>التاريخ</th><th style={TH_N}>المستلم</th><th style={TH_N}>المنقول</th><th style={TH_N}>المخصوم في الفواتير</th><th style={TH_N}>المردود</th><th style={TH_N}>المتبقي</th></tr></thead>
+          <tbody>{AB.list.map(r => { const net = r.xferIn.gross - r.xferOut.gross; const canRf = canIssue && so.status === 'open' && r.remaining.net > 0.004;
+            return (<tr key={r.advId} data-so-advrow={r.no}>
+            <td><div className="row" style={{ gap: 4, flexWrap: 'nowrap' }}><button className="btn sm gh" aria-label="طباعة" title="طباعة" data-so-advprint style={{ flexShrink: 0, minWidth: 44, minHeight: 44, justifyContent: 'center' }} onClick={() => { const a = invById(r.advId); if (a) printSalesInvoice(org, a); }}><Printer size={14} style={{ flexShrink: 0 }} /></button>
+              {canRf && <button className="btn sm gh" data-so-advrf style={{ minHeight: 44 }} onClick={() => setRf({ soId: so.id, advId: r.advId, net: '', date: td, fund: (invById(r.advId) || {}).fund || '1101', reason: '' })}><Undo2 size={12} style={{ flexShrink: 0 }} />رد جزء</button>}</div></td>
+            <td className="num" style={{ fontWeight: 700, direction: 'inherit', letterSpacing: 0 }}><bdi data-so-advno style={{ unicodeBidi: 'isolate', whiteSpace: 'nowrap' }}>{r.no}</bdi>{r.fromSo && r.fromSo !== so.id ? <div style={{ fontSize: 10, color: 'var(--faint)' }}>منقولة من أمر آخر</div> : null}</td><td className="num" style={{ direction: 'inherit' }}>{r.date}</td>
+            <td className="num" style={TD_N}>{money(r.received.gross)}</td><td className="num" style={TD_N}>{net ? (net > 0 ? '+' : '−') + money(Math.abs(net)) : '—'}</td>
+            <td className="num" style={TD_N}>{money(r.used.gross)}</td><td className="num" style={TD_N}>{money(r.credited.gross)}</td>
+            <td className="num" style={{ ...TD_N, fontWeight: 700 }} data-so-advrem>{money(r.remaining.gross)}</td></tr>); })}</tbody></table></div>}
+        {advHas && <div className="hint" data-so-advsum style={{ marginTop: 6 }}>{'المتبقي غير المخصوم: ' + money(AB.remaining.net) + ' قبل الضريبة + ' + money(AB.remaining.vat) + ' ضريبة = ' + money(AB.remaining.gross)}</div>}
+        {advHas && AB.remaining.net <= 0.004 && Math.abs(AB.remaining.vat) > 0.004 && <div className="note" data-so-advround style={{ marginTop: 6 }}>{'فرق تقريب في ضريبة المقدم ' + money(AB.remaining.vat) + ' يبقى ظاهرًا — لا تُعدَّل ضريبة الخصم (BR-KSA-79).'}</div>}
+        {so.end && so.end.adv && <div className="hint" data-so-advend style={{ marginTop: 6 }}>{so.end.adv === 'refund' ? 'سُوّي المقدم المتبقي برد نقدي بإشعار دائن.' : 'نُقل المقدم المتبقي إلى أمر البيع ' + (so.end.toSoNo || '') + '.'}</div>}
+      </div>}
       <div className="lbl" style={{ margin: '10px 0 6px' }}>أذونات التسليم والإرجاع</div>
       {P.dns.length === 0 ? <div className="empty" data-so-dnempty>لا تسليم بعد — لا أثر على المخزون ولا القيود حتى أول إذن تسليم.</div>
         : <div className="tw"><table className="tb" style={{ fontSize: 12 }}><thead><tr><th><span className="sr-only">إجراء</span></th><th>الرقم</th><th>النوع</th><th>التاريخ</th><th>المستودع</th><th style={TH_N}>الكمية</th></tr></thead>
@@ -142,8 +193,47 @@ export function SalesOrders({ org, ops, me, commit, say, canIssue, branches, onI
     {end && so && <Modal title={(end.kind === 'cancel' ? 'إلغاء الأمر ' : 'إغلاق باقي الأمر ') + so.no} icon={XCircle} onClose={() => setEnd(null)}
       foot={<><button className="btn gh" onClick={() => setEnd(null)}>رجوع</button><button className={'btn ' + (end.kind === 'cancel' ? 'no' : 'pri')} data-so-endsave onClick={saveEnd}><Check size={14} />{end.kind === 'cancel' ? 'تأكيد الإلغاء' : 'تأكيد الإغلاق'}</button></>}>
       <div className="hint" style={{ marginBottom: 8 }}>{end.kind === 'cancel' ? 'لا مسلَّم صافٍ ولا فاتورة على الأمر — يُلغى بلا أثر.' : 'لا يُسلَّم الباقي، والمسلَّم يبقى بانتظار الفوترة.'}</div>
+      {AB && AB.remaining.net > 0.004 && <div className="note" data-so-endadv style={{ marginBottom: 8 }}>
+        <div style={{ marginBottom: 6 }}><b>{'على الأمر دفعة مقدمة متبقية ' + money(AB.remaining.gross) + ' شامل الضريبة — اختر التسوية:'}</b></div>
+        <label className="row" style={RADIO_L}><input type="radio" name="soadvmode" data-so-endadv-mode="refund" checked={end.advMode === 'refund'} onChange={() => setEnd(x => ({ ...x, advMode: 'refund' }))} style={RADIO_I} /><span style={RADIO_T}>رد نقدي — إشعار دائن على فاتورة الدفعة يعكس الدفعة وضريبتها</span></label>
+        {end.advMode === 'refund' && <Field label="يُرد من"><select className="sel" aria-label="يُرد من" data-so-endadv-fund value={end.fund} onChange={e => setEnd(x => ({ ...x, fund: e.target.value }))}>{fundOpts}</select></Field>}
+        <label className="row" style={RADIO_L}><input type="radio" name="soadvmode" data-so-endadv-mode="xfer" checked={end.advMode === 'xfer'} disabled={!xferTargets(so).length} onChange={() => setEnd(x => ({ ...x, advMode: 'xfer', toSo: x.toSo || ((xferTargets(so)[0] || {}).id || '') }))} style={RADIO_I} /><span style={RADIO_T}>{xferTargets(so).length ? 'نقل إلى أمر بيع مفتوح لنفس العميل وبنفس نسبة الضريبة (بلا قيد ولا تعديل لفاتورة الدفعة)' : 'نقل إلى أمر جديد — لا أمر مفتوح آخر لنفس العميل'}</span></label>
+        {end.advMode === 'xfer' && <Field label="الأمر الهدف"><select className="sel" aria-label="الأمر الهدف" data-so-endadv-to value={end.toSo} onChange={e => setEnd(x => ({ ...x, toSo: e.target.value }))}>{xferTargets(so).map(y => <option key={y.id} value={y.id}>{y.no + ' · ' + y.date + ' · ' + money(y.total)}</option>)}</select></Field>}
+      </div>}
       <Field label="السبب (إلزامي)"><input className="inp" aria-label="السبب" aria-invalid={!!(end.tried && !end.reason.trim())} aria-describedby={end.tried && !end.reason.trim() ? 'so-reason-err' : undefined} data-so-reason value={end.reason} onChange={e => setEnd(x => ({ ...x, reason: e.target.value }))} style={end.tried && !end.reason.trim() ? { borderColor: 'var(--rose)' } : undefined} /></Field>
       {end.tried && !end.reason.trim() && <div id="so-reason-err" role="alert" data-so-reason-err style={{ color: 'var(--rose)', fontSize: 12, marginTop: 4 }}>اكتب السبب</div>}
     </Modal>}
+
+    {adv && (() => { const o = list.find(y => y.id === adv.soId); if (!o) return null; const rate = soAdvRate(o), C = soAdvCalc(adv.amount, rate); const B = soAdvBal(ops, o.id);
+      return <Modal title={'استلام دفعة مقدمة — ' + o.no} icon={Banknote} onClose={() => setAdv(null)}
+        foot={<div style={FOOT}><button className="btn gh" style={FB} onClick={() => setAdv(null)}>إلغاء</button><button className="btn pri" style={FB} data-so-advsave disabled={!(C.net > 0)} onClick={saveAdv}><Check size={14} style={{ flexShrink: 0 }} />إصدار فاتورة الدفعة وطباعتها</button></div>}>
+        <div className="hint" style={{ marginBottom: 8 }}>{'تصدر فاتورة ضريبية (دفعة مقدمة) بتاريخ الاستلام ويُستحق عليها الضريبة. إجمالي الأمر ' + money(o.total) + (B.held.gross > 0 ? ' · المستلم قبلها ' + money(B.held.gross) : '') + '.'}</div>
+        {rate == null && <div className="note" role="alert" style={{ marginBottom: 8, borderColor: 'var(--rose)' }}>بنود الأمر بنسب ضريبة مختلفة — الدفعة المقدمة لأمر بنسبة واحدة فقط</div>}
+        <div className="grid g3">
+          <Field label="المبلغ المستلم (شامل الضريبة)"><input className="inp n" inputMode="decimal" aria-label="المبلغ المستلم شامل الضريبة" data-so-advamt value={adv.amount} onChange={e => { const v = e.target.value.replace(/[^\d.]/g, ''); setAdv(x => ({ ...x, amount: v })); }} style={{ minHeight: 44 }} /></Field>
+          <Field label="تاريخ الاستلام"><input type="date" className="inp" aria-label="تاريخ الاستلام" value={adv.date} onChange={e => setAdv(x => ({ ...x, date: e.target.value }))} /></Field>
+          <Field label="المتحصَّل في"><select className="sel" aria-label="المتحصَّل في" data-so-advfund value={adv.fund} onChange={e => setAdv(x => ({ ...x, fund: e.target.value }))}>{fundOpts}</select></Field>
+        </div>
+        <div data-so-advcalc style={{ marginTop: 8, display: 'grid', gap: 2, fontSize: 12.5 }}>
+          <div className="row" style={{ justifyContent: 'space-between' }}><span>الصافي قبل الضريبة</span><span className="num">{money(C.net)}</span></div>
+          <div className="row" style={{ justifyContent: 'space-between' }}><span>{'الضريبة ' + (rate == null ? '' : rate + '%')}</span><span className="num">{money(C.vat)}</span></div>
+          <div className="row" style={{ justifyContent: 'space-between', fontWeight: 700 }}><span>إجمالي فاتورة الدفعة</span><span className="num" data-so-advtotal>{money(C.total)}</span></div>
+        </div>
+      </Modal>; })()}
+
+    {rf && (() => { const o = list.find(y => y.id === rf.soId); const r = o ? soAdvBal(ops, o.id).list.find(z => z.advId === rf.advId) : null; if (!r) return null; const net = Math.round((Number(rf.net) || 0) * 100) / 100, vat = soAdvVat(net, r.rate);
+      return <Modal title={'رد جزء من الدفعة المقدمة ' + r.no} icon={Undo2} onClose={() => setRf(null)}
+        foot={<div style={FOOT}><button className="btn gh" style={FB} onClick={() => setRf(null)}>إلغاء</button><button className="btn pri" style={FB} data-so-rfsave disabled={!(net > 0)} onClick={saveRf}><Check size={14} style={{ flexShrink: 0 }} />إصدار الإشعار الدائن وطباعته</button></div>}>
+        <div className="hint" style={{ marginBottom: 8 }}>{'الحد الأقصى: المتبقي غير المخصوم ' + money(r.remaining.net) + ' قبل الضريبة. يصدر إشعار دائن على فاتورة الدفعة يعكس الصافي وضريبته، ويُرد المبلغ نقدًا.'}</div>
+        <div className="grid g3">
+          <Field label="الصافي المردود (قبل الضريبة)"><div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}><input className="inp n" inputMode="decimal" aria-label="الصافي المردود قبل الضريبة" data-so-rfnet value={rf.net} onChange={e => { const v = e.target.value.replace(/[^\d.]/g, ''); setRf(x => ({ ...x, net: v })); }} style={{ minHeight: 44, minWidth: 0 }} />
+            <button type="button" className="btn sm gh" data-so-rfall style={{ minHeight: 44, flexShrink: 0 }} onClick={() => setRf(x => ({ ...x, net: String(r.remaining.net) }))}>الكل</button></div></Field>
+          <Field label="التاريخ"><input type="date" className="inp" aria-label="تاريخ الرد" value={rf.date} onChange={e => setRf(x => ({ ...x, date: e.target.value }))} /></Field>
+          <Field label="يُرد من"><select className="sel" aria-label="يُرد من" value={rf.fund} onChange={e => setRf(x => ({ ...x, fund: e.target.value }))}>{fundOpts}</select></Field>
+        </div>
+        <div className="hint" data-so-rfcalc style={{ marginTop: 6 }}>{'الضريبة ' + money(vat) + ' · الإجمالي المردود ' + money(Math.round((net + vat) * 100) / 100)}</div>
+        <Field label="السبب (إلزامي)"><input className="inp" aria-label="سبب الرد" data-so-rfreason aria-invalid={!!(rf.tried && !rf.reason.trim())} value={rf.reason} onChange={e => setRf(x => ({ ...x, reason: e.target.value }))} style={rf.tried && !rf.reason.trim() ? { borderColor: 'var(--rose)' } : undefined} /></Field>
+        {rf.tried && !rf.reason.trim() && <div role="alert" style={{ color: 'var(--rose)', fontSize: 12, marginTop: 4 }}>اكتب السبب</div>}
+      </Modal>; })()}
   </div>);
 }
