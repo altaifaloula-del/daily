@@ -1,0 +1,88 @@
+/* v56.362 — شاشات الإعدادات بالنموذج «ب» (اختيار المالك 2026-12-18): صفحة إعدادات رئيسية ببطاقات وبحث، ولوحة إعدادات التطبيق
+   أوسع بتبويبات وبحث وتصفية «المفعّل» و«المتغيّر عن الافتراضي».
+   • عرض وتنظيم فقط: كل بند يقرأ ويكتب مفتاح المنشأة نفسه بالمكوّن نفسه وبوسم التدقيق نفسه — لا نقل بيانات ولا منطق محاسبي ولا صلاحية جديدة.
+   • مُفعّل للجميع بطلب المالك الصريح («نفذ التوصية»)؛ org.uiCfg.setHub=false يعيد الشكل السابق كما كان.
+   دوال نقية بلا React — تُختبر في tests/settings-hub-362.test.mjs. */
+
+export const shOn = (org) => !(org && org.uiCfg && typeof org.uiCfg === 'object' && org.uiCfg.setHub === false);
+export const shSet = (org, on) => {
+  const u = (org && org.uiCfg && typeof org.uiCfg === 'object') ? org.uiCfg : {};
+  const n = { ...u }; if (on) delete n.setHub; else n.setHub = false;
+  return { ...org, uiCfg: n };
+};
+
+/** القيمة الافتراضية للبند: المفتاح بـ def، والبطاقة من نص افتراضيها («مُفعّل…» أو «النسخ مُفعّل…»)، وغير ذلك مُطفأ */
+export const apsDefOn = (it) => {
+  if (!it) return false;
+  if (it.type === 'toggle') return it.def === true;
+  return /^(مُفعّل|مفعل|النسخ مُفعّل)/.test(String(it.defAr || '').trim());
+};
+/** الحالة الحالية: true/false لبند له قراءة، وnull لبند بلا حالة (رابط أو بطاقة بلا قراءة) — والخطأ في القراءة لا يُسقط اللوحة */
+export const apsCurOf = (it, org) => {
+  if (!it || typeof it.get !== 'function') return null;
+  try { return !!it.get(org); } catch { return null; }
+};
+export const apsChanged = (it, org) => { const c = apsCurOf(it, org); return c !== null && c !== apsDefOn(it); };
+
+/** تطبيع عربي للبحث: بلا تشكيل ولا تطويل، والهمزات ألفًا، والتاء المربوطة هاءً، والألف المقصورة ياءً */
+export const apsNorm = (s) => String(s == null ? '' : s).toLowerCase()
+  .replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
+/** جذع تقريبي لكلمة البحث: بلا «ال» و«بال/وال» في أولها، وبلا «ات/ه/ين/ون» في آخرها — «الموازنة» تجد «الموازنات» */
+export const apsStem = (w) => {
+  let x = String(w || '');
+  if (x.length > 4) x = x.replace(/^(وال|بال|فال|كال|ال)/, '');
+  if (x.length > 4) x = x.replace(/(ات|ين|ون|ه)$/, '');
+  return x;
+};
+/** كل كلمات البحث (بجذعها) موجودة في العنوان أو الشرح أو الاسم الإنجليزي */
+export const apsMatch = (it, q) => {
+  const w = apsNorm(q).split(' ').filter(Boolean).map(apsStem); if (!w.length) return true;
+  const h = apsNorm([it && it.ar, it && it.en, it && it.help].join(' '));
+  return w.every(x => h.includes(x));
+};
+/** التصفية: all | on (المفعّل) | changed (المتغيّر عن الافتراضي) */
+export const APS_FILTERS = [{ id: 'all', ar: 'الكل', en: 'All' }, { id: 'on', ar: 'المفعّل', en: 'On' }, { id: 'changed', ar: 'المتغيّر عن الافتراضي', en: 'Changed from default' }];
+export const apsPass = (it, org, q, f) => {
+  if (!apsMatch(it, q)) return false;
+  if (f === 'on') return apsCurOf(it, org) === true;
+  if (f === 'changed') return apsChanged(it, org);
+  return true;
+};
+
+/* تقسيم «عام» في المالية والمحاسبة (50 بندًا في قسم واحد) إلى مجموعات بالموضوع — ترتيب ثابت، والبند غير المذكور يبقى في «عام».
+   بنود الموارد البشرية الأربعة مسجّلة اليوم في المالية؛ تُجمع تحت عنوان صريح إلى أن يقرر المالك نقلها (نقلها يغيّر وسم التدقيق). */
+export const APS_SUB = {
+  acct: { general: [
+    { id: 'tax', ar: 'الضريبة والفترات', en: 'Tax & periods', keys: ['taxCfg', 'periodLock', 'openingBalances', 'ccAlloc', 'taxPlus', 'zakatJe', 'subledgerChk', 'priorFix', 'vatLockV2'] },
+    { id: 'bank', ar: 'البنك والسندات', en: 'Bank & vouchers', keys: ['chequeV', 'stmtLink', 'stmtRulesV', 'cvCopy', 'docPlus', 'autoRev', 'printFix', 'bankRecV2'] },
+    { id: 'ap', ar: 'الموردون والمدفوعات', en: 'Suppliers & payments', keys: ['apAgeDue', 'payVoid', 'payRun', 'apAdvV', 'apApprV', 'apDraftV', 'budAlert'] },
+    { id: 'ar', ar: 'المبيعات والعملاء', en: 'Sales & customers', keys: ['arAdvV', 'siItems', 'siItemsNeg', 'soFlow', 'soAdv', 'loyV2'] },
+    { id: 'bud', ar: 'الموازنات', en: 'Budgets', keys: ['budgetV', 'budPlus', 'budFlex', 'budXl'] },
+    { id: 'fa', ar: 'الأصول والمخصصات', en: 'Assets & provisions', keys: ['faRev', 'faCat', 'faTrade', 'faCwip', 'invNrv', 'ticketsV', 'leasePp', 'prepaid', 'reserveV'] },
+    { id: 'fs', ar: 'القوائم والرقابة', en: 'Statements & control', keys: ['fsNotesV', 'relParty', 'ndPack', 'mrBooks', 'coEnt', 'icCtl'] },
+    { id: 'hrx', ar: 'شؤون العاملين', en: 'Staff matters', keys: ['hrHealth', 'hrProb', 'hrSaudi', 'hrHours'] },
+  ] },
+};
+const own = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
+
+/** تبويبات اللوحة من الأقسام المجمّعة (apsGroup): القسم الذي له تقسيم يصير تبويبًا لكل مجموعة غير فارغة، والباقي تبويب للقسم.
+   كل تبويب: { id, ar, en, items } — بالترتيب الثابت للأقسام، ولا تبويب فارغ. */
+export function apsTabs(appId, groups) {
+  const sub = own(APS_SUB, appId) ? APS_SUB[appId] : {};
+  const out = [];
+  (groups || []).forEach(g => {
+    const S = own(sub, g.id) ? sub[g.id] : null;
+    if (!S) { out.push({ id: g.id, ar: g.ar, en: g.en, items: g.items }); return; }
+    const used = new Set();
+    S.forEach(s => { const its = g.items.filter(it => s.keys.includes(it.key)); its.forEach(it => used.add(it.key)); if (its.length) out.push({ id: g.id + ':' + s.id, ar: s.ar, en: s.en, items: its }); });
+    const rest = g.items.filter(it => !used.has(it.key));
+    if (rest.length) out.push({ id: g.id, ar: g.ar, en: g.en, items: rest });
+  });
+  return out;
+}
+
+/** ملخص تطبيق لبطاقته: عدد البنود، والمفعّل منها، والمتغيّر عن الافتراضي */
+export function apsSummary(items, org) {
+  let on = 0, changed = 0; (items || []).forEach(it => { if (apsCurOf(it, org) === true) on++; if (apsChanged(it, org)) changed++; });
+  return { total: (items || []).length, on, changed };
+}

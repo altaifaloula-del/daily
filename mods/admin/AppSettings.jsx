@@ -6,7 +6,7 @@
      /api/app-settings/flip، والبطاقات والروابط تبقى لمسؤول النظام. بلا مفوَّضين لا يتغير شيء عن v56.70. */
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { Settings, X, ExternalLink, UserPlus, Trash2 } from 'lucide-react';
+import { Settings, X, ExternalLink, UserPlus, Trash2, Search } from 'lucide-react';
 import { isEn, TX } from '../../i18n';
 import { ROLES, apsFlipApi, PosSettings, budVOn, chqOn, stmtLinkOn, subChkOn, apDueOn, autoRevOn, payRunOn, payVoidOn, cvCopyOn, stmtRulesOn, ppOn, finStrictOn, flOn, eclOn, impOn, posrOn, clrOn, fjOn, posGlOpen, closeAlertsCfg, cvApprRanges, dsRouteOpen, depBrFrom } from '../../App.jsx';
 import { brOn } from '../../bank-core.js';   // v56.149
@@ -21,7 +21,8 @@ import { JeMemoCard } from './SystemMaintenance.jsx';   // v56.98 البيان �
 import { jeMemoOf } from '../../App.jsx';
 import { CloseAlertsCard } from './CloseAlertsCard.jsx';
 import { InfoTipsSwitch, KeepTabSwitch, MotionSwitch, BrandPreviewSwitch, UiV3Switch, AcctPickSwitch, PartyPickSwitch, AttGeoSwitch, BdayConsentSwitch, LoyGuardSwitch, LoyMemSwitch, ActLogSwitch, CurSymSwitch } from './InfoTipsSetting.jsx';   // v56.86 شرح الأقسام خلف «i» — مفتاح واحد للمنصة
-import './AppSettingsB2.jsx';   // v56.74 الدفعة الثانية: المشتريات · المخزون والمنتجات · الخزينة · الموارد البشرية · التسويق
+import './AppSettingsB2.jsx';
+import { shOn, shSet, apsTabs, apsPass, apsChanged, APS_FILTERS } from '../../settings-hub.js';   // v56.362 النموذج «ب»   // v56.74 الدفعة الثانية: المشتريات · المخزون والمنتجات · الخزينة · الموارد البشرية · التسويق
 
 const openNow = (rs) => (rs || []).some(r => r && !r.to);
 const isAdmR = (R) => !!R.admin;
@@ -180,6 +181,8 @@ function ApsItem({ it, ctx, R }) {
     <div className="aps-row">
       <div className="aps-tx"><b id={'aps-t-' + it.key}>{title}</b><small>{it.help}</small>
         <span className="aps-def">{TX('الافتراضي:')} {apsDefaultAr(it)}</span></div>
+      {ctx.v2 && apsChanged(it, ctx.org) && <span className="aps-chg" data-aps-chg={it.key}>{TX('متغيّر عن الافتراضي')}</span>}
+      {ctx.v2 && it.type === 'toggle' && <span className="aps-st" aria-hidden="true">{cur ? TX('مُفعّل') : TX('مُطفأ')}</span>}
       {it.type === 'toggle' ? <label className="aps-sw" title={title}><input type="checkbox" role="switch" aria-labelledby={'aps-t-' + it.key} checked={!!cur} disabled={!canItem || busy} onChange={flip} data-aps-toggle={it.key} /></label>
         : cur !== null ? <span className={'badge ' + (cur ? 'b-sky' : 'b-dim')} data-aps-state={it.key}>{cur ? 'مُفعّل' : 'مُطفأ'}</span> : null}
     </div>
@@ -233,7 +236,7 @@ function ApsEditors({ appId, org, commitOrg, say }) {
   </section>);
 }
 
-export function AppSettingsPanel({ appId: appId0, onClose, org, ops, me, commit, commitOrg, say, setTab, openAcctView, openInvView, openView }) {
+export function AppSettingsPanel({ appId: appId0, onClose, org, ops, me, commit, commitOrg, say, setTab, openAcctView, openInvView, openView, q0 }) {
   // v56.74: بند «مرجع» ينقل اللوحة نفسها إلى إعدادات تطبيق آخر (مثل ضوابط أوامر الصرف في «المالية والمحاسبة») بلا تكرار البند
   const [appId, openApp] = useState(appId0);
   const app = APS_APPS[appId] || { ar: appId, en: appId };
@@ -245,8 +248,25 @@ export function AppSettingsPanel({ appId: appId0, onClose, org, ops, me, commit,
   useEffect(() => { const prev = document.activeElement; try { closeRef.current && closeRef.current.focus(); } catch { }
     const k = (e) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', k);
     return () => { window.removeEventListener('keydown', k); try { prev && prev.focus && prev.focus(); } catch { } }; }, []);   // eslint-disable-line react-hooks/exhaustive-deps
-  const ctx = useMemo(() => ({ appId, org, ops, me, commit, commitOrg, say, setTab, openAcctView, openInvView, openView, openApp, canEdit, isDel, onClose }), [appId, org, ops, me, commit, commitOrg, say, setTab, openAcctView, openInvView, openView, canEdit, isDel, onClose]);
+  const v2 = shOn(org);   // v56.362 النموذج «ب»
+  const ctx = useMemo(() => ({ appId, org, ops, me, commit, commitOrg, say, setTab, openAcctView, openInvView, openView, openApp, canEdit, isDel, onClose, v2 }), [appId, org, ops, me, commit, commitOrg, say, setTab, openAcctView, openInvView, openView, canEdit, isDel, onClose, v2]);
   // تُصيَّر داخل جذر المنصة (.rms) لا داخل رأس التطبيق — فلا يحصرها عنصر أب فيه transform، وتبقى رموز الوضع (فاتح/داكن) سارية
+  const plat = canEdit ? <section className="aps-sec" data-aps-platform><h3>{T('المنصة — كل التطبيقات', 'Platform — all apps')}</h3>
+          <InfoTipsSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'infoTips', log)} />
+          <KeepTabSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'keepTab', log)} />
+          <MotionSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'motion', log)} />
+          <BrandPreviewSwitch isAdm={canEdit} say={say} />
+          <AcctPickSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'acctPick', log)} />
+          <PartyPickSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'partyPick', log)} />   {/* v56.286 */}
+          <CurSymSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'curSym', log)} />   {/* v56.342 رمز الريال ⃁ */}
+          <ActLogSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'actLog', log)} />   {/* v56.316 */}
+          <AttGeoSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'attGeo', log)} />
+          <BdayConsentSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'bdayConsent', log)} />
+          <LoyGuardSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'loyGuard', log)} />
+          <LoyMemSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'loyMem', log)} />
+          <UiV3Switch isAdm={canEdit} say={say} />
+          {v2 && <SetHubSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'setHub', log)} />}</section> : null;   // v56.86 + v56.122 + v56.132 + v56.213
+  if (v2) return <ApsPanelV2 app={app} appId={appId} groups={groups} ctx={ctx} R={R} canEdit={canEdit} isDel={isDel} closeRef={closeRef} onClose={onClose} plat={plat} q0={q0} />;
   const host = (typeof document !== 'undefined' && (document.querySelector('.rms') || document.body)) || null;
   const ui = (<>
     <div className="aps-bg" onClick={onClose} />
@@ -263,21 +283,76 @@ export function AppSettingsPanel({ appId: appId0, onClose, org, ops, me, commit,
         {!groups.length ? <div className="aps-empty" data-aps-empty>لا إعدادات لهذا التطبيق بعد</div>
           : groups.map(g => <section key={g.id} className="aps-sec" data-aps-sec={g.id}><h3>{T(g.ar, g.en)}</h3>
             {g.items.map(it => <ApsItem key={appId + ':' + it.key} it={it} ctx={ctx} R={R} />)}</section>)}
-        {canEdit && <section className="aps-sec" data-aps-platform><h3>{T('المنصة — كل التطبيقات', 'Platform — all apps')}</h3>
-          <InfoTipsSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'infoTips', log)} />
-          <KeepTabSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'keepTab', log)} />
-          <MotionSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'motion', log)} />
-          <BrandPreviewSwitch isAdm={canEdit} say={say} />
-          <AcctPickSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'acctPick', log)} />
-          <PartyPickSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'partyPick', log)} />   {/* v56.286 */}
-          <CurSymSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'curSym', log)} />   {/* v56.342 رمز الريال ⃁ */}
-          <ActLogSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'actLog', log)} />   {/* v56.316 */}
-          <AttGeoSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'attGeo', log)} />
-          <BdayConsentSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'bdayConsent', log)} />
-          <LoyGuardSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'loyGuard', log)} />
-          <LoyMemSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'loyMem', log)} />
-          <UiV3Switch isAdm={canEdit} say={say} /></section>}   {/* v56.86 + v56.122 + v56.132 + v56.213 */}
+        {plat}
         {canEdit && <ApsEditors key={appId} appId={appId} org={org} commitOrg={commitOrg} say={say} />}
+      </div>
+    </div>
+  </>);
+  return host ? createPortal(ui, host) : ui;
+}
+
+/* ===== v56.362 — النموذج «ب» (اختيار المالك): لوحة أوسع بتبويبات وبحث وتصفية — البنود نفسها بمكوّناتها ووسوم تدقيقها ===== */
+export function SetHubSwitch({ org, commitOrg, say, isAdm, audit }) {
+  const on = shOn(org); const [busy, setBusy] = useState(false);
+  const AR = 'تصميم الإعدادات الجديد (بطاقات وتبويبات وبحث)';
+  const flip = async () => {
+    if (!isAdm || busy) return; setBusy(true);
+    try {
+      const log = { actionType: 'settings', targetType: 'system_settings', targetId: 'uiCfg.setHub', title: AR + ': ' + (on ? 'مُفعّل ← مُطفأ' : 'مُطفأ ← مُفعّل') };
+      const ok = await commitOrg(o => shSet(o, !on), audit ? audit(log) : log);
+      if (ok && say) say(on ? 'عاد شكل الإعدادات السابق' : 'فُعّل تصميم الإعدادات الجديد ✓');
+    } catch (e) { if (say) say(String((e && e.message) || 'تعذّر الحفظ'), 'no'); } finally { setBusy(false); }
+  };
+  return (<div className="aps-it" data-sethub-item><div className="aps-row">
+    <div className="aps-tx"><b id="sethub-t">{TX(AR)}</b><small>{TX('صفحة إعدادات رئيسية ببطاقات، ولوحة أوسع لكل تطبيق بتبويبات وبحث وتصفية. إطفاؤه يعيد الشكل السابق، والإعدادات نفسها لا تتغير.')}</small>
+      <span className="aps-def">{TX('الافتراضي:')} {TX('مُفعّل')}</span></div>
+    <span className="aps-st" aria-hidden="true">{on ? TX('مُفعّل') : TX('مُطفأ')}</span>
+    <label className="aps-sw" title={TX(AR)}><input type="checkbox" role="switch" aria-labelledby="sethub-t" checked={on} disabled={!isAdm || busy} onChange={flip} data-sethub-toggle /></label>
+  </div></div>);
+}
+
+function ApsPanelV2({ app, appId, groups, ctx, R, canEdit, isDel, closeRef, onClose, plat, q0 }) {
+  const { org, commitOrg, say } = ctx;
+  const tabs = useMemo(() => apsTabs(appId, groups), [appId, groups]);
+  const allTabs = useMemo(() => [...tabs, ...(plat ? [{ id: 'platform', ar: 'المنصة', en: 'Platform', items: null }] : []), ...(canEdit ? [{ id: 'editors', ar: 'المفوَّضون', en: 'Delegates', items: null }] : [])], [tabs, plat, canEdit]);
+  const [tab, setTabId] = useState(() => (allTabs[0] && allTabs[0].id) || '');
+  const [q, setQ] = useState(q0 || ''); const [f, setF] = useState('all');
+  useEffect(() => { if (!allTabs.some(t => t.id === tab)) setTabId((allTabs[0] && allTabs[0].id) || ''); }, [allTabs, tab]);
+  const items = tabs.flatMap(t => t.items);
+  const pass = (it) => apsPass(it, org, q, f);
+  const filtering = !!q.trim() || f !== 'all';
+  const cnt = { all: items.filter(it => apsPass(it, org, q, 'all')).length, on: items.filter(it => apsPass(it, org, q, 'on')).length, changed: items.filter(it => apsPass(it, org, q, 'changed')).length };
+  const shown = filtering ? tabs.map(t => ({ ...t, items: t.items.filter(pass) })).filter(t => t.items.length) : allTabs.filter(t => t.id === tab);
+  const host = (typeof document !== 'undefined' && (document.querySelector('.rms') || document.body)) || null;
+  const ui = (<>
+    <div className="aps-bg" onClick={onClose} />
+    <div className="aps-dr aps-v2" role="dialog" aria-modal="true" aria-labelledby="aps-title" data-aps-panel={appId} data-aps-v2>
+      <div className="aps-hd aps-hd2">
+        <div className="aps-hr">
+          <Settings size={18} color="var(--brass)" />
+          <h2 id="aps-title">{T('إعدادات ' + app.ar, app.en + ' settings')}</h2>
+          {isDel ? <span className="badge b-sky" data-aps-del>مفوَّض بتعديل بعض البنود</span>
+            : !canEdit && <span className="badge b-amber" data-aps-ro>لا تملك صلاحية التعديل</span>}
+          <button ref={closeRef} type="button" className="btn sm gh aps-btn" aria-label={TX('إغلاق')} onClick={onClose} data-aps-close><X size={16} /></button>
+        </div>
+        <div className="aps-tools">
+          <label className="aps-q"><Search size={16} aria-hidden="true" /><input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder={TX('ابحث في إعدادات هذا التطبيق')} aria-label={TX('ابحث في إعدادات هذا التطبيق')} data-aps-q /></label>
+          <div className="aps-chips" role="group" aria-label={TX('تصفية')}>
+            {APS_FILTERS.map(x => <button key={x.id} type="button" className="aps-chip" aria-pressed={f === x.id} onClick={() => setF(x.id)} data-aps-f={x.id}>{T(x.ar, x.en)} <span className="aps-n">{cnt[x.id]}</span></button>)}
+          </div>
+        </div>
+        {!filtering && allTabs.length > 1 && <div className="aps-tabs" role="tablist" aria-label={TX('أقسام الإعدادات')}>
+          {allTabs.map(t => <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className="aps-tab" onClick={() => setTabId(t.id)} data-aps-tab={t.id}>{T(t.ar, t.en)}{t.items && <span className="aps-n">{t.items.length}</span>}</button>)}
+        </div>}
+      </div>
+      <div className={'aps-bd' + (filtering ? '' : ' aps-tabbed')} role={filtering ? undefined : 'tabpanel'}>
+        {!groups.length ? <div className="aps-empty" data-aps-empty>لا إعدادات لهذا التطبيق بعد</div>
+          : filtering && !shown.length ? <div className="aps-empty" data-aps-none>{TX('لا إعدادات تطابق البحث أو التصفية')}<div style={{ marginTop: 10 }}><button type="button" className="btn sm" onClick={() => { setQ(''); setF('all'); }} data-aps-reset>{TX('عرض الكل')}</button></div></div>
+          : shown.map(t => t.id === 'platform' ? <React.Fragment key="p">{plat}</React.Fragment>
+            : t.id === 'editors' ? <ApsEditors key={'e' + appId} appId={appId} org={org} commitOrg={commitOrg} say={say} />
+            : <section key={t.id} className="aps-sec" data-aps-sec={t.id}><h3>{T(t.ar, t.en)}</h3>
+              {t.items.map(it => <ApsItem key={appId + ':' + it.key} it={it} ctx={ctx} R={R} />)}</section>)}
+        <div className="aps-def aps-foot">{TX('كل تغيير يُحفظ فور تنفيذه ويُسجَّل في سجل التدقيق باسمك. التعديل لمسؤول النظام ومن يفوّضه.')}</div>
       </div>
     </div>
   </>);

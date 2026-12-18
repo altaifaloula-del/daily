@@ -27,7 +27,7 @@ import {
 import { CSS } from './styles';
 import { LoginFx, WelcomeFx, markWelcome, clearWelcome } from './mods/login/LoginFx.jsx';   // v56.5 تجربة الدخول
 import { TX, getLang, setLangGlobal, isEn, domI18n, setTrCur } from './i18n';
-import { apsOn, APS_APPS, apsHubApp } from './settings-registry.js';
+import { apsOn, APS_APPS, apsHubApp, apsCanEdit } from './settings-registry.js';
 import { whLevelOf, whLevelsOn } from './wh-levels-core.js';
 import { negTrfOn, negTrfExempt } from './wh-transfer-core.js';   // v56.309 صرف التحويل بالسالب قبل فاتورة المورد (مطفأ افتراضيًا)   // v56.271 حد كل مستودع فرع (org.whCfg.levels، مطفأ افتراضيًا)   // v56.70 إعدادات التطبيق
 import { recRecord, recDiff, recPlan, recCompare, recDiffers } from './rec-core.js';   // v56.73 المرحلة 3: مكتبة السجلات العامة
@@ -37,7 +37,8 @@ import { tenantFirebase, tenantFbReady, TENANT } from './tenant.js';
 import { eosbNote, EOSB_NOTE_DEF } from './eosb-note.js';   // v56.171 حزمة الإيضاحات
 import { motionOn, saveWhere, saveToastState, stripMs, motionSayPlan, SAVE_STATE_AR, SAVE_WHERE_AR } from './ui-motion.js';   // v56.132 حركات الواجهة (معطّل افتراضيًا)
 import { BRAND2, brandV2On, applyBrandV2Head, uiV3On, applyUiV3 } from './brand-v2.js';   // v56.203 هوية مُتوازن (معطّلة افتراضيًا)
-import { homeHeroOn, homeDates, homeSlashKey } from './home-hero.js';   // v56.332 رأس الرئيسية: لوحة البيانات مع التحية والتاريخ الهجري، وبحث «/» في الصفحة
+import { homeHeroOn, homeDates, homeSlashKey } from './home-hero.js';
+import { shOn } from './settings-hub.js';   // v56.362 شاشات الإعدادات بالنموذج «ب»   // v56.332 رأس الرئيسية: لوحة البيانات مع التحية والتاريخ الهجري، وبحث «/» في الصفحة
 import { keepTabOn, saveTab, readTab, clearTab } from './tab-keep.js';   // v56.122 البقاء في التطبيق بعد تحديث الصفحة (معطّل افتراضيًا)
 import { catAccCode, coaClashes, coaClashMsg } from './coa-core.js';
 import { jeStamp, docStamp, docNoOn, docNoPer, docNoNext, docCodesOn, jeNumOn, jeNumPer, codesStamp } from './je-core.js';   // v56.139 رموز البنود الثابتة وتعارض الرموز
@@ -6130,7 +6131,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.361';
+const APP_VER = 'v56.362';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -12233,7 +12234,8 @@ function SectionNavCore({ items, cur, onPick, extra, label, force, ctlMenu, app,
 function AppSettingsButton({ appId, ...ctx }) {
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
-  if (!apsOn(ctx.org) || !APS_APPS[appId]) return null;
+  // v56.362 (النموذج «ب»): الترس ظاهر لمسؤول النظام ما دام تصميم الإعدادات الجديد مفعّلًا، ولغيره كما كان (org.appSettingsUi.on)
+  if (!(apsOn(ctx.org) || (shOn(ctx.org) && apsCanEdit(ctx.me, ROLES))) || !APS_APPS[appId]) return null;
   return (<>
     <button type="button" className="btn sm gh aps-btn" aria-label={TX('إعدادات التطبيق')} title={TX('إعدادات التطبيق')} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)} data-aps-btn={appId}><Settings size={16} /></button>
     {open && <AppSettingsPanel appId={appId} {...ctx} onClose={close} />}

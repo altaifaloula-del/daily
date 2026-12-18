@@ -13,10 +13,14 @@ import { Building2, Users, Receipt, Truck, ShieldCheck, Grid3x3, Settings, Plus,
 import { Top3Tabs, ui3On } from '../../App.jsx';   // v56.229
 import { brCodeNext, brCodeErr } from '../../je-core.js';   // v56.344 رمز الفرع
 import { EDIT_KINDS, editPermOf, usersApi, ALL_TABS, AppPermsPanel, BranchForm, CategoriesPanel, DeliveryAppsPanel, ROLES, SystemPanel, TAB_AR, UserForm, clr, money, newBranchDraft, sha, today, uid, domCfgOf, catListOf, CAT_FOR, DomainChips, Field } from '../../App.jsx';
-import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { InfoNote } from '../ui/InfoTip.jsx';
+import { SettingsHome } from './SettingsHome.jsx';   // v56.362 النموذج «ب»: الصفحة الرئيسية للإعدادات
+import { shOn } from '../../settings-hub.js';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
-export function Admin({ org, ops, me, commit, commitOrg, say }) {
-  const [tab, setTab] = useState('branches');
+export function Admin({ org, ops, me, commit, commitOrg, say, setTab: setAppTab, openAcctView, openInvView }) {
+  const hub = shOn(org);   // v56.362: «الإعدادات» أول تبويب وافتراضي (org.uiCfg.setHub=false يعيد البدء بالفروع)
+  const [tab, setTab] = useState(hub ? 'home' : 'branches');
+  useEffect(() => { if (!hub && tab === 'home') setTab('branches'); }, [hub, tab]);
   // v51.5 (S6): «لوحة مُكتسَب» تظهر لمزوّد المنصة فقط — الخادم يقرر (والمسارات تفحصه من جديد)
   const [isProv, setIsProv] = useState(false);
   useEffect(() => { let on = true; if (TENANT.id === 'default' && authApi.enabled) probeProvider().then(v => { if (on) setIsProv(v); }); return () => { on = false; }; }, []);
@@ -168,13 +172,15 @@ export function Admin({ org, ops, me, commit, commitOrg, say }) {
     else say('زُومنت عضويات ' + ok + ' مستخدم مع الخادم ✓ — أعد الدخول على أجهزة الفروع');
   };
 
+  const admTabs = [hub && { id: 'home', ar: 'الإعدادات' }, { id: 'branches', ar: 'الفروع' }, { id: 'users', ar: 'المستخدمون والصلاحيات' }, { id: 'cats', ar: 'بنود المصروف والميزانيات' }, { id: 'delivery', ar: 'تطبيقات التوصيل' },
+    { id: 'perms', ar: 'مصفوفة الصلاحيات' }, { id: 'appperms', ar: 'ظهور التطبيقات للمستخدمين' }, { id: 'system', ar: 'بيانات الشركة والنسخ الاحتياطي' }, { id: 'maint', ar: 'صيانة النظام' },
+    me && me.role === 'system_admin' && { id: 'claude', ar: 'ربط Claude' }, isProv && { id: 'provider', ar: 'لوحة مُكتسَب' }].filter(Boolean);
   return (
     <div className="grid" style={{ gap: 14 }}>
-      <Top3Tabs cur={tab} onPick={setTab} items={[{ id: 'branches', ar: 'الفروع' }, { id: 'users', ar: 'المستخدمون والصلاحيات' }, { id: 'cats', ar: 'بنود المصروف والميزانيات' }, { id: 'delivery', ar: 'تطبيقات التوصيل' },
-        { id: 'perms', ar: 'مصفوفة الصلاحيات' }, { id: 'appperms', ar: 'ظهور التطبيقات للمستخدمين' }, { id: 'system', ar: 'بيانات الشركة والنسخ الاحتياطي' }, { id: 'maint', ar: 'صيانة النظام' },
-        me && me.role === 'system_admin' && { id: 'claude', ar: 'ربط Claude' }, isProv && { id: 'provider', ar: 'لوحة مُكتسَب' }]} />   {/* v56.229: في مُتوازن التبويبات في الشريط العلوي */}
+      <Top3Tabs cur={tab} onPick={setTab} items={admTabs} />   {/* v56.229: في مُتوازن التبويبات في الشريط العلوي */}
       <div className="row">
         {!ui3On() && <>
+        {hub && <button className={'btn sm' + (tab === 'home' ? ' pri' : ' gh')} onClick={() => setTab('home')} data-adm-home><Settings size={14} />الإعدادات</button>}
         <button className={'btn sm' + (tab === 'branches' ? ' pri' : ' gh')} onClick={() => setTab('branches')}>
           <Building2 size={14} />الفروع
         </button>
@@ -293,6 +299,7 @@ export function Admin({ org, ops, me, commit, commitOrg, say }) {
       {tab === 'appperms' && <AppPermsPanel org={org} commitOrg={commitOrg} say={say} />}
       {tab === 'provider' && isProv && <ProviderConsole say={say} />}
       {tab === 'claude' && <ClaudeLink org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} />}
+      {tab === 'home' && hub && <SettingsHome tabs={admTabs} setAdminTab={setTab} org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} setTab={setAppTab} openAcctView={openAcctView} openInvView={openInvView} />}
       {tab === 'maint' && <SystemMaintenance org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} />}
       {tab === 'system' && <SystemPanel org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} />}
       {tab === 'perms' && (() => {
