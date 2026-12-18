@@ -1,3 +1,4 @@
+import { unmatchedPurchase, withOpsLock } from './operations-review.js';
 import { freightShares, freightMatches } from './freight-allocation.js';
 import { mqSymbolShapes, mqPoints } from './brand-geom.js';   // v56.0 (إعادة التسمية) هندسة رمز مُكتسَب (البوصلة)
 import { alFetchCore, alSetFetcher, alFeedSet, alCacheClear, actLogOn } from './act-log.js';   // v56.316 سجل النشاط لكل مستند (org.actLog.sales، مُفعّل افتراضيًا منذ v56.322)
@@ -6126,7 +6127,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.357';
+const APP_VER = 'v56.360';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -7126,7 +7127,7 @@ function PlatformApp() {
          محاولة كتابة خارج نطاق الجلسة يرفضها الخادم فيفشل الحفظ بصدق --- */
   // v34.7: حفظ واحد في كل مرة على الجهاز — حفظان متداخلان (إرسال نقطة البيع الدوري أثناء رفع مستند كبير) كانا يتعارضان بلا نهاية
   const writeChain = useRef(Promise.resolve());
-  const writeOps = useCallback((mutator) => { const run = writeChain.current.then(() => writeOpsRaw(mutator), () => writeOpsRaw(mutator)); writeChain.current = run.catch(() => { }); return run; }, []);   // eslint-disable-line
+  const writeOps = useCallback((mutator) => { const run = writeChain.current.then(() => withOpsLock(() => writeOpsRaw(mutator)), () => withOpsLock(() => writeOpsRaw(mutator))); writeChain.current = run.catch(() => { }); return run; }, []);   // eslint-disable-line
   const writeOpsRaw = useCallback(async (mutator) => {
     const ctx = dataCtx.current;
     lastWriteErr.current = '';
@@ -7159,6 +7160,7 @@ function PlatformApp() {
       // v56.76 قرار المالك (ب): إلغاء/حذف عنصر مخزون معتمد أو مرحّل للمدير والمركز فقط (كما قواعد ops_rec)
       if (opsrVoidBlock(meNow.current && meNow.current.role, latest, next).length) { lastWriteErr.current = 'opsrvoid'; return false; }
       // v56.78 قرار المالك (O2): إلغاء توريد مستلم/أمر صرف مرحّل/وردية مغلقة للمالك والمالية والإدارة العليا — والنسخ مفعّل فقط
+      if (unmatchedPurchase(latest, next)) { lastWriteErr.current = 'match'; return false; }
       if (opstVoidBlock(orgNow.current, meNow.current && meNow.current.role, latest, next).length) { lastWriteErr.current = 'opstvoid'; return false; }
       // v56.79 قرار المالك (O1): لا تعديل ولا حذف لسجل مالي ثابت أو ملغى — الإلغاء/العكس فقط (والمفتاح مفعّل فقط)
       { const fb = fiBlock(orgNow.current, meNow.current && meNow.current.role, latest, next); if (fb.length) { lastWriteErr.current = 'fiblock'; lastFiMsg.current = fiBlockMsg(fb); return false; } }
@@ -7204,15 +7206,20 @@ function PlatformApp() {
       }
       // مستندات الفروع المتغيرة فقط
       for (const b of ctx.myBrIds) {
+        if (conflict || !allOk) break;
         if (!sameDoc(brOut[b], baseSplit.br[b])) {
           const rv = ((brMap[b] || {}).rev || 0) + 1;
           const doc = { ...brOut[b], rev: rv, wtag: uid('w') };   // v27.2: وسم كاتب لكشف التصادم
           const r = await brWrite(b, doc, brMap[b]);   // v29.5: كتابة مشروطة — v52.7: المفصول يكتب الشهر المتغير فقط
           if (r === 'conflict') conflict = true;
-          else if (r !== 'ok') { allOk = false; if (String((cloud.lastError || {}).code || '').toLowerCase().includes('permission')) { lastWriteErr.current = 'denied'; return false; } }
+          else if (r !== 'ok') { allOk = false; if (String((cloud.lastError || {}).code || '').toLowerCase().includes('permission')) { lastWriteErr.current = 'denied'; } }
           else wroteBrDocs[b] = doc;
         }
       }
+      if ((!allOk || conflict) && (wroteCoreDoc || Object.keys(wroteBrDocs).length)) {
+        lastWriteErr.current = 'partial'; return false;
+      }
+      if (!allOk && lastWriteErr.current === 'denied') return false;
       if (!allOk && String((cloud.lastError || {}).code) === 'resource-exhausted') { lastWriteErr.current = 'quota'; return false; }
       if (!allOk) { if (attempt >= 2) { lastWriteErr.current = lastWriteErr.current || 'net'; return false; } continue; }
       if (conflict) continue;   // كتب آخر بنفس اللحظة — نعيد على الأحدث
@@ -7288,6 +7295,8 @@ function PlatformApp() {
     if (!ok) {
       // v27.1: رسالة تُسمّي السبب — رفض صلاحيات الخادم (عضوية الحساب لا تحمل فرعه) يختلف تمامًا عن انقطاع الشبكة
       const k = lastWriteErr.current;
+      if (k === 'partial') { say('حُفظ جزء من العملية. حدّث البيانات وراجع الفروع قبل تكرارها', 'no'); return false; }
+      if (k === 'match') { say('تعذرت مطابقة الأمر والاستلام والفاتورة. راجع البنود والكميات والفرع', 'no'); return false; }
       if (k === 'dup') say('لم يُحفظ — ' + (/^(سند|قيد|سلفة|صرف) مطابق/.test(lastDupMsg.current) ? '' : 'فاتورة مكررة: ') + lastDupMsg.current, 'no');
       else if (k === 'dupclose') say('لم يُحفظ — ' + lastDupMsg.current, 'no');
       else if (k === 'neg') say('لم يُحفظ — ' + lastNegMsg.current, 'no');
@@ -18512,7 +18521,9 @@ function glLedger(A, code, opts = {}) {
   const lineOk = (l) => hit(l) && (!opts.projectId || l.projectId === opts.projectId);
   // v56.98 (§6.2): فلتر الفرع على السطر (lnCc) وعمود الفرع بفرع السطر — البيانات بلا مراكز صريحة = فلتر القيد حرفيًا
   const bf = opts.bf || ''; const lbOk = (e, l) => { if (!bf) return true; const c = lnCc(e, l); return bf === 'central' ? !c : c === bf; };
-  const ents = ((A && A.entries) || []).slice().sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || String(a.no || a.id).localeCompare(String(b.no || b.id), undefined, { numeric: true }));
+  const numberOrder = new Intl.Collator(undefined, { numeric: true });
+  const ents = ((A && A.entries) || []).filter(e => (!to || String(e.date || '') <= to) &&
+    (e.lines || []).some(l => lineOk(l) && lbOk(e, l))).sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || numberOrder.compare(String(a.no || a.id), String(b.no || b.id)));
   let open = 0, bal = 0, dr = 0, cr = 0; const rows = [];
   ents.forEach(e => {
     const d = String(e.date || ''); if (to && d > to) return;

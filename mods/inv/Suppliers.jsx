@@ -1,4 +1,6 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
+import { lineVariance } from '../../operations-review.js';
+import { OperationsReview } from './OperationsReview.jsx';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Upload, Truck, FileBarChart, ChevronDown, Printer, FileText, Building2, ClipboardCheck, Users, Plus, AlertTriangle, CalendarDays, Trash2, Check, X, Banknote, Sparkles } from 'lucide-react';
 import { coaCtlCodes, aiSvcCtl } from '../../App.jsx';   // v56.234 حسابات الرقابة
@@ -873,11 +875,11 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     const pct = poNet > 0 ? Math.round((net - poNet) / poNet * 10000) / 100 : 0;
     // v56.328: الفاتورة المدمجة — يُعلَّق الاعتماد أيضًا إن تجاوز فرق أمر واحد التسامح (لا يُخفيه فرق معاكس في أمر آخر)
     const byPo = (c.more || []).length ? pmPoVar(c.rows, c.po.id) : null; const poOver = !!byPo && Object.values(byPo).some(o => Math.abs(o.pct) > varTol + 1e-9);
-    return { poNet, net, vat, gross: r2(net + vat), pct, over: Math.abs(pct) > varTol + 1e-9 || poOver, ...(byPo ? { byPo } : {}) }; };
+    return { poNet, net, vat, gross: r2(net + vat), pct, over: Math.abs(pct) > varTol + 1e-9 || poOver || lineVariance(c.rows, varTol), ...(byPo ? { byPo } : {}) }; };
   const invFromCv = (c, p2) => { const k = cvCalc(c);
     const lines = c.rows.map(r => { const it = items.find(x => x.id === r.itemId); const fac = r.factor || 1; const pr = Number(r.price) || 0;
       return { itemId: r.itemId || '', desc: r.desc, qty: Math.round(r.qty * fac * 1000) / 1000, unitCost: Math.round(pr / fac * 10000) / 10000, price: pr, poPrice: r.poPrice,
-        net: Math.round(r.qty * pr * 100) / 100, poNet: Math.round(r.qty * r.poPrice * 100) / 100, stock: !!(r.itemId && (!it || isStocked(it))), grnRef: r.g, ...(r.note ? { note: r.note } : {}) }; });
+        net: Math.round(r.qty * pr * 100) / 100, poNet: Math.round(r.qty * r.poPrice * 100) / 100, stock: !!(r.itemId && (!it || isStocked(it))), grnRef: r.g, grnLine: r.k, ...(r.note ? { note: r.note } : {}) }; });
     return { id: uid('inv'), invoiceNo: c.supInvNo.trim(), supplierId: p2.supplierId, supplierName: p2.supplierName, amount: k.gross, vatAmt: k.vat, taxable: k.vat > 0,
       date: c.date, dueDate: c.dueDate || c.date, paidAmount: 0, branchId: c.rows[0].branchId || p2.branchId || '', poId: p2.id, poNo: p2.poNo, whId: c.rows[0].whId || '',
       grnRefs: [...new Set(c.rows.map(r => r.g))], grn: [...new Set(c.rows.map(r => r.grn))].join('، '), lines, poNet: k.poNet, varPct: k.pct, by: me.name, createdAt: nowISO() }; };
@@ -921,7 +923,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
         { actionType: 'update', targetType: 'purchase_order', targetId: p2.id, need: 'post', title: 'فاتورة مورد بفرق سعر يتجاوز التسامح — بانتظار الاعتماد', details: p2.poNo + ' · ' + inv.invoiceNo + ' · فرق ' + k.pct + '% (التسامح ' + varTol + '%)' });
       if (!held) return say('لم تُرسل — أحد الأوامر عليه فاتورة معلّقة من شاشة أخرى. حدّث الشاشة', 'no');
       if (ok === false) return;
-      setCv(null); return say('فرق السعر ' + k.pct + '% يتجاوز التسامح ' + varTol + '% — الفاتورة بانتظار اعتماد شخص آخر قبل قيدها', 'no');
+      setCv(null); return say('تجاوز فرق السعر حد السماح في بند أو أمر أو إجمالي الفاتورة. يلزم اعتماد شخص آخر', 'no');
     }
     // توقيع موثّق للتحويل — القواعد تقبله من المحاسب ومدير النظام فقط
     const sgc = await signoff('pinv', 'submit', inv, { branchId: '', alert: false }); if (!sgc.ok) return say(sigFailMsg(sgc, 'تحويل الفاتورة'), 'no'); if (sgc.id) inv.sigSubmit = sgc.id;
@@ -1272,6 +1274,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
           {PayBox(cv, setCv, k.gross, 'SAR')}
           {cv.docId ? <div className="hint">📎 صورة فاتورة المورد مرفقة من الاستلام</div> : ImgField({ img: cv.img, onImg: (img) => setCv(c => c && ({ ...c, img })) })}
           {k.byPo && <div className="hint" data-var-po>فرق كل أمر: {Object.entries(k.byPo).map(([id, o]) => (((ops.purchaseOrders || []).find(x => x.id === id) || {}).poNo || id) + ' ' + o.pct + '%').join(' · ')} — يُرسل للاعتماد إن تجاوز أي منها التسامح.</div>}
+          {cv.rows.filter(r => lineVariance([r], varTol)).map(r => <div className="note warn" key={r.g + ':' + r.k}>{r.desc || r.itemId} · {r.poPrice} → {r.price}</div>)}
           <div className={k.over ? 'note warn' : 'note'} data-var={k.pct}>فرق السعر <b className="num">{k.pct}%</b> — التسامح <span className="num">{varTol}%</span>. {k.over ? 'يتجاوز التسامح: تُرسل الفاتورة لاعتماد شخص آخر ولا تُقيَّد قبله.' : 'ضمن التسامح: تُقيَّد مباشرة.'} {pcfg.perpetualFrom ? 'القيد: من ح/ بضاعة مستلمة لم تُفوتر (بسعر الأمر) ± فروق أسعار الشراء، وضريبة المدخلات، إلى ح/ المورد.' : 'القيد: من ح/ المشتريات وضريبة المدخلات إلى ح/ المورد.'}</div>
         </Modal>); })();
   if (billOnly) {
@@ -1390,6 +1393,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
 
   return (
     <div className="grid" style={{ gap: 14 }}>
+      {ROLES[me.role]?.admin && <OperationsReview org={org} ops={ops} invoices={invoices} build={buildAccounting} />}
       {/* شريط التطبيق — v9.4 (مع shell: شريط القوائم العلوي بدله) */}
       {!shell && <div className="abar">
         <div className="abar-id"><span className="abar-ic"><Truck size={17} /></span>الموردون والمشتريات<small>الفواتير والالتزامات · سجل الموردين · أوامر الشراء</small></div>

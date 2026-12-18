@@ -185,6 +185,8 @@ import * as P160 from './b146-zatca-monitor.js';   // v56.343 متابعة ال�
 parts.push(P160);
 import * as accountingDelivery from './b354-accounting-delivery.js';
 parts.push(accountingDelivery);
+import * as operationsReview from './b360-operations.js';
+parts.push(operationsReview);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;
