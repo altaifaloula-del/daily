@@ -34,11 +34,19 @@ test('٢) ربط الواجهة', () => {
     assert.ok(s.includes(k), k);
   assert.ok(!s.includes("ar: 'المخزون' + (w.name ? ' — ' + w.name : '') + ' (للأصناف المخزنية)'"), 'لا خيار مخزون في الإشعار');
   assert.match(s, /const retOpen = \(p2\) => \{ if \(poGrnsNotBilled\(p2\)\.length\)/);
-  assert.match(s, /!svcCt\.has\(String\(a\.code\)\)/); assert.match(s, /حساب رقابة لا يُستعمل في بند فاتورة خدمات/);
+  const controls = E.coaCtlCodes({ warehouses: [{ accCode: '1677' }] });
+  for (const code of ['2101','1380','1601','1609','2105','1677']) assert.ok(controls.has(code), code);
+  assert.equal(controls.has('5199'), false);
+  assert.match(s, /const svcBan = .*svcCt\.has\(c\)/);
+  assert.match(s, /svcChart\.filter\(a => !svcBan\(a\)\)/);
+  assert.match(s, /l\.accCode && svcBan\(svcChart\.find/);
+  assert.match(s, /حساب رقابة لا يُستعمل في بند فاتورة خدمات/);
   assert.match(s, /by: \(orig && orig\.by\) \|\| me\.name, byId:/); assert.match(s, /!docId && orig && orig\.docId \? \{ docId: orig\.docId \}/);
   assert.match(s, /const why0 = brRcvWhy\(r, auto\);[^\n]*\n\s+if \(why0\) \{/, 'الحارس لم يعد داخل تعليق');
   // المراجعة الثانية: الحفظ المرفوض داخل الـ mutator لا يُكتب في سجل التدقيق (log.skip)، والأعلام تُصفَّر في كل محاولة
-  assert.equal((s.match(/skip: \(\) =>/g) || []).length, 12);
+  const guards = [...s.matchAll(/skip: \(\) => ([^,}\n]+)/g)].map(x => x[1].trim()).sort();
+  assert.deepEqual(guards, ['!!delErr', '!!sdErr', '!!liveErr', 'sdGone', '!!(liveErr || sdGone)',
+    '!!rcvErr', '!!grnErr', 'billed', 'billed', '!held', 'sdGone', 'sdGone', '!!retErr', '!!pdnErr'].sort());
   for (const v of ['delErr', 'rcvErr', 'grnErr', 'retErr', 'pdnErr', 'sdErr']) assert.ok(s.includes('commit(d => { ' + v + " = '';"), v);
   assert.equal((s.match(/sdGone = false; if \(f\.draftId/g) || []).length, 4);
   assert.match(s, /\{ \.\.\.extra, skip: \(\) => billed \}/);

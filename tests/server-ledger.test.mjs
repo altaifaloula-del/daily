@@ -108,3 +108,9 @@ test('بلا حساب خدمة: 409 برسالة واضحة', async () => {
   const H = harness({ env: { FIREBASE_API_KEY: ENV.FIREBASE_API_KEY, FIREBASE_PROJECT_ID: 'demo-prod' } });
   const r = await H.call('acct', [item('a_v1')]); assert.equal(r.status, 409); assert.match(r.json.error, /FIREBASE_SERVICE_ACCOUNT/);
 });
+
+test('رفض الجمع بين المدين والدائن في السطر وإن تساوى الإجماليان', () => {
+  const rec = { src: 'test', date: '2026-01-01',
+    lines: JSON.stringify([['1201',120,20,'b1'],['3101',0,100,'b1']]) };
+  assert.match(ledgerValidate({key:'mixed',rec}).err, /مدين ودائن/);
+});

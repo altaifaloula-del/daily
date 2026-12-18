@@ -270,3 +270,5 @@ node scripts/reserve-version.mjs "موضوع العمل"
 | v56.343 | ملغى (أُعيد الترقيم إلى v56.353 بعد main v56.348) | claude/zatca-monitor | فاتورة م2: شاشة متابعة الفواتير المعلّقة والمرفوضة وسبب الخلل وإصلاحه |
 | v56.352 | ملغى (تصادم مع claude/home-hero) | claude/zatca-monitor | فاتورة م2: متابعة الفواتير المعلّقة والمرفوضة (بدل v56.343 الذي سبقه main v56.348) |
 | v56.353 | محجوز | claude/zatca-monitor | فاتورة م2: متابعة الفواتير المعلّقة والمرفوضة (بدل v56.343 الذي سبقه main v56.348) |
+| v56.354 | أُعيد الترقيم بعد دمج v56.355 | codex/muktasab-accounting-delivery-deaff7db | ضبط الشحن والتسليم والتسويات وقيود الدفتر |
+| v56.357 | محجوز | codex/muktasab-accounting-delivery-deaff7db | ضبط الشحن والتسليم والتسويات وقيود الدفتر |

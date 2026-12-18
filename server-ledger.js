@@ -33,7 +33,9 @@ export function ledgerValidate(item) {
     if (!Array.isArray(l) || l.length !== 4 || !str(l[0], 20) || !l[0] || !str(l[3], 100)) return { err: 'سطر غير صالح' };
     if (!LEDGER_BR.test(l[3])) return { err: 'فرع السطر غير صالح' };
     if (!Number.isSafeInteger(l[1]) || !Number.isSafeInteger(l[2]) || l[1] < 0 || l[2] < 0) return { err: 'المبالغ يجب أن تكون هللات صحيحة غير سالبة' };
+    if (l[1] && l[2]) return { err: 'مدين ودائن معًا في سطر واحد' };
     dr += l[1]; cr += l[2];
+    if (!Number.isSafeInteger(dr) || !Number.isSafeInteger(cr)) return { err: 'إجمالي القيد خارج النطاق الدقيق' };
   }
   if (dr !== cr || dr <= 0) return { err: 'القيد غير متوازن بالهللات (' + dr + ' ≠ ' + cr + ')' };
   const ver = Number.isSafeInteger(r.ver) && r.ver >= 1 ? r.ver : 1;
