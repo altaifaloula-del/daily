@@ -1,4 +1,5 @@
 export default {
+ 'تعذّر تأكيد الحفظ. حدّث البيانات وتحقّق من المستند قبل إعادة المحاولة': 'Save could not be confirmed. Refresh and check the document before retrying.',
  'تغيّر رصيد العميل أو توزيع التحصيل. حدّث البيانات وأعد التخصيص': 'Customer balance or allocation changed. Refresh and reallocate.',
  'تكررت فاتورة في جولة السداد': 'Duplicate invoice in the payment run',
  'الفاتورة لا تخص مورد السند': 'Invoice belongs to another supplier',

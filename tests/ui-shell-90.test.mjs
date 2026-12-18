@@ -85,7 +85,9 @@ test('shell-batch1-90 «مستلَم غير مفوتر» لكل استلام (ق
   const src = rd('mods/inv/Suppliers.jsx');
   assert.match(src, /const grnsToBill = \(p2\) => \(p2\.grns \|\| \[\]\)\.filter\(g => g\.status === 'done' && !g\.invoiceId && !\(p2\.pinv && \(p2\.pinv\.grnRefs \|\| \[\]\)\.includes\(g\.id\)\) && g\.lines\.some\(\(l, k\) => \(\(g\.qc\.lines\[k\] \|\| \{\}\)\.acc \|\| 0\) > 0\)\);/, 'ربط الاستلام بالفاتورة في الشاشة القائمة كما هو');
   assert.match(src, /grns: \(x\.grns \|\| \[\]\)\.map\(g => inv\.grnRefs\.includes\(g\.id\) \? \{ \.\.\.g, invoiceId: inv\.id \} : g\)/, 'invoiceId يُكتب على الاستلام عند ترحيل الفاتورة (postInv)');
-  assert.match(src, /let pv = \{ \.\.\.inv, varHold: true \};/, 'فاتورة فرق السعر المعلّقة تُحفظ على الأمر (pinv) لا في الفواتير');
+  assert.match(src, /let pv = \{ \.\.\.inv, varHold: true, submittedEmail: me\.email \|\| '' \};/, 'فاتورة فرق السعر المعلّقة تُحفظ على الأمر (pinv) لا في الفواتير');
+  assert.ok(src.includes('const r = pmHold(d, pv)'));
+  assert.match(rd('po-merge-core.js'), /ids\.has\(x\.id\) \? \{ \.\.\.x, pinv: pv \}/);
   assert.match(src, /invN: invs\.length/, 'عدد الفواتير المربوطة بالمعرّف (ولو بلا رقم)');
   const app = rd('mods/shell/PoApp.jsx'); assert.match(app, /_rnb: poRecvNotBilled\(p\)/); assert.doesNotMatch(app, /Received not invoiced/); assert.match(app, /en: 'Received, not billed', info: \[/);
 });

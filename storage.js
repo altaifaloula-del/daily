@@ -70,12 +70,12 @@ const isQuota = (e) => !!e && /resource-exhausted|RESOURCE_EXHAUSTED/.test(Strin
 const quotaBlocked = (key) => { if (Date.now() < quotaUntil) { cloud.lastError = { key, op: 'set', code: 'resource-exhausted', at: Date.now(), until: quotaUntil }; return true; } return false; };
 const isDenied = (e) => !!e && (e.code === 'permission-denied' || e.code === 'PERMISSION_DENIED');
 // v34.1: إعادة القراءة عند الأخطاء العابرة (شبكة الجوال، انتهاء المهلة) قبل اعتبار المستند غير مقروء
-async function fsReadRetry(f, key) {
+async function fsReadRetry(f, key, reads) {
   let last;
   // v56.78.1: بعد نفاد الحصة لا قراءة حتى موعد الاستئناف (التكرار كان يستهلك ما تبقى) — المستدعي يعامله كقراءة فاشلة
   if (Date.now() < quotaUntil) { last = Object.assign(new Error('resource-exhausted (quota pause)'), { code: 'resource-exhausted' }); readErrs.set(key, { code: last.code, msg: 'quota', at: Date.now() }); throw last; }
   for (let i = 0; i < 3; i++) {
-    try { const v = i === 0 ? await fsRead(f, key) : await fsReadTx(f, key); readErrs.delete(key); return v; }
+    try { const v = i === 0 ? await fsRead(f, key, reads) : await fsReadTx(f, key, reads); readErrs.delete(key); return v; }
     catch (e) { last = e; if (isDenied(e)) break; if (isQuota(e)) { quotaUntil = Date.now() + 15 * 60000; break; } await new Promise(r => setTimeout(r, 400 * (i + 1))); }
   }
   readErrs.set(key, { code: String((last && last.code) || 'unknown'), msg: String((last && last.message) || last || '').slice(0, 160), at: Date.now() });
@@ -447,8 +447,9 @@ function corruptErr(key, why) {
   return e;
 }
 
-async function fsRead(f, key) {
+async function fsRead(f, key, reads) {
   const snap = await f.getDoc(f.doc(f.db, COL, docId(key))); meterAdd('get:' + keyClass(key));
+  reads?.set(key, readToken(snap.exists() ? snap.data() : null));
   if (!snap.exists()) { loadedStamp.delete(key); memDocs.delete(key); return undefined; }
   const d = snap.data();
   const st0 = stampOf(d); const mc = memDocs.get(key);
@@ -463,7 +464,7 @@ async function fsRead(f, key) {
 
 // v34.3: قراءة ذرّية للرأس وكل الأجزاء داخل معاملة (من الخادم مباشرة، لقطة واحدة متسقة) — تمنع خلط رأس جديد
 // بأجزاء قديمة أثناء كتابة جهاز آخر، أو أجزاء من ذاكرة الجهاز المؤقتة، وهو ما كان يظهر «تالفًا» دون أن يكون كذلك
-async function fsReadTx(f, key) {
+async function fsReadTx(f, key, reads) {
   let out;
   await f.runTransaction(f.db, async (tx) => {
     const h = await tx.get(f.doc(f.db, COL, docId(key))); meterAdd('tx:' + keyClass(key));
@@ -476,6 +477,7 @@ async function fsReadTx(f, key) {
     for (let i = 0; i < parts; i++) { const c = await tx.get(chunkRef(f, key, d.ver, i)); const ch = c.exists() ? (c.data() || {}).chunk : undefined; if (typeof ch !== 'string') throw corruptErr(key, 'chunk ' + i); txt += ch; }
     out = { d, txt };
   });
+  reads?.set(key, readToken(out.d));
   if (out.none) { loadedStamp.delete(key); return undefined; }
   if (!out.txt) return undefined;
   let v; try { v = JSON.parse(out.txt); } catch { throw corruptErr(key, 'json'); }
@@ -606,19 +608,106 @@ let CLIENT_CV = 0;
 function cvField() { return CLIENT_CV ? { cv: CLIENT_CV } : {}; }
 
 /* ================= الواجهة الموحّدة ================= */
+// Keep the actual snapshot, not a mutable global listener stamp. Comparing the
+// inline value also detects a legacy writer reusing updatedAt in the same ms.
+const readToken = d => d ? [stampOf(d), d.value ?? null] : null;
+const sameHead = (a,b) => a === b || !!(a && b && a[0] === b[0] && a[1] === b[1]);
+
+async function fsPublish(f, writes, reads) {
+  const prepared = [];
+  const keys = new Set();
+  for (const [key, val] of writes) {
+    const id = docId(key);
+    if (keys.has(id)) throw Object.assign(new Error('duplicate document'), { code: 'invalid-argument' });
+    keys.add(id);
+    const value = JSON.stringify(val), chunks = splitUtf8(value);
+    const parts = chunks.length;
+    if (parts > MAX_PARTS) throw Object.assign(new Error('doc-too-large'), { code: 'doc-too-large' });
+    const ver = parts > 1 ? Array.from(globalThis.crypto.getRandomValues(new Uint8Array(10)), b => b.toString(16).padStart(2, '0')).join('') : '';
+    const expected = reads.get(key) ?? null;
+    const updatedAt = Math.max(Date.now(), (Number(expected?.[0]?.split('|')[0]) || 0) + 1);
+    const head = { parts, updatedAt, value: ver ? '' : value, ...(ver ? { ver } : {}), ...cvField() };
+    prepared.push({ key, val, chunks, head, expected, ref: f.doc(f.db, COL, id) });
+  }
+  if (!prepared.length) return;
+  // Immutable parts are invisible to normal readers until ALL heads commit.
+  // Never clear staged parts on a lost acknowledgement: the commit may exist.
+  for (const x of prepared) {
+    if (x.head.ver) await fsWriteChunks(f, x.key, x.head.ver, x.chunks);
+  }
+  await f.runTransaction(f.db, async tx => {
+    const snapshots = await Promise.all(prepared.map(x => tx.get(x.ref)));
+    for (const [i,x] of prepared.entries()) {
+      meterAdd('write:' + keyClass(x.key));
+      const current = snapshots[i];
+      x.prev = current.exists() ? current.data() : null;
+      if (!sameHead(readToken(x.prev), x.expected)) {
+        throw Object.assign(new Error('write conflict'), { code: 'conflict' });
+      }
+    }
+    for (const x of prepared) tx.set(x.ref, x.head);
+  });
+  for (const x of prepared) {
+    const st = stampOf(x.head);
+    loadedStamp.set(x.key, st);
+    if (x.head.parts > 1) memDocs.set(x.key, { st, v: JSON.parse(JSON.stringify(x.val)) });
+    else memDocs.delete(x.key);
+    keepVal(x.key, st, x.head.parts, x.val);
+    if (x.prev?.parts > 1 && x.prev.ver !== x.head.ver) fsBlankLater(f, x.key, x.prev.ver || '', x.prev.parts);
+  }
+}
+
+// One scope per mutator attempt. Nothing is queued across independent saves.
+async function operationScope() {
+  const f = await firestore();
+  if (!f) return FB_READY ? null : cloud;
+  const reads = new Map(), writes = new Map(), effects = [];
+  return {
+    get: (key, def) => cloud.get(key, def, reads),
+    tryGet: key => cloud.tryGet(key, reads),
+    // PIN documents must be read from the server for this attempt.
+    peek: () => null,
+    afterCommit: fn => effects.push(fn),
+    async setIfUnchanged(key, val) {
+      // A new POS month is not listed on the previous branch head. It is
+      // create-only: a concurrently created head will conflict in fsPublish.
+      if ((!reads.has(key) && !key.startsWith('rms8:pos_')) || reads.get(key) === false ||
+          writes.has(key) || failedReads.has(key) || quotaBlocked(key)) return 'fail';
+      writes.set(key, val);
+      return 'ok';
+    },
+    async publish() {
+      try {
+        await fsPublish(f, writes, reads);
+      } catch (e) {
+        if (e?.code === 'conflict') return 'conflict';
+        if (isQuota(e)) quotaUntil = Date.now() + 15 * 60000;
+        cloud.lastError = { op: 'set', code: isQuota(e) ? 'resource-exhausted' : String(e?.code || 'unknown'), at: Date.now() };
+        return 'fail';
+      }
+      for (const [key, val] of writes) local.set(key, val);
+      for (const effect of effects) effect();
+      cloud.lastWhere = 'firestore';
+      return 'ok';
+    }
+  };
+}
+
 export const cloud = {
+  operationScope,
   setClientCv(n) { CLIENT_CV = Number(n) || 0; },
   /** v9: قراءة تُفرّق بين «غير موجود» و«مرفوض بالصلاحيات» — أساس مسار إقلاع الفروع */
-  async tryGet(key) {
+  async tryGet(key, reads) {
     const f = await firestore();
     if (f && noLocalKey(key)) { hrpTouched = true; try { localStorage.setItem(HRP_MEM_LS, '1'); } catch { } }
     if (f) {
       try {
-        const v = await fsReadRetry(f, key);
+        const v = await fsReadRetry(f, key, reads);
         failedReads.delete(key);
         if (v !== undefined) { local.set(key, v); return { ok: true, value: v }; }
         return { ok: true, value: undefined };
       } catch (e) {
+        reads?.set(key, false);
         if (e && (e.code === 'permission-denied' || e.code === 'PERMISSION_DENIED')) {
           try { localStorage.removeItem(key); } catch { }   // تنظيف نسخة محلية قديمة على جهاز غير مخوّل
           return { ok: false, denied: true };
@@ -632,15 +721,16 @@ export const cloud = {
     return { ok: true, value: v };
   },
 
-  async get(key, def) {
+  async get(key, def, reads) {
     const f = await firestore();
     if (f) {
       try {
-        const v = await fsReadRetry(f, key);
+        const v = await fsReadRetry(f, key, reads);
         failedReads.delete(key);
         if (v !== undefined) { local.set(key, v); return v; }
         return def;
       } catch (e) {
+        reads?.set(key, false);
         failedReads.add(key);
         cloud.lastError = { key, op: 'get', code: String((e && e.code) || ''), at: Date.now() };
         console.warn('قراءة Firestore فشلت:', e);

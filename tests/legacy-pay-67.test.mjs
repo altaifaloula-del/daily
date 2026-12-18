@@ -152,7 +152,7 @@ test('(ب، سيناريو AF) منع سند صرف جديد أو اعتماد �
   // شاشة السندات تفحص قبل الحفظ وعلى أحدث نسخة داخل الحفظ
   const src = fs.readFileSync(new URL('../mods/acct/CashVouchers.jsx', import.meta.url), 'utf8');
   assert.match(src, /\{ const lb = cvLegacyBlock\(ops, v\); if \(lb\) return say\(lb, 'no'\); \}/);
-  assert.match(src, /commit\(d => \{ const lb = cvLegacyBlock\(d, v\); if \(lb\) \{ lbErr = lb; return d; \}/);
+  assert.match(src, /commit\(d => \{ lbErr = ''; const lb = cvLegacyBlock\(d, v\); if \(lb\) \{ lbErr = lb; return d; \}/);
   assert.match(src, /if \(lbErr\) return say\(lbErr, 'no'\);/);
 });
 

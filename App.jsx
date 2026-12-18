@@ -1000,26 +1000,26 @@ function posOpenYms(todayStr) {
 }
 /** هل يُؤخذ الشهر من الذاكرة؟ فقط للعرض، ولشهر مقفل، ونسخة عمرها أقل من 30 دقيقة */
 const posMcUse = (useCache, ym, open, c, now) => !!(useCache && !open.has(ym) && c && now - c.t < POS_MC_TTL);
-async function posMonthsRead(b, doc, useCache) {
+async function posMonthsRead(b, doc, useCache, io = cloud) {
   const ms = doc.posMonths || []; const vals = {}; let failed = false, denied = false;
   const open = posOpenYms(), now = Date.now();
   const got = await Promise.all(ms.map(ym => { const c = POS_MC.get(b + '|' + ym);
-    return posMcUse(useCache, ym, open, c, now) ? Promise.resolve({ ok: true, value: c.v, cached: true }) : cloud.tryGet(posKey(b, ym)); }));
+    return posMcUse(useCache, ym, open, c, now) ? Promise.resolve({ ok: true, value: c.v, cached: true }) : io.tryGet(posKey(b, ym)); }));
   got.forEach((g, i) => { if (g.denied) denied = true; if (g.failed) failed = true; vals[ms[i]] = g.value || { orders: [] };
     if (!g.cached && !g.failed && !g.denied) POS_MC.set(b + '|' + ms[i], { v: vals[ms[i]], t: now }); });
   return { vals, failed, denied };
 }
 /** قراءة مستند الفرع «مجمّعًا» — tryMode كـ cloud.tryGet (يميّز الرفض)، وإلا كـ cloud.get */
-async function brRead(b, tryMode) {
-  let r = tryMode ? await cloud.tryGet(brKey(b)) : { ok: true, value: await cloud.get(brKey(b), null) };
+async function brRead(b, tryMode, io = cloud) {
+  let r = tryMode ? await io.tryGet(brKey(b)) : { ok: true, value: await io.get(brKey(b), null) };
   if (!r.denied && posSplitOn(r.value)) {
-    const M = await posMonthsRead(b, r.value, !tryMode);   // v56.71.1: الذاكرة للعرض فقط؛ مسار الكتابة من الخادم
+    const M = await posMonthsRead(b, r.value, !tryMode, io);   // v56.71.1: الذاكرة للعرض فقط؛ مسار الكتابة من الخادم
     r = { ...r, value: posJoin(r.value, M.vals), ...(M.failed ? { failed: true } : {}), ...(M.denied ? { denied: true } : {}) };
   }
   if (!r.denied && ATT_ON.has(b)) return attJoinR(b, r);   // v56.341: الفرع المفعّل — مستند الأرقام القديم مقفل في القواعد ولا يُقرأ، والحضور من att_ev
   const past = !r.denied && ATT_PAST.has(b);   // v56.341 ACC-3a (الجولة 4): فرع أُطفئ بعد تفعيل — أحداث خادم فترته تُضم للقراءة فقط
   if (r.denied || !PIN_ON.has(b)) return past ? attJoinR(b, r) : r;   // v56.274: الفرع غير المنقول كما كان حرفيًا (بلا أي قراءة إضافية)
-  const P = await pinRead(b, tryMode);
+  const P = await pinRead(b, tryMode, io);
   if (P.denied) return { ...r, denied: true };
   if (!P.failed) PIN_MC.set(b, P.value || null);
   const out = { ...r, value: pinJoin(r.value, P.value), ...(P.failed ? { failed: true } : {}) };
@@ -1158,25 +1158,27 @@ function brAttDoc(doc, prev) {
   if (prev && prev._attPast) { const { _attPastHid, ...d } = doc || {}; return attSrvStrip({ ...d, _attPastHid: Array.isArray(prev._attPastHid) ? prev._attPastHid : [] }); }
   return attSrvStrip(doc);   // ACC-3a (الجولة 4): أحداث الخادم المضمومة للقراءة (فرع أُطفئ بعد تفعيل) لا تُكتب في ملف الفرع
 }
-async function brWrite(b, doc, prev) {
+async function brWrite(b, doc, prev, io = cloud) {
   doc = brAttDoc(doc, prev);
   if (prev && prev._pinSrc !== undefined) {   // v56.274: الفرع المنقول — الأرقام إلى مستندها، والحقل القديم يمرّ كما هو
-    const P = await pinWritePart(b, doc, prev);
+    const P = await pinWritePart(b, doc, prev, io);
     if (!P.doc) return P.r;
     doc = P.doc;
   }
-  if (!posSplitOn(prev) && !posSplitOn(doc)) return cloud.setIfUnchanged(brKey(b), doc);
+  if (!posSplitOn(prev) && !posSplitOn(doc)) return io.setIfUnchanged(brKey(b), doc);
   const lg = new Set((prev && prev._posLegacy) || []);
   const S = posSplitDoc(doc, (prev && prev.posMonths) || []), P = posSplitDoc({ ...(prev || {}), posOrders: ((prev && prev.posOrders) || []).filter(o => !lg.has(o.id)) });
   const yms = [...new Set([...Object.keys(S.months), ...Object.keys(P.months)])].sort();
   for (const ym of yms) {
     const a = S.months[ym] || [], p = P.months[ym] || [];
     if (JSON.stringify(a) === JSON.stringify(p)) continue;
-    const r = await cloud.setIfUnchanged(posKey(b, ym), { b, ym, orders: a });
+    const r = await io.setIfUnchanged(posKey(b, ym), { b, ym, orders: a });
     if (r !== 'ok') { POS_MC.delete(b + '|' + ym); return r; }   // v56.71.1: التعارض يُسقط النسخة المحفوظة
-    POS_MC.set(b + '|' + ym, { v: { b, ym, orders: a }, t: Date.now() });
+    const cacheMonth = () => POS_MC.set(b + '|' + ym, { v: { b, ym, orders: a }, t: Date.now() });
+    if (io.afterCommit) io.afterCommit(cacheMonth);
+    else cacheMonth();
   }
-  return cloud.setIfUnchanged(brKey(b), S.base);
+  return io.setIfUnchanged(brKey(b), S.base);
 }
 /** الترحيل لفرع واحد (المسؤول): الأشهر أولًا ثم التحقق بإعادة القراءة (العدد والمجموع لكل شهر) ثم مستند الفرع. لا يغيّر مستند الفرع إن فشل التحقق */
 async function posSplitBranch(b) {
@@ -1233,16 +1235,16 @@ function pinStrip(doc, prev) {
   const p = prev || doc || {};
   return p._pinSrc !== undefined ? { ...d, hrPins: p._pinLegacy || [] } : d;
 }
-async function pinRead(b, tryMode) {
+async function pinRead(b, tryMode, io = cloud) {
   const k = hrPinKey(b);
-  if (!tryMode) return { ok: true, value: await cloud.get(k, undefined) };
-  const pk = cloud.peek(k); if (pk) return { ok: true, value: pk };   // v56.69: بلا قراءة متى طابقت البصمة (الكتابة المشروطة تحمي)
-  return cloud.tryGet(k);
+  if (!tryMode) return { ok: true, value: await io.get(k, undefined) };
+  const pk = io.peek(k); if (pk) return { ok: true, value: pk };   // v56.69: بلا قراءة متى طابقت البصمة (الكتابة المشروطة تحمي)
+  return io.tryGet(k);
 }
 /** كتابة الفرع المنقول: (1) مستند الأرقام إن تغيّرت (2) الحقل القديم يمر كما هو (3) لا يُكتب مستند الفرع إن لم يتغير غيرها */
 /** مراجعة الأمن (الجولة الثانية): سجل مستند أرقام الفرع b مقبول فقط إن كان لفرعه b ولموظف فرعه b (أو لا يُعرف فرعه) */
 const pinOwn = (b, empBr = PIN_EMP) => (p) => !!p && typeof p === 'object' && p.branchId === b && (!empBr.get(p.employeeId) || empBr.get(p.employeeId) === b);
-async function pinWritePart(b, doc, prev) {
+async function pinWritePart(b, doc, prev, io = cloud) {
   // ما استبعده pinOwn عند القراءة يبقى في المستند كما هو (مثل الحقل القديم) ولا يُقارن — كي لا يحاول كل حفظ (ولو من الكاشير) إعادة كتابة مستند الأرقام
   const src = Array.isArray(prev._pinSrc) ? prev._pinSrc : [], own = pinOwn(b);
   const mine = ((doc && doc.hrPins) || []).filter(own), kept = src.filter(p => !own(p));
@@ -1252,9 +1254,10 @@ async function pinWritePart(b, doc, prev) {
   if (JSON.stringify(mine) !== JSON.stringify(src.filter(own))) {
     const want = mine.concat(kept);
     const pv = { b, hrPins: want, rev: ((PIN_MC.get(b) || {}).rev || 0) + 1, wtag: (doc && doc.wtag) || uid('w') };
-    const r = await cloud.setIfUnchanged(hrPinKey(b), pv);
+    const r = await io.setIfUnchanged(hrPinKey(b), pv);
     if (r !== 'ok') return { r };
-    PIN_MC.set(b, pv);
+    if (io.afterCommit) io.afterCommit(() => PIN_MC.set(b, pv));
+    else PIN_MC.set(b, pv);
   }
   const d2 = pinStrip(doc, prev);
   const other = BR_COLS.some(c => !PIN_COLS.includes(c) && JSON.stringify(d2[c] || []) !== JSON.stringify(prev[c] || []));
@@ -7133,12 +7136,15 @@ function PlatformApp() {
     lastWriteErr.current = '';
     for (let attempt = 0; attempt < 5; attempt++) {
       // أحدث نسخة لكل مستند ضمن نطاقي
-      const core = ctx.central ? ((await cloud.get(KEYS.core, null)) || {}) : null;
-      const brMap = {};
+      const io = await cloud.operationScope();
+      if (!io) { lastWriteErr.current = 'net'; return false; }
+      const core = ctx.central ? ((await io.get(KEYS.core, null)) || {}) : null;
+      const brMap = {}, incompleteBranches = new Set();
       for (const b of ctx.myBrIds) {
         // v27.1: على مسار الفرع، رفض القراءة = رفض كتابة حتمًا — نُبلغ بدقة بدل الكتابة فوق نسخة localStorage قديمة
-        const r = await brRead(b, true);   // v52.7: مجمّعًا (أشهر نقطة البيع إن فُصلت)
+        const r = await brRead(b, true, io);   // v52.7: مجمّعًا (أشهر نقطة البيع إن فُصلت)
         if (r.denied) { lastWriteErr.current = 'denied'; setAccessErr(a => a || { kind: 'branch', ids: [b], expected: ctx.myBrIds }); return false; }
+        if (r.failed) incompleteBranches.add(b);
         brMap[b] = r.value || {};
       }
       const latest = composeOps(core, brMap);
@@ -7197,11 +7203,12 @@ function PlatformApp() {
       let wroteCoreDoc = null; const wroteBrDocs = {};
       // المستند المركزي (أدوار المركز فقط)
       if (ctx.central && coreTouched) {
+        if (coreReadFailed) { lastWriteErr.current = 'net'; return false; }
         {
           const rv = ((core || {}).rev || 0) + 1;
           const doc = { ...coreOut, rev: rv, wtag: uid('w') };   // v27.2: وسم كاتب لكشف التصادم
           // v29.5: كتابة مشروطة — تُرفض إن عدّل غيري المستند بعد قراءتي، فنعيد على الأحدث (لا يُمحى تعديله)
-          const r = await cloud.setIfUnchanged(KEYS.core, doc);
+          const r = await io.setIfUnchanged(KEYS.core, doc);
           if (r === 'conflict') conflict = true;
           else if (r !== 'ok') { allOk = false; }
           else wroteCoreDoc = doc;
@@ -7211,15 +7218,26 @@ function PlatformApp() {
       for (const b of ctx.myBrIds) {
         if (conflict || !allOk) break;
         if (!sameDoc(brOut[b], baseSplit.br[b])) {
+          if (io.publish && incompleteBranches.has(b)) { lastWriteErr.current = 'net'; return false; }
           const rv = ((brMap[b] || {}).rev || 0) + 1;
           const doc = { ...brOut[b], rev: rv, wtag: uid('w') };   // v27.2: وسم كاتب لكشف التصادم
-          const r = await brWrite(b, doc, brMap[b]);   // v29.5: كتابة مشروطة — v52.7: المفصول يكتب الشهر المتغير فقط
+          const r = await brWrite(b, doc, brMap[b], io);   // v29.5: كتابة مشروطة — v52.7: المفصول يكتب الشهر المتغير فقط
           if (r === 'conflict') conflict = true;
           else if (r !== 'ok') { allOk = false; if (String((cloud.lastError || {}).code || '').toLowerCase().includes('permission')) { lastWriteErr.current = 'denied'; } }
           else wroteBrDocs[b] = doc;
         }
       }
-      if ((!allOk || conflict) && (wroteCoreDoc || Object.keys(wroteBrDocs).length)) {
+      if (io.publish && allOk && !conflict) {
+        const result = await io.publish();
+        if (result === 'conflict') continue;
+        if (result !== 'ok') {
+          const code = cloud.lastError?.code;
+          lastWriteErr.current = code === 'resource-exhausted' ? 'quota' :
+            code === 'permission-denied' ? 'denied' : 'verifyWrite';
+          return false;
+        }
+      }
+      if (!io.publish && (!allOk || conflict) && (wroteCoreDoc || Object.keys(wroteBrDocs).length)) {
         lastWriteErr.current = 'partial'; return false;
       }
       if (!allOk && lastWriteErr.current === 'denied') return false;
@@ -7299,6 +7317,7 @@ function PlatformApp() {
       // v27.1: رسالة تُسمّي السبب — رفض صلاحيات الخادم (عضوية الحساب لا تحمل فرعه) يختلف تمامًا عن انقطاع الشبكة
       const k = lastWriteErr.current;
       if (k === 'expiredLot') { say('توجد دفعة منتهية. راجع المخزون وسجّل الإتلاف قبل الصرف', 'no'); return false; }
+      if (k === 'verifyWrite') { say('تعذّر تأكيد الحفظ. حدّث البيانات وتحقّق من المستند قبل إعادة المحاولة', 'no'); return false; }
       if (k === 'partial') { say('حُفظ جزء من العملية. حدّث البيانات وراجع الفروع قبل تكرارها', 'no'); return false; }
       if (k === 'match') { say('تعذرت مطابقة الأمر والاستلام والفاتورة. راجع البنود والكميات والفرع', 'no'); return false; }
       if (k === 'dup') say('لم يُحفظ — ' + (/^(سند|قيد|سلفة|صرف) مطابق/.test(lastDupMsg.current) ? '' : 'فاتورة مكررة: ') + lastDupMsg.current, 'no');
