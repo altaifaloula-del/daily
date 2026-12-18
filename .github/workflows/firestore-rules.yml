@@ -71,7 +71,7 @@ jobs:
       - uses: actions/checkout@v4
       - id: ls
         run: |
-          ids=$(node -e "const fs=require('fs');const d='public/tenants';const a=fs.existsSync(d)?fs.readdirSync(d).filter(f=>f.endsWith('.json')).map(f=>JSON.parse(fs.readFileSync(d+'/'+f,'utf8'))).filter(c=>c.status!=='suspended'&&/^[a-z0-9][a-z0-9-]{1,21}$/.test(c.id)&&/^[a-z][a-z0-9-]{4,29}$/.test((c.firebase||{}).projectId||'')).map(c=>({id:c.id,key:c.id.toUpperCase().replace(/-/g,'_'),project:c.firebase.projectId})):[];process.stdout.write(JSON.stringify(a))")
+          ids=$(node -e "const fs=require('fs');const d='public/tenants';const a=fs.existsSync(d)?fs.readdirSync(d).filter(f=>f.endsWith('.json')).map(f=>JSON.parse(fs.readFileSync(d+'/'+f,'utf8'))).filter(c=>{const ok=c.id!=='default'&&/^[a-z0-9][a-z0-9-]{1,21}$/.test(c.id)&&/^[a-z][a-z0-9-]{4,29}$/.test((c.firebase||{}).projectId||'');if(!ok)console.error('::warning::ملف سجل غير صالح تُخطّي: '+String(c.id).slice(0,40));return ok&&c.status!=='suspended';}).map(c=>({id:c.id,key:c.id.toUpperCase().replace(/-/g,'_'),project:c.firebase.projectId})):[];process.stdout.write(JSON.stringify(a))")
           echo "ids=$ids" >> "$GITHUB_OUTPUT"
           echo "المنشآت: $ids"
 
@@ -95,7 +95,8 @@ jobs:
           DEF: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
           P: ${{ matrix.t.project }}
         run: |
-          if [ -n "$DEF" ] && [ "$P" = "$DEF" ]; then echo "::error::مشروع المنشأة ${{ matrix.t.id }} هو مشروع الطيف — رُفض"; exit 1; fi
+          if [ -z "$DEF" ]; then echo "::error::لم يُضبط VITE_FIREBASE_PROJECT_ID — لا يمكن التأكد أن المنشأة ليست مشروع الطيف، رُفض"; exit 1; fi
+          if [ "$P" = "$DEF" ]; then echo "::error::مشروع المنشأة ${{ matrix.t.id }} هو مشروع الطيف — رُفض"; exit 1; fi
       - name: تجهيز اعتماد خدمة المنشأة
         env:
           SA: ${{ secrets[format('FIREBASE_SERVICE_ACCOUNT_{0}', matrix.t.key)] }}
