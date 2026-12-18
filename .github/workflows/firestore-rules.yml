@@ -3,7 +3,7 @@ name: نشر قواعد أمان Firestore
 on:
   push:
     branches: [main]
-    paths: ['firestore.rules', 'firestore.indexes.json', 'tests/**']
+    paths: ['firestore.rules', 'firestore.tenant.rules', 'firestore.indexes.json', 'tests/**', 'public/tenants/**']
   workflow_dispatch:
 
 # v56.59 (تدقيق H): أقل صلاحية لرمز GitHub — القراءة فقط (النشر بحساب خدمة Firebase لا برمز GitHub)
@@ -55,6 +55,61 @@ jobs:
         # الإصدار 13 للنشر فقط: الإصدار 15 يتحقق من تفعيل واجهة Firestore عبر serviceusage، وحساب الخدمة لا يملك
         # صلاحية serviceusage.services.get فيفشل النشر (403). أداة تعمل لحظة النشر في CI ولا تدخل حزمة المنصة.
         run: npx --yes firebase-tools@13 deploy --only firestore:rules,firestore:indexes --project "${{ secrets.VITE_FIREBASE_PROJECT_ID }}"
+      - name: حذف ملف الاعتماد
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json"
+
+  # ===== v56.364 — مجموعة المنشآت: كل منشأة في السجل (public/tenants) تُنشر لها القواعد نفسها مع كل دمج =====
+  # بلا منشآت في السجل لا يعمل شيء. منشأة بلا FIREBASE_SERVICE_ACCOUNT_<ID> تُتخطّى بتنبيه (لا تُفشل نشر الطيف).
+  tenants-list:
+    name: قائمة المنشآت في السجل
+    needs: test
+    runs-on: ubuntu-latest
+    outputs:
+      ids: ${{ steps.ls.outputs.ids }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: ls
+        run: |
+          ids=$(node -e "const fs=require('fs');const d='public/tenants';const a=fs.existsSync(d)?fs.readdirSync(d).filter(f=>f.endsWith('.json')).map(f=>JSON.parse(fs.readFileSync(d+'/'+f,'utf8'))).filter(c=>c.status!=='suspended'&&/^[a-z0-9][a-z0-9-]{1,21}$/.test(c.id)&&/^[a-z][a-z0-9-]{4,29}$/.test((c.firebase||{}).projectId||'')).map(c=>({id:c.id,key:c.id.toUpperCase().replace(/-/g,'_'),project:c.firebase.projectId})):[];process.stdout.write(JSON.stringify(a))")
+          echo "ids=$ids" >> "$GITHUB_OUTPUT"
+          echo "المنشآت: $ids"
+
+  tenant-rules:
+    name: قواعد منشأة ${{ matrix.t.id }}
+    needs: tenants-list
+    if: needs.tenants-list.outputs.ids != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        t: ${{ fromJSON(needs.tenants-list.outputs.ids) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: التحقق من أن قواعد المنشآت محدّثة
+        run: node scripts/tenant-rules.mjs --check
+      - name: منع نشر قواعد المنشآت على مشروع الطيف
+        env:
+          DEF: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+          P: ${{ matrix.t.project }}
+        run: |
+          if [ -n "$DEF" ] && [ "$P" = "$DEF" ]; then echo "::error::مشروع المنشأة ${{ matrix.t.id }} هو مشروع الطيف — رُفض"; exit 1; fi
+      - name: تجهيز اعتماد خدمة المنشأة
+        env:
+          SA: ${{ secrets[format('FIREBASE_SERVICE_ACCOUNT_{0}', matrix.t.key)] }}
+        run: |
+          if [ -z "$SA" ]; then
+            echo "::warning::لم يُضبط FIREBASE_SERVICE_ACCOUNT_${{ matrix.t.key }} — انشر قواعد المنشأة ${{ matrix.t.id }} يدوياً."
+            exit 0
+          fi
+          umask 077
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/sa.json" >> $GITHUB_ENV
+      - name: نشر قواعد المنشأة وفهارسها
+        if: env.GOOGLE_APPLICATION_CREDENTIALS != ''
+        run: npx --yes firebase-tools@13 deploy --config firebase.tenant.json --only firestore:rules,firestore:indexes --project "${{ matrix.t.project }}"
       - name: حذف ملف الاعتماد
         if: always()
         run: rm -f "$RUNNER_TEMP/sa.json"

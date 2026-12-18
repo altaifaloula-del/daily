@@ -13833,3 +13833,41 @@ test('v56.363 نشاط لكل فرع: مطفأ ⇒ كما كان؛ مفعّل و
     t = await bodyTxt(p); assert.ok(t.includes('تكلفة الطعام') && !t.includes('\u2060'), 'الإطفاء يعيد النص الأصلي فورًا');
     assert.deepEqual(errs, []); await ctx.close(); }
 });
+
+test('v56.364 مجموعة المنشآت: البطاقتان مطفأتان افتراضيًا، وإطفاء تطبيق يخفيه من الرئيسية لكل الأدوار، والإعدادات لا تُطفأ', { timeout: 180000 }, async () => {
+  const dir = process.env.SHOT364 || ''; const shot = (p, n) => dir ? p.screenshot({ path: dir + '/' + n + '.png', fullPage: false }) : null;
+  const tabBtn = (p, t) => p.locator('button', { hasText: t }).first();
+  // ١) تطبيقات هذه المنشأة
+  { const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Admin/admin');
+    await tabBtn(p, 'ظهور التطبيقات للمستخدمين').click(); await p.waitForSelector('[data-appsent]');
+    assert.match(await p.locator('[data-appsent-n]').innerText(), /كل التطبيقات تعمل/, 'فارغ افتراضيًا');
+    assert.equal(await p.locator('[data-appsent-app="brmgmt"]').isDisabled(), true, 'الإعدادات لا تُطفأ');
+    await p.locator('[data-appsent-app="mkt"]').uncheck(); await p.waitForTimeout(300);
+    assert.deepEqual(await p.evaluate(() => window.curOrg.appsOff), ['mkt']); assert.match(await say(p), /أُطفئ/);
+    await p.locator('[data-appsent]').scrollIntoViewIfNeeded(); await shot(p, 'apps-card');
+    assert.deepEqual(errs, []); await ctx.close(); }
+  for (const who of ['admin', 'bm']) {
+    const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 900 } }, 'live/Launcher/' + who); await p.waitForTimeout(400);
+    const before = await p.locator('.rms').innerText();
+    await p.evaluate(() => window.setOrg(g => ({ ...g, appsOff: ['mkt', 'people', 'brmgmt'] }))); await p.waitForTimeout(400);
+    const after = await p.locator('.rms').innerText();
+    if (/التسويق والنمو الذكي/.test(before)) assert.doesNotMatch(after, /التسويق والنمو الذكي/, who + ': التسويق مخفي');
+    if (who === 'admin') { assert.match(before, /الموارد البشرية/); assert.doesNotMatch(after, /الموارد البشرية/, 'الموارد البشرية وتطبيقاتها الفرعية مخفية'); assert.match(after, /الإعدادات والمستخدمون/, 'الإعدادات باقية'); await shot(p, 'launcher-off'); }
+    await p.evaluate(() => window.setOrg(g => ({ ...g, appsOff: [] }))); await p.waitForTimeout(300);
+    assert.equal(await p.locator('.rms').innerText(), before, who + ': الإفراغ يعيد كل شيء');
+    assert.deepEqual(errs, []); await ctx.close(); }
+  // ٢) منشآت المجموعة
+  { const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Admin/admin');
+    await tabBtn(p, 'بيانات الشركة والنسخ الاحتياطي').click(); await p.waitForSelector('[data-grpcard]');
+    const tg = p.locator('[data-grpcard] input[type=checkbox]');
+    assert.equal(await tg.isChecked(), false); assert.equal(await tg.isDisabled(), true, 'لا تفعيل بلا قائمة');
+    await p.locator('[data-grp-text]').fill('north-co الشركة الشمالية\nبلا_رمز'); await p.waitForTimeout(150);
+    assert.match(await p.locator('[data-grp-err]').innerText(), /السطر 2/); assert.equal(await p.locator('[data-grp-save]').isDisabled(), true);
+    await p.locator('[data-grp-text]').fill('north-co الشركة الشمالية\nsouth-co الشركة الجنوبية'); await p.waitForTimeout(150);
+    await p.locator('[data-grp-save]').click(); await p.waitForTimeout(300);
+    assert.deepEqual(await p.evaluate(() => window.curOrg.grpCfg), { on: false, list: [{ id: 'north-co', name: 'الشركة الشمالية' }, { id: 'south-co', name: 'الشركة الجنوبية' }] }, 'الحفظ لا يفعّل');
+    await tg.check(); await p.waitForTimeout(300);
+    assert.equal(await p.evaluate(() => window.curOrg.grpCfg.on), true); assert.match(await say(p), /تظهر في محدد المنشأة/);
+    await p.locator('[data-grpcard]').scrollIntoViewIfNeeded(); await shot(p, 'group-card');
+    assert.deepEqual(errs, []); await ctx.close(); }
+});

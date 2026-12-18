@@ -15,6 +15,7 @@ import { brCodeNext, brCodeErr } from '../../je-core.js';   // v56.344 رمز ا
 import { EDIT_KINDS, editPermOf, usersApi, ALL_TABS, AppPermsPanel, BranchForm, CategoriesPanel, DeliveryAppsPanel, ROLES, SystemPanel, TAB_AR, UserForm, clr, money, newBranchDraft, sha, today, uid, domCfgOf, catListOf, CAT_FOR, DomainChips, Field } from '../../App.jsx';
 import { actOn, actCounts, brActRaw, ACT_TPL, ACT_TITLE } from '../../biz-act.js';   // v56.363 نشاط لكل فرع
 import { InfoNote } from '../ui/InfoTip.jsx';
+import { GroupCard, AppsEntCard } from './EntGroupCards.jsx';   // v56.364 مجموعة المنشآت + تطبيقات لكل منشأة (مطفأ افتراضيًا)
 import { SettingsHome } from './SettingsHome.jsx';   // v56.362 النموذج «ب»: الصفحة الرئيسية للإعدادات
 import { shOn } from '../../settings-hub.js';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
@@ -299,11 +300,13 @@ export function Admin({ org, ops, me, commit, commitOrg, say, setTab: setAppTab,
 
       {tab === 'cats' && <CategoriesPanel org={org} ops={ops} commitOrg={commitOrg} say={say} />}
       {tab === 'delivery' && <DeliveryAppsPanel org={org} ops={ops} commitOrg={commitOrg} say={say} />}
+      {tab === 'appperms' && <AppsEntCard org={org} commitOrg={commitOrg} say={say} />}
       {tab === 'appperms' && <AppPermsPanel org={org} commitOrg={commitOrg} say={say} />}
       {tab === 'provider' && isProv && <ProviderConsole say={say} />}
       {tab === 'claude' && <ClaudeLink org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} />}
       {tab === 'home' && hub && <SettingsHome tabs={admTabs} setAdminTab={setTab} org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} setTab={setAppTab} openAcctView={openAcctView} openInvView={openInvView} />}
       {tab === 'maint' && <SystemMaintenance org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} />}
+      {tab === 'system' && <GroupCard org={org} commitOrg={commitOrg} say={say} />}
       {tab === 'system' && <SystemPanel org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} />}
       {tab === 'perms' && (() => {
         const roleIds = ['system_admin', 'general_management', 'head_office', 'finance_department', 'cost_controller', 'regional_manager', 'branch_manager', 'cashier'];
