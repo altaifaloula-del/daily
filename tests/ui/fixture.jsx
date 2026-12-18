@@ -13,7 +13,8 @@ import { InfoTip, InfoNote } from '../../mods/ui/InfoTip.jsx';
 import { HrPiiModeCard } from '../../mods/admin/HrPiiModeCard.jsx';   // v56.263 #hrmode
 import { HrPiiPermCard } from '../../mods/admin/HrPiiPermCard.jsx'; import { hrpSetLoaded } from '../../hr-pii.js'; import { authApi } from '../../storage.js';   // v56.236 #hrperm[/nomfa]
 import { alSetFetcher, alFeedSet, alCacheClear } from '../../act-log.js'; window.__al = { alSetFetcher, alFeedSet, alCacheClear };   // v56.316 سجل النشاط: جالب بديل (رفض/فشل/صفحة) بلا Firestore
-import { curSymOn, curSymSetOn, domCur } from '../../cur-sym.js'; import { isEn } from '../../i18n.js';   // v56.342 رمز الريال ⃁ كما في PlatformApp
+import { curSymOn, curSymSetOn, domCur } from '../../cur-sym.js'; import { isEn } from '../../i18n.js';
+import { domAct } from '../../biz-act.js';   // v56.363 نشاط لكل فرع — مصطلحات التجزئة كما في PlatformApp   // v56.342 رمز الريال ⃁ كما في PlatformApp
 import { AcctSkel } from '../../mods/ui/AcctSkel.jsx';   // v56.132 #skel/<tb|fs>[/from] — هيكل التحميل وحده (لقطات ووصولية)   // v56.86 شرح الأقسام خلف «i»: #…&itip يفعّله، وwindow.__itip(true|false) للتبديل
 // تاريخ محلي (مثل today() في المنصة) — toISOString يعطي تاريخ UTC فيختلف اليوم بين منتصف الليل و3 فجرًا بتوقيت الرياض
 const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); const dA = (k) => { const x = new Date(); x.setDate(x.getDate() - k); return iso(x); };
@@ -74,6 +75,7 @@ function Live() {
   M.lypSetOn && M.lypSetOn(g); M.dhSetOn && M.dhSetOn(g);   // v56.312   // v56.37: كما في PlatformApp — مفتاح فصل أسماء الولاء
   M.icSetOn && M.icSetOn(g); M.pfSetOn && M.pfSetOn(g);   // v56.201/v56.206: كما في PlatformApp
   curSymSetOn(g); const csOn = curSymOn(g); React.useEffect(() => { domCur(csOn, isEn); }, [csOn]);   // v56.342 كما في PlatformApp
+  const actW = M.actScopeOf(g, ME[who]) === 'retail' && !isEn(); React.useEffect(() => { domAct(actW); }, [actW]);   // v56.363 كما في PlatformApp
   const [pu, setPu] = React.useState(base.pulse); window.setPulse = setPu;   // shell-proto-87: سجل تدقيق تجريبي لسجل النشاط
   const itOn = infoTipsOn(g); React.useLayoutEffect(() => { if (itOn || !location.hash.includes('&itip')) setInfoTips(itOn); }, [itOn]);   // v56.86 كما في PlatformApp
   const [hv, setHv] = React.useState(c); window.hub = setHv;   // تنقّل بين المراكز مع بقاء البيانات

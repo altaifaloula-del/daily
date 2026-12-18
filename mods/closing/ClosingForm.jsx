@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { authApi, cloud, bfKey } from '../../storage';
 import { Check, ChevronDown, ClipboardCheck, FileText, Send, Banknote, CreditCard, Truck, Plus, Trash2, Receipt, Coins, Minus, Stamp, Landmark, ArrowLeftRight, Wallet, Lock, X, ScanFace, Users, CheckCircle2 } from 'lucide-react';
-import { APPS, CameraModal, DENOMS, EXP_CATS, Field, LOCK_MSG, Modal, MoneyField, Num, OutputDialog, PT_TYPE, PhotoField, ROLES, SignaturePad, arDate, buildPartners, businessDay, countDenoms, countedClosing, deficitCfg, deficitPatterns, emptyDenoms, isoD, money, nextPartnerCode, normalizeSupPays, nowISO, payCashPart, paySplits, payTotal, periodLocked, posR2, salesDaySource, sum, uid, signoff, sigFailMsg } from '../../App.jsx';
+import { APPS, CameraModal, DENOMS, EXP_CATS, Field, LOCK_MSG, Modal, MoneyField, Num, OutputDialog, PT_TYPE, PhotoField, ROLES, SignaturePad, arDate, buildPartners, businessDay, countDenoms, countedClosing, deficitCfg, deficitPatterns, emptyDenoms, isoD, money, nextPartnerCode, normalizeSupPays, nowISO, payCashPart, paySplits, payTotal, periodLocked, posR2, salesDaySource, sum, uid, signoff, sigFailMsg, isRetailBr } from '../../App.jsx';
 
 import { whtPayBlock } from '../../App.jsx';   // v56.47 (E7)
 import { TR_KEPT_MSG, TR_SHORT_MSG, trReceivedOf, trResubmitPlan } from '../../App.jsx';   // v56.78 (إصلاح — قرار المالك): التوريد المستلم يبقى
@@ -76,6 +76,7 @@ export function ClosingForm({ org, me, branches, initial, commit, commitOrg, say
   // v29.4: المجاميع تُقرَّب للهللة — جمع الكسور العشرية في JavaScript يترك بواقي (0.1+0.2 = 0.30000000000000004)
   const r2c = (n) => Math.round((Number(n) || 0) * 100) / 100;
   const totalDelivery = r2c(sum(f.deliverySales, d => d.amount));
+  const hideDlv = isRetailBr(org, f.branchId) && !(totalDelivery > 0);   // v56.363 نشاط لكل فرع: فرع «معرض تجزئة» لا يعرض قائمة تطبيقات التوصيل ما لم يكن فيها مبلغ
   // v56.46: الآجل على العملاء من نقطة البيع (للقراءة فقط — يُعبّأ من «تعبئة من نقطة البيع») ضمن الإجمالي ولا يمس النقد المتوقع
   const creditSales = r2c(f.creditSales);
   const totalRevenue = r2c((Number(f.cashSales) || 0) + (Number(f.cardSales) || 0) + (Number(f.bankTransferSales) || 0) + totalDelivery + creditSales);
@@ -599,8 +600,9 @@ export function ClosingForm({ org, me, branches, initial, commit, commitOrg, say
               </>
             ))}
 
-            {sec('delivery', Truck, 'تطبيقات التوصيل', 'هنقرستيشن · كيتا · جاهز', <span className="num">{money(totalDelivery)}</span>, totalDelivery > 0, (
+            {sec('delivery', Truck, hideDlv ? 'إجمالي الإيراد' : 'تطبيقات التوصيل', hideDlv ? 'ملخص إيراد الوردية' : 'هنقرستيشن · كيتا · جاهز', <span className="num">{money(hideDlv ? totalRevenue : totalDelivery)}</span>, hideDlv ? totalRevenue > 0 : totalDelivery > 0, (   /* v56.363 فرع تجزئة بلا مبيعات تطبيقات: يبقى الإجمالي وحده */
               <>
+                {!hideDlv && <>
                 <div className="row" style={{ justifyContent: 'space-between', marginBottom: 10 }}>
                   <div className="lbl" style={{ margin: 0 }}>مبيعات تطبيقات التوصيل</div>
                   <button className="btn sm" onClick={addDelivApp}><Plus size={13} />إضافة تطبيق</button>
@@ -638,6 +640,7 @@ export function ClosingForm({ org, me, branches, initial, commit, commitOrg, say
                     </div>
                   </div>
                 ))}
+                </>}
                 <div className="mono-b" style={{ marginTop: 12, borderColor: 'var(--brass-d)' }}>
                   <span style={{ fontSize: 12.5 }}>إجمالي إيراد الوردية</span>
                   <span className="num" style={{ fontSize: 17, color: 'var(--brass)', fontWeight: 600 }}>{money(totalRevenue)}</span>
