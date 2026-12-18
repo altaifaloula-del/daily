@@ -27,5 +27,6 @@ const EN_ = {
   "بلا مستهدف لنشاط التجزئة": "No target for retail activity",
   "(طعام + عمالة) مؤشر مطاعم — معيار ≤ 60% لا ينطبق على التجزئة فلا يُعرض حكم عليه.": "(food + labor) is a restaurant metric — the ≤ 60% benchmark does not apply to retail, so no judgement is shown.",
   "(طعام + عمالة) أهم مؤشر مطاعم — استهدِفها ≤ 60%.": "(food + labor) is the key restaurant metric — target ≤ 60%.",
+  "(طعام + عمالة) مؤشر مطاعم — معيار ≤ 60% لا ينطبق على التجزئة فلا يُعرض حكم عليه. المبدئيات: العمولات والمواد": "(food + labor) is a restaurant metric — the ≤ 60% benchmark does not apply to retail, so no judgement is shown. Defaults: commissions and materials are",
 };
 export default EN_;
