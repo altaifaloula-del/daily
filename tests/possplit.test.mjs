@@ -54,3 +54,23 @@ test('فرع غير مفصول: القراءة والكتابة كما كانت�
   assert.equal(await E.brWrite('b2', { posOrders: [o('b', '2026-11-02'), o('a', '2026-11-01')], rev: 2 }, r.value), 'ok');
   assert.deepEqual(get('rms8:br_b2').posOrders.map(x => x.id), ['b', 'a']); assert.equal([...mem.keys()].some(k => k.startsWith('rms8:pos_')), false);
 });
+
+test('branch and all changed months use one save scope with deferred cache updates', async()=>{
+ const branch='rms8:br_b1', month='rms8:pos_b1_202601';
+ const docs=new Map([[branch,{rev:1,posMonths:['202601'],posOrders:[]}],
+                     [month,{orders:[o('first','2026-01-01')]}]]);
+ const queued=new Map(), effects=[];
+ const io={
+   tryGet:async k=>({ok:true,value:structuredClone(docs.get(k))}),
+   setIfUnchanged:async(k,v)=>{queued.set(k,v);return 'ok';},
+   afterCommit:fn=>effects.push(fn)
+ };
+ const prev=(await E.brRead('b1',true,io)).value;
+ const next={...prev,rev:2,posOrders:[o('first','2026-01-01',12),o('second','2026-02-01')]};
+ assert.equal(await E.brWrite('b1',next,prev,io),'ok');
+ assert.deepEqual([...queued.keys()],[month,'rms8:pos_b1_202602',branch]);
+ assert.deepEqual(queued.get(branch).posMonths,['202601','202602']);
+ assert.equal(docs.get(month).orders[0].total,10);
+ assert.equal(queued.get(month).orders[0].total,12);
+ assert.equal(effects.length,2);
+});

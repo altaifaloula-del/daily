@@ -1,5 +1,6 @@
 /* v46.6 — سندات القبض والصرف والمقاصّة: على عميل/مورد (مع التوزيع على الفواتير المفتوحة)، أو أي حساب في الدليل، أو موظف (سلفة أو عهدة).
    الجهة التي هي عميل ومورد معًا: مقاصّة بين ذممها. ترقيم RV/PV/OV، طباعة A4 بالتفقيط، وتصدير Excel. */
+import { receiptMatches } from '../../operations-review.js';
 import React, { useEffect, useMemo, useState } from 'react';
 import { deptOn, deptList, DEPT_SHARED } from '../../App.jsx';
 import { cvLive, cvNeedsAppr, cvApprOpenFrom, cvApprove, jeOwner, jePoster, canApproveJe } from '../../App.jsx';   // v56.32 اعتماد سندات الصرف (T9)   // v56.28 E4: قسم سند الصرف على حساب مصروف (توصية المجلس)
@@ -108,12 +109,16 @@ export function CashVouchers({ org, ops, me, commit, commitOrg, say, shell, puls
     if (cvNeedsAppr(org, v)) v = jePoster(me) ? { ...v, status: 'posted', approvedBy: me.name, approvedAt: nowISO(), selfPosted: true } : { ...v, status: 'pending', byId: me.id || '' };   // v56.32 T9
     { const lb = cvLegacyBlock(ops, v); if (lb) return say(lb, 'no'); }   // v56.67 (ب)
     let no = '', lbErr = '';
-    const ok = await commit(d => { const lb = cvLegacyBlock(d, v); if (lb) { lbErr = lb; return d; }
+    const ok = await commit(d => { lbErr = ''; const lb = cvLegacyBlock(d, v); if (lb) { lbErr = lb; return d; }
+      if (v.kind === 'rv' && v.party?.t === 'cust' && v.alloc?.length &&
+          !receiptMatches(partyOpenDocs(org, d, v.party), v)) {
+        lbErr = 'تغيّر رصيد العميل أو توزيع التحصيل. حدّث البيانات وأعد التخصيص'; return d;
+      }
       const st = v.party && v.party.t === 'sup' && (v.alloc || []).length ? payRunStale(d, v) : ''; if (st) { lbErr = st + ' — حدّث الشاشة وأعد المحاولة (قد يكون سُدِّدت من شاشة أو مستخدم آخر)'; return d; }   // v56.113: إعادة فحص المتبقي على أحدث نسخة قبل الترحيل
       const os = f.kind === 'ov' ? offsetStale(org, d, v) : ''; if (os) { lbErr = os + ' — حدّث الشاشة وأعد المحاولة'; return d; }   // v56.115: المقاصّة على أحدث نسخة
       if (v.loanId) { const la = (d.advances || []).find(x => x.id === v.loanId), lf = la ? loanLeft(la, d) : 0; if (!la || r2(v.amount) > lf + 0.004) { lbErr = 'المبلغ أكبر من باقي القرض على أحدث نسخة (' + money(lf) + ') — حدّث الشاشة وأعد المحاولة'; return d; } }   // v56.186
       no = cvNextNo(d, f.kind, org, v.date); return applyCashVoucher(d, { ...v, no }, me); },
-      { actionType: 'create', targetType: 'cash_voucher', targetId: v.id, need: 'post', title: 'أصدر ' + CV_KIND[f.kind].ar, details: money(a) + (v.deptId ? ' · القسم: ' + ((deptList(org, true).find(d => d.id === v.deptId) || {}).name || (v.deptId === DEPT_SHARED ? 'مشترك' : v.deptId)) : '') + ' · ' + (f.kind === 'ov' ? v.supName + ' / ' + v.custName : f.kind === 'tv' ? fname(v.fund) + ' ← ' + fname(v.toFund) : party.name) });
+      { skip: () => !!lbErr, actionType: 'create', targetType: 'cash_voucher', targetId: v.id, need: 'post', title: 'أصدر ' + CV_KIND[f.kind].ar, details: money(a) + (v.deptId ? ' · القسم: ' + ((deptList(org, true).find(d => d.id === v.deptId) || {}).name || (v.deptId === DEPT_SHARED ? 'مشترك' : v.deptId)) : '') + ' · ' + (f.kind === 'ov' ? v.supName + ' / ' + v.custName : f.kind === 'tv' ? fname(v.fund) + ' ← ' + fname(v.toFund) : party.name) });
     if (lbErr) return say(lbErr, 'no');
     if (ok === false) return;
     setF(null);

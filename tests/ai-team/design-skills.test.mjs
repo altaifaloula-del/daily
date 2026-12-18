@@ -88,11 +88,25 @@ const WIDE = `<!doctype html><html dir="rtl"><body style="margin:0"><div style="
 
 test('قياس فعلي: صفحة تدفع المحتوى تفشل، والمستقرة تنجح، والمبلغ المقطوع والتجاوز يُكشفان', { skip: why || false }, async (t) => {
   const { probe } = await import('../../scripts/ui-stability-probe.mjs');
-  const dir = fs.mkdtempSync(path.join(fs.realpathSync(process.env.TMPDIR || '/tmp'), 'uisp-'));
-  const w = (n, h) => { const f = path.join(dir, n); fs.writeFileSync(f, h); return 'file://' + f; };
+  // Serve only the synthetic test strings. Managed browsers may block file: URLs.
+  const { createServer } = await import('node:http');
+  const pages = new Map();
+  const server = createServer((req, res) => {
+    if (!pages.has(req.url)) { res.writeHead(404); res.end(); return; }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(pages.get(req.url));
+  });
+  const w = (n, h) => {
+    pages.set('/' + n, h);
+    return 'http://127.0.0.1:' + server.address().port + '/' + n;
+  };
   let browser;
   try { browser = await chromium.launch(); } catch (e) { t.skip('متصفح Chromium غير مثبّت في هذه البيئة — لم يُشغَّل: ' + String(e.message).split('\n')[0]); return; }
   try {
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', resolve);
+    });
     const shift = await probe(browser, w('shift.html', SHIFT), { wait: 800 });
     const stable = await probe(browser, w('stable.html', STABLE), { wait: 800 });
     const clip = await probe(browser, w('clip.html', CLIP), { wait: 300 });
@@ -106,5 +120,5 @@ test('قياس فعلي: صفحة تدفع المحتوى تفشل، والمس�
     assert.equal(verdict(vis).ok, false, 'فيض مرئي بلا قص يجب أن يُكشف: ' + JSON.stringify(vis)); assert.ok(vis.overflowMoney.length >= 1);
     assert.equal(verdict(fit).ok, true, 'مبلغ يتسع لا يُنذر: ' + JSON.stringify(fit));
     assert.equal(verdict(wide).ok, false); assert.ok(wide.hOverflow > 0);
-  } finally { await browser.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { server.close(); await browser.close(); }
 });

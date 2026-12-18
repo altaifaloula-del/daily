@@ -28,7 +28,7 @@ before(async () => {
     fs.readFile(f, (e, d) => { if (e) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'content-type': f.endsWith('.js') ? 'text/javascript' : 'text/html; charset=utf-8' }); r.end(d); }); });
   await new Promise(ok => server.listen(0, '127.0.0.1', ok));
   base = 'http://127.0.0.1:' + server.address().port + '/tests/ui/fixture.html#';
-  browser = await chromium.launch();
+  browser = await chromium.launch(process.env.CHROMIUM_PATH ? {executablePath:process.env.CHROMIUM_PATH} : {});
   // v56.124: «صيانة النظام» صارت أقسامًا بصفوف مطويّة؛ الاختبارات القائمة (40 اختبارًا تفتحها) تعمل بالعرض القديم المفتوح بالكامل
   // عبر sessionStorage['mq:mt:expand']='1' — واختبار التخطيط الجديد يزيل المفتاح بـ addInitScript لاحق (الأوامر تُنفَّذ بترتيب إضافتها).
   { const nc = browser.newContext.bind(browser); browser.newContext = async (o) => { const c = await nc(o); await c.addInitScript(() => { try { sessionStorage.setItem('mq:mt:expand', '1'); } catch { } });
@@ -2466,7 +2466,7 @@ test('v47.3 الإشعار المدين: زيادة على فاتورة آجلة
   assert.deepEqual(errs, []); await ctx.close();
 });
 
-test('v47.3 FEFO في صرف الفرع: يقترح الدفعة الأقرب انتهاءً، ينبّه للمنتهية، ويحفظ الدفعات المصروفة', async () => {
+test('FEFO يمنع صرف المنتهي ثم يحفظ الدفعات السليمة بعد الإتلاف', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/BranchWarehouse/bm');
   await p.evaluate(() => window.setOps(o => ({ ...o, whMoves: [...o.whMoves.filter(m => m.itemId !== 'i2'),
     { id: 'L1', whId: 'wh-b1', branchId: 'b1', itemId: 'i2', kind: 'in', qty: 4, unitCost: 4, batch: 'A1', expiry: '2020-01-01', date: '2019-12-01', at: '2019-12-01T00:00:00' },
@@ -2475,11 +2475,26 @@ test('v47.3 FEFO في صرف الفرع: يقترح الدفعة الأقرب ا
   await p.click('button:has-text("صرف للمطبخ")'); await p.waitForTimeout(100);
   await p.locator('.card select').first().selectOption('i2'); await p.locator('.card input[placeholder="الكمية"]').first().fill('6'); await p.waitForTimeout(150);
   const hint = await p.locator('[data-fefo]').first().innerText();
-  assert.match(hint, /دفعة A1/); assert.match(hint, /دفعة B2/); assert.match(hint, /منتهية الصلاحية/);
-  assert.ok(hint.indexOf('A1') < hint.indexOf('B2'), 'الأقرب انتهاءً أولًا');
-  await p.click('button:has-text("تسجيل صرف للمطبخ")'); await p.waitForTimeout(400);
-  const m = await p.evaluate(() => window.cur.whMoves.find(x => x.kind === 'out' && x.itemId === 'i2'));
-  assert.deepEqual(m.lots, [{ batch: 'A1', expiry: '2020-01-01', qty: 4 }, { batch: 'B2', expiry: '2099-06-01', qty: 2 }]);
+  assert.doesNotMatch(hint, /دفعة A1/);
+  assert.match(hint, /دفعة B2/);
+  assert.match(hint, /منتهية الصلاحية/);
+  const post = () => p.click('button:has-text("تسجيل صرف للمطبخ")');
+  const issued = () => p.evaluate(() => window.cur.whMoves.find(x => x.kind === 'out' && x.itemId === 'i2'));
+  await post();
+  await p.waitForTimeout(400);
+  assert.equal(await issued(), undefined);
+  // Simulate the approved disposal movement, then verify the next valid lots.
+  await p.evaluate(() => window.setOps(o => ({...o, whMoves:[...o.whMoves,
+    {id:'waste1', whId:'wh-b1',branchId:'b1',itemId:'i2',kind:'waste',qty:-4,date:'2026-01-03'},
+    {id:'L3', whId:'wh-b1',branchId:'b1',itemId:'i2',kind:'in',qty:2,unitCost:4,batch:'C3',expiry:'2099-05-01',date:'2026-01-04'}
+  ]})));
+  await p.waitForFunction(()=>document.querySelector('[data-fefo]')?.innerText.includes('C3'));
+  const fresh = await p.locator('[data-fefo]').first().innerText();
+  assert.ok(fresh.indexOf('C3') < fresh.indexOf('B2'));
+  await post();
+  await p.waitForTimeout(400);
+  const m=await issued();
+  assert.deepEqual(m.lots, [{batch:'C3',expiry:'2099-05-01',qty:2},{batch:'B2',expiry:'2099-06-01',qty:4}]);
   assert.deepEqual(errs, []); await ctx.close();
 });
 

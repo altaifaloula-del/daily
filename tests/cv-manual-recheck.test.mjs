@@ -24,7 +24,12 @@ test('الثغرة موثّقة: بلا إعادة الفحص يُسدَّد س�
 
 test('المسار اليدوي في CashVouchers.jsx يستدعي الفحص على d داخل commit لسند المورد ذي التوزيع فقط، وقبل cvNextNo وapplyCashVoucher', () => {
   const src = fs.readFileSync(new URL('../mods/acct/CashVouchers.jsx', import.meta.url), 'utf8');
-  const i = src.indexOf('const ok = await commit(d => {'); assert.ok(i > 0); const block = src.slice(i, i + 900);
+  const i = src.indexOf('const ok = await commit(d => {'); assert.ok(i > 0); const end = src.indexOf('if (lbErr) return say', i);
+  assert.ok(end > i);
+  const block = src.slice(i, end);
+  const receiptGuard = block.indexOf('receiptMatches(partyOpenDocs(org, d, v.party), v)');
+  assert.ok(receiptGuard > 0 && receiptGuard < block.indexOf('cvNextNo(d'));
+  assert.ok(block.includes('skip: () => !!lbErr'));
   assert.match(block, /const lb = cvLegacyBlock\(d, v\); if \(lb\) \{ lbErr = lb; return d; \}/);
   assert.match(block, /v\.party\.t === 'sup' && \(v\.alloc \|\| \[\]\)\.length \? payRunStale\(d, v\) : ''/);
   assert.match(block, /if \(st\) \{ lbErr = st \+/);

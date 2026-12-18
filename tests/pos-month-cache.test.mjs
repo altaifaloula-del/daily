@@ -27,7 +27,7 @@ test('posMcUse: الذاكرة للعرض فقط، ولشهر مقفل، وخل�
 
 test('المصدر: الاستماع يستعمل الذاكرة، ومسار الكتابة لا، والتعارض يُسقطها', () => {
   const src = fs.readFileSync(new URL('../App.jsx', import.meta.url), 'utf8');
-  assert.match(src, /const M = await posMonthsRead\(b, r\.value, !tryMode\);/);
+  assert.match(src, /const M = await posMonthsRead\(b, r\.value, !tryMode, io\);/);
   assert.match(src, /async function brCompose\(b, v\) \{ if \(!posSplitOn\(v\)\) return v; const M = await posMonthsRead\(b, v, true\);/);
   assert.match(src, /if \(r !== 'ok'\) \{ POS_MC\.delete\(b \+ '\|' \+ ym\); return r; \}/);
 });

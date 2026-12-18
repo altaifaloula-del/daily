@@ -12,8 +12,13 @@ function posShellList() {
       const chunks = Object.values(bundle).filter(x => x.type === 'chunk'); const by = new Map(chunks.map(c => [c.fileName, c]));
       const want = new Set(), q = chunks.filter(c => c.isEntry || c.name === 'mod-pos').map(c => c.fileName);
       while (q.length) { const f = q.shift(); if (want.has(f)) continue; const c = by.get(f); if (!c) continue;
-        if (/^mod-/.test(c.name) && c.name !== 'mod-pos') continue;   // تطبيقات أخرى تُحمَّل عند الطلب — ليست من هيكل نقطة البيع
-        want.add(f); [...(c.imports || []), ...(c.dynamicImports || [])].forEach(x => q.push(x));
+        // Always retain static dependencies. Only skip optional application routes.
+        want.add(f);
+        for (const x of c.imports || []) q.push(x);
+        for (const x of c.dynamicImports || []) {
+          const name = by.get(x)?.name || '';
+          if (!name.startsWith('mod-') || name === 'mod-pos') q.push(x);
+        }
         ((c.viteMetadata && c.viteMetadata.importedCss) || []).forEach(x => want.add(x)); }
       const all = [...want].filter(f => /\.(js|css)$/.test(f)).sort(), files = all.slice(0, 60).map(f => base + f);
       // v56.56 (قرار المجلس G): لا إسقاط صامت — القائمة المقصوصة تُعلَّم في الملف ويُنبَّه عند البناء
@@ -41,6 +46,14 @@ export default defineConfig({
         manualChunks(id) {
           // v38.3: تطبيقات المنصة في ست حزم تُحمَّل عند الطلب (mods/<المجموعة>/)
           const mg = id.replace(/\\/g, '/').match(/\/mods\/([a-z]+)\//);
+          // UI imports App and App imports UI. These controls are shared by admin,
+          // HR, inventory and accounting without depending on those screens.
+          if (mg?.[1] === 'ui' && id.endsWith('/InfoTip.jsx')) return 'core';
+          if (/\/mods\/admin\/(SodCtlCard|DocNoCard)\.jsx$/.test(id.replace(/\\/g, '/'))) return 'mod-controls';
+          if (/\/(styles|cur-sym)\.js$/.test(id.replace(/\\/g, '/')) && !id.includes('node_modules')) return 'theme';
+          // The B2B invoicing route imports inventory and accounting. Keeping
+          // it separate prevents those routes being required by offline POS.
+          if (mg?.[1] === 'pos' && /\/Sales(Invoices|Quotes|Orders)\.jsx$/.test(id.replace(/\\/g, '/'))) return 'mod-invoicing';
           if (mg) return 'mod-' + mg[1];
           // نواة المنصة في حزمتها — وإلا سحبها Rollup إلى أول حزمة تطبيقات تستوردها
           if (/\/(App\.jsx|styles\.js|storage\.js)$/.test(id.replace(/\\/g, '/'))) return 'core';
