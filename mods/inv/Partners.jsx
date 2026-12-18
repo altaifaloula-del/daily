@@ -16,6 +16,7 @@ const whtPatch = (c) => (c.nonResident ? { nonResident: true, ...(String(c.count
 const whtStrip = (s) => { const { nonResident: _a, country: _b, whtType: _c, ...r } = s; return r; };
 import { ContactsImport } from './ContactsImport.jsx';   // v46.6
 import { BalCell, Field, Kpi, LOCK_MSG, Modal, MoneyField, NationalAddressFields, PT_SRC, PT_TYPE, PartnerChip, ROLES, buildPartners, contactFields, contactOf, money, naErr, naHas, naMissing, nextPartnerCode, nowISO, periodLocked, printPartnerStatement, today, uid, waNum } from '../../App.jsx';
+import { soAdvCust } from '../../App.jsx';   // v56.326 مربع الدفعات المقدمة في كشف العميل
 import { InfoNote } from '../ui/InfoTip.jsx';
 import { ActLogButton } from '../ui/ActLog.jsx';   // v56.316 سجل النشاط لبطاقة العميل/المورد (org.actLog.sales، مُفعّل افتراضيًا منذ v56.322)
 import { hrpCan } from '../../hr-pii.js';   // v56.241 (H2b) قرار المالك: رواتب الموظفين بالإجمالي فقط لمن لا يملك صلاحيتها   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
@@ -402,11 +403,16 @@ export function Partners({ org, ops, me, commit, commitOrg, say, pulse }) {
           </div>
         </div>
 
+        {cur.type === 'customer' && (() => { const SA = soAdvCust(ops, cur.key); return SA ? <div className="note" data-partner-adv style={{ marginBottom: 10 }}>   {/* v56.326 (قرار المالك 4): مربع مستقل خارج الرصيد الجاري */}
+          <div style={{ fontWeight: 700, marginBottom: 4 }}>دفعات مقدمة على أوامر البيع — خارج الرصيد أعلاه (شامل الضريبة)</div>
+          <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}><span className="badge b-dim">{'المستلم ' + money(SA.received.gross)}</span><span className="badge b-dim">{'المخصوم ' + money(SA.used.gross)}</span><span className="badge b-dim">{'المردود ' + money(SA.credited.gross)}</span><span className="badge b-sky" data-partner-adv-rem>{'المتبقي ' + money(SA.remaining.gross)}</span></div>
+          {SA.rows.length > 0 && <div className="hint" style={{ marginTop: 4 }}>{SA.rows.map(r => r.soNo + ': ' + money(r.rem.gross)).join(' · ')}</div>}
+        </div> : null; })()}
         {cur.type === 'customer' && supBalOn(org) && (() => { const cb = custBalOf(org, ops, cur.key, today(), partners); return cb ? <CustBalCard bal={cb} /> : null; })()}
 
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           {canEdit && <button className="btn pri" onClick={() => setTx({ side: 'debit', date: today(), amount: '', desc: '' })}><Plus size={14} />إضافة حركة يدوية</button>}
-          <button className="btn" onClick={() => printPartnerStatement(cur, org)}><Printer size={14} />طباعة كشف الحساب</button>
+          <button className="btn" onClick={() => printPartnerStatement(cur, org, ops)}><Printer size={14} />طباعة كشف الحساب</button>
           {(cur.type === 'customer' || cur.type === 'supplier') && <ActLogButton org={org} me={me} pulse={pulse} kind="partner" rec={cur} title={cur.name} size="md" />}
           {canEdit && cur.type === 'employee' && (org.employees || []).some(e => e.id === cur.id) && <button className="btn" onClick={() => { const e0 = (org.employees || []).find(e => e.id === cur.id) || {}; setAddP({ edit: true, id: cur.id, type: 'employee', name: e0.name || cur.name, cat: e0.jobTitle || '', phone: e0.phone || '', email: e0.email || '', notes: e0.notes || '', branchId: e0.branchId || '' }); }}><Settings size={14} />تعديل بيانات الموظف</button>}
           {canEdit && (cur.type === 'customer' || cur.type === 'supplier') && <button className="btn" onClick={() => setAddP({ edit: true, id: cur.id, isSup: (org.suppliers || []).some(x => x.id === cur.id), type: cur.type, name: cur.name, cat: (cur.cat === 'مورد' || cur.cat === 'عميل') ? '' : (cur.cat || ''), phone: cur.phone || '', tax: cur.tax || '', address: cur.address || '', taxable: !!cur.taxable, terms: cur.terms || '', ...contactOf(cur), creditLimit: cur.creditLimit || '', posCredit: !!cur.posCredit, ...whtOfSup((org.suppliers || []).find(x => x.id === cur.id)) })}><Settings size={14} />تعديل بيانات الكرت</button>}
