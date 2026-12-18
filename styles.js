@@ -2297,6 +2297,58 @@ table.tb.tb-fp{min-width:520px}
 .aps-fs .card{margin:0}
 .aps-empty{padding:32px 12px;text-align:center;color:var(--dim);font-size:13px}
 @media(max-width:640px){.aps-dr{width:100vw;border-inline-start:0}}
+/* v56.362 — النموذج «ب» (settings-hub.js): لوحة أوسع بتبويبات وبحث وتصفية، وصفحة «الإعدادات» الرئيسية ببطاقات — رموز الثيم فقط */
+.aps-dr.aps-v2{width:min(780px,100vw)}
+.aps-hd2{flex-direction:column;align-items:stretch;gap:10px;padding-bottom:0}
+.aps-hr{display:flex;align-items:center;gap:8px}
+.aps-hd2 h2{font-size:18px}
+.aps-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.aps-q{flex:1 1 240px;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--ink);color:var(--dim)}
+.aps-q input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:var(--txt);font:inherit;font-size:16px;min-height:42px}
+.aps-q:focus-within{border-color:var(--brass)}
+.aps-chips{display:flex;gap:6px;flex-wrap:wrap}
+.aps-chip{min-height:40px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--ink);color:var(--txt);font:inherit;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.aps-chip[aria-pressed=true]{background:var(--txt);border-color:var(--txt);color:var(--ink)}
+.aps-chip:focus-visible,.aps-tab:focus-visible,.shb-tile:focus-visible,.shb-hit:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+.aps-n{font-size:11.5px;opacity:.75;font-variant-numeric:tabular-nums}
+.aps-tabs{display:flex;gap:2px;overflow-x:auto;margin:0 -16px;padding:0 12px;scrollbar-width:thin}
+.aps-tab{flex:none;min-height:44px;padding:0 12px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--dim);font:inherit;font-size:13.5px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.aps-tab[aria-selected=true]{color:var(--txt);border-bottom-color:var(--brass)}
+.aps-v2 .aps-bd{padding:14px 16px 24px}
+.aps-v2 .aps-sec h3{font-size:14px;color:var(--txt);margin-bottom:10px}
+.aps-v2 .aps-it{padding:14px 16px}
+.aps-v2 .aps-tx b{font-size:14.5px}
+.aps-v2 .aps-tx small{font-size:13px}
+.aps-v2 .aps-row{align-items:center;flex-wrap:wrap}
+.aps-chg{flex:none;font-size:11.5px;font-weight:700;padding:2px 9px;border-radius:999px;background:var(--acc-soft);color:var(--txt)}
+.aps-st{flex:none;font-size:12.5px;color:var(--dim);min-width:40px;text-align:end}
+.aps-v2 .aps-sw input,.shb .aps-sw input{appearance:none;-webkit-appearance:none;width:44px;height:26px;border-radius:999px;background:color-mix(in srgb,var(--faint) 60%,transparent);position:relative;cursor:inherit;margin:0;transition:background var(--t-fast)}
+.aps-v2 .aps-sw input:after,.shb .aps-sw input:after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:20px;height:20px;border-radius:50%;background:var(--ink);box-shadow:var(--sh-1);transition:inset-inline-start var(--t-fast)}
+.aps-v2 .aps-sw input:checked{background:var(--brass)}
+.aps-v2 .aps-sw input:disabled{opacity:.45}
+.aps-v2 .aps-tabbed .aps-sec>h3{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.aps-v2 .aps-sw input:checked:after{inset-inline-start:21px}
+.aps-foot{margin-top:16px;text-align:center}
+.shb{display:grid;gap:22px}
+.shb-hd{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end}
+.shb-ttl{flex:1 1 300px}.shb-ttl h2{margin:0;font-size:26px;line-height:1.2;color:var(--txt)}.shb-ttl p{margin:4px 0 0;color:var(--dim);font-size:14px}
+.shb-q{flex:1 1 360px;display:flex;align-items:center;gap:8px;min-height:48px;padding:0 14px;border:1px solid var(--line);border-radius:14px;background:var(--ink2);color:var(--dim)}
+.shb-q:focus-within{border-color:var(--brass)}
+.shb-q input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:var(--txt);font:inherit;font-size:16px;min-height:44px}
+.shb-sec{margin:0 0 10px;font-size:14px;font-weight:700;color:var(--dim)}
+.shb-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.shb-tile{display:flex;flex-direction:column;gap:8px;text-align:start;padding:16px;min-height:132px;border-radius:14px;border:1px solid var(--line);background:var(--ink2);color:var(--txt);font:inherit;cursor:pointer}
+.shb-tile:hover{border-color:var(--brass)}
+.shb-th{display:flex;align-items:center;gap:10px}.shb-th b{flex:1;min-width:0;font-size:15.5px}
+.shb-ic{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;background:var(--acc-soft);color:var(--brass);flex:none}
+.shb-go{color:var(--faint);flex:none}[dir=ltr] .shb-go{transform:scaleX(-1)}
+.shb-d{flex:1;font-size:13px;color:var(--dim);line-height:1.7}
+.shb-m{font-size:12.5px;color:var(--faint)}.shb-m .num{font-variant-numeric:tabular-nums}
+.shb-res{display:grid;gap:8px}.shb-res h3{margin:0;font-size:14px;color:var(--dim)}
+.shb-hit{display:flex;justify-content:space-between;gap:12px;align-items:center;text-align:start;min-height:48px;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--ink2);color:var(--txt);font:inherit;cursor:pointer}
+.shb-hit span{font-size:12.5px;color:var(--dim);flex:none}
+@media(max-width:640px){.aps-dr.aps-v2{width:100vw}.shb-ttl h2{font-size:22px}.shb-grid{grid-template-columns:minmax(0,1fr)}.aps-chips{flex-wrap:nowrap;overflow-x:auto}.aps-chip{flex:none}}
+@media (prefers-reduced-motion:reduce){.aps-v2 .aps-sw input,.aps-v2 .aps-sw input:after{transition:none}}
 /* ═══ v56.203 — شاشة الدخول لهوية «مُتوازن» (الميزان المنقسم): تحت html[data-brand="v2"] فقط (?brand=v2، مُطفأة افتراضيًا) ═══
    لوحة كحلية فيها الشعار ونقطتا التوازن، تفصلها زاوية 45° عن نموذج على الثلجي. حركة: دخول الشعار مرة واحدة فقط وتوقف مع «تقليل الحركة». */
 html[data-brand="v2"]{--mq2-navy:#0B192C;--mq2-petrol:#166977;--mq2-teal:#18A2B0;--mq2-gold:#C69C4E;--mq2-paper:#F4F6F8;--mq2-ink2:#4A5668;--mq2-line:#DCE3EA;--mq2-ph:#5B6675}

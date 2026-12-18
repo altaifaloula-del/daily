@@ -189,6 +189,8 @@ import * as accountingDelivery from './b354-accounting-delivery.js';
 parts.push(accountingDelivery);
 import * as operationsReview from './b360-operations.js';
 parts.push(operationsReview);
+import * as P362 from './b362-settings-hub.js';   // v56.362 شاشات الإعدادات بالنموذج «ب»
+parts.push(P362);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;

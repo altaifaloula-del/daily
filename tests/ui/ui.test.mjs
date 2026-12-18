@@ -13696,3 +13696,73 @@ test('v56.356 مفاتيح المنصة: استثناء أثناء الحفظ �
   assert.equal(await tg.isChecked(), true); assert.equal(await p.evaluate(() => window.curOrg.uiCfg.curSym), true);
   assert.deepEqual(errs, []); await ctx.close();
 });
+
+/* v56.362 — شاشات الإعدادات بالنموذج «ب» (اختيار المالك): صفحة «الإعدادات» الرئيسية ولوحة التطبيق بتبويبات وبحث وتصفية.
+   الفكسشر يطفئ المفتاح (uiCfg.setHub=false) للاختبارات القائمة؛ هنا يُفعَّل صراحةً. البنود نفسها بمفاتيحها ووسوم تدقيقها. */
+const shOnOrg = (p) => p.evaluate(() => window.setOrg(g => ({ ...g, uiCfg: { ...(g.uiCfg || {}), setHub: true } })));
+const shShot = async (p, n) => { const d = process.env.SH_SHOTS ? path.resolve(root, process.env.SH_SHOTS) : path.join(cache, 'sh362'); fs.mkdirSync(d, { recursive: true }); await p.screenshot({ path: path.join(d, n + '.png') }); };
+test('v56.362 الإعدادات (ب): الصفحة الرئيسية ببطاقات وبحث يفتح لوحة التطبيق على البند — والمفتاح مطفأ ⇒ «الإدارة» كما كانت', async () => {
+  { const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Admin/admin');
+    assert.equal(await p.locator('[data-adm-home]').count(), 0, 'مطفأ: لا تبويب «الإعدادات»'); assert.equal(await p.locator('[data-settings-home]').count(), 0);
+    await shOnOrg(p); await p.waitForTimeout(300);
+    await p.locator('[data-adm-home]').click(); await p.waitForTimeout(400);
+    const h = p.locator('[data-settings-home]'); assert.equal(await h.count(), 1);
+    for (const a of ['pos', 'closing', 'acct', 'purchases', 'inventory', 'treasury', 'hr', 'mkt']) assert.equal(await h.locator('[data-sh-app="' + a + '"]').count(), 1, 'بطاقة ' + a);
+    for (const t of ['system', 'branches', 'users', 'maint']) assert.equal(await h.locator('[data-sh-tab="' + t + '"]').count(), 1, 'بطاقة ' + t);
+    assert.match(await h.locator('[data-sh-app="acct"]').innerText(), /المالية والمحاسبة[\s\S]*\d+ إعدادات · \d+ مُفعّل/);
+    await shShot(p, 'home-desktop-1440-ar');
+    await h.locator('[data-sh-tab="branches"]').click(); await p.waitForTimeout(300);
+    assert.equal(await p.locator('[data-settings-home]').count(), 0, 'البطاقة تفتح التبويب القائم'); assert.match(await p.locator('body').innerText(), /فرع جديد/);
+    await p.locator('[data-adm-home]').click(); await p.waitForTimeout(300);
+    await p.locator('[data-sh-q]').fill('الموازنة'); await p.waitForTimeout(250);
+    const hit = p.locator('[data-sh-hit="acct:budgetV"]'); assert.equal(await hit.count(), 1, 'البحث بلا «ال» والتاء المربوطة يجد «الموازنات بالإصدارات»');
+    await hit.click(); await p.waitForSelector('[data-aps-panel="acct"][data-aps-v2]');
+    const pn = p.locator('[data-aps-panel="acct"]');
+    assert.equal(await pn.locator('[data-aps-q]').inputValue(), 'الموازنات بالإصدارات', 'اللوحة تُفتح على البند');
+    assert.equal(await pn.locator('[data-aps-item="budgetV"]').count(), 1);
+    const tg = pn.locator('[data-aps-toggle="budgetV"]'); await tg.click(); await p.waitForTimeout(250);
+    assert.equal(await p.evaluate(() => window.curOrg.budgetV.on), true, 'المفتاح نفسه');
+    const lg = await p.evaluate(() => window.__orgLog.at(-1)); assert.equal(lg.targetType, 'app_settings:acct'); assert.equal(lg.targetId, 'budgetV');
+    assert.equal(await pn.locator('[data-aps-chg="budgetV"]').count(), 1, 'وسم «متغيّر عن الافتراضي»');
+    await pn.locator('[data-aps-close]').click(); await p.waitForTimeout(200); assert.equal(await p.locator('[data-aps-panel]').count(), 0);
+    assert.deepEqual(errs, []); await ctx.close(); }
+});
+
+test('v56.362 الإعدادات (ب): لوحة المالية أوسع بتبويبات بالموضوع وبحث وتصفية، والمنصة تبويب واحد — ومطفأ ⇒ اللوحة السابقة', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Hub/admin/finhub:acct');
+  assert.equal(await p.locator('[data-aps-btn]').count(), 0, 'كلاهما مطفأ: لا ترس');
+  await shOnOrg(p); await p.waitForTimeout(300);
+  await p.locator('[data-aps-btn="acct"]').click(); await p.waitForSelector('[data-aps-panel="acct"][data-aps-v2]');
+  const pn = p.locator('[data-aps-panel="acct"]');
+  const db = await pn.boundingBox(); assert.ok(db.width > 700 && db.width <= 781, 'أوسع: ' + db.width);
+  const tabs = await pn.locator('[data-aps-tab]').evaluateAll(e => e.map(x => x.dataset.apsTab));
+  assert.deepEqual(tabs.slice(0, 3), ['general:tax', 'general:bank', 'general:ap']); assert.ok(tabs.includes('platform') && tabs.includes('editors') && !tabs.includes('general'), tabs.join(','));
+  assert.equal(await pn.locator('[data-aps-sec]').count(), 1, 'تبويب واحد ظاهر');
+  assert.equal(await pn.locator('[data-aps-platform]').count(), 0, 'المنصة لا تتكرر أسفل كل تطبيق');
+  await pn.locator('[data-aps-tab="platform"]').click(); assert.equal(await pn.locator('[data-aps-platform]').count(), 1); assert.equal(await pn.locator('[data-sethub-item]').count(), 1);
+  await pn.locator('[data-aps-tab="general:hrx"]').click(); assert.match(await pn.innerText(), /فترة التجربة/);
+  await shShot(p, 'acct-desktop-1440-ar');
+  await pn.locator('[data-aps-f="changed"]').click(); await p.waitForTimeout(150);
+  assert.equal(await pn.locator('[data-aps-none]').count(), 1, 'لا متغيّر بعد');
+  await pn.locator('[data-aps-f="all"]').click(); await pn.locator('[data-aps-q]').fill('دورة حياة الشيك'); await p.waitForTimeout(150);
+  assert.deepEqual(await pn.locator('[data-aps-item]').evaluateAll(e => e.map(x => x.dataset.apsItem)), ['chequeV']);
+  await pn.locator('[data-aps-q]').fill(''); await pn.locator('[data-aps-tab="platform"]').click();
+  await pn.locator('[data-sethub-toggle]').click(); await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => window.curOrg.uiCfg.setHub), false);
+  const lg = await p.evaluate(() => window.__orgLog.at(-1)); assert.equal(lg.targetType, 'app_settings:acct'); assert.equal(lg.targetId, 'uiCfg.setHub');
+  assert.equal(await p.locator('[data-aps-panel]').count(), 0, 'مطفأ لمنشأة بلا «إعدادات التطبيق»: الترس يختفي');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
+test('v56.362 الإعدادات (ب): الجوال 390 بلا تجاوز أفقي، واللوحة ملء الشاشة', async () => {
+  const { p, errs, ctx } = await open({ ...devices['iPhone 13'], viewport: { width: 390, height: 844 } }, 'live/Admin/admin');
+  await shOnOrg(p); await p.waitForTimeout(300);
+  await p.locator('[data-adm-home]').click(); await p.waitForTimeout(300);
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 2, 'لا تجاوز في الصفحة الرئيسية');
+  await shShot(p, 'home-mobile-390-ar');
+  await p.locator('[data-sh-app="acct"]').click(); await p.waitForSelector('[data-aps-panel="acct"][data-aps-v2]');
+  const pn = p.locator('[data-aps-panel="acct"]'); const db = await pn.boundingBox(); assert.ok(db.width >= 389 && db.x <= 1);
+  assert.ok(await pn.locator('.aps-bd').evaluate(el => el.scrollWidth - el.clientWidth) <= 1);
+  await shShot(p, 'acct-mobile-390-ar');
+  assert.deepEqual(errs, []); await ctx.close();
+});
