@@ -52,7 +52,7 @@ import { InfoNote } from './mods/ui/InfoTip.jsx';   // v56.86 شرح الأقس�
 import { infoTipsOn, setInfoTips, uiCfgDir } from './infotips.js';
 import { posDirBcs } from './pos-barcode.js';
 import { curSymOn, curSymSetOn, curSymIsOn, domCur, curDocHtml, curPlain, curUndo, curText, sarFaceCss } from './cur-sym.js';
-import { actOn, brAct, isRetailBr, scopeAct, domAct, actDir, actDirBranch } from './biz-act.js';   // v56.363 نشاط لكل فرع (org.actCfg.on، مطفأ افتراضيًا) — عرض فقط   // v56.342 رمز الريال ⃁ ورموز العملات بجانب المبالغ (org.uiCfg.curSym، مطفأ افتراضيًا) — عرض فقط
+import { actOn, brAct, isRetailBr, scopeAct, domAct, actDir, actDirBranch, actPlain } from './biz-act.js';   // v56.363 نشاط لكل فرع (org.actCfg.on، مطفأ افتراضيًا) — عرض فقط   // v56.342 رمز الريال ⃁ ورموز العملات بجانب المبالغ (org.uiCfg.curSym، مطفأ افتراضيًا) — عرض فقط
 setTrCur(curUndo, curText);   // v56.342: مترجم الشاشة يقرأ الرمز ⃁ «ر.س» لقاموسه
 import { posQtyTxt, posDirUnits } from './pos-units.js';   // v56.275 المعارض م2: وحدة السطر في الإيصال (بلا وحدة: الرقم كما كان)   // v56.270 نقطة البيع للمعارض م1: الباركود (org.posCfg.barcode، معطّل افتراضيًا)
 import { attModeMap, attSrvJoin, attFpSet, attSrvBlock, ATT_SRV_BLOCK_MSG, attPreGone, attEvLoMs, attPastMap, attPastJoin, attPastOk, attPreFp, attPastAddBlock, ATT_PAST_ADD_MSG } from './att-srv.js';   // v56.341 (R1 م2) الحضور المتحقق منه في الخادم — مطفأ لكل فرع (platform/attmode)
@@ -15296,6 +15296,7 @@ const PRINT_SCREEN_CSS = `.card{border:1px solid #DDE2EA;border-radius:8px;paddi
 function printScreen(org, root, title) {
   if (!root) return false;
   const c = root.cloneNode(true);
+  { const w = document.createTreeWalker(c, 4); let x; while ((x = w.nextNode())) { const v = actPlain(x.nodeValue); if (v !== x.nodeValue) x.nodeValue = v; } }   // v56.363: بلا العلامة الخفية لمصطلحات التجزئة في المطبوع وExcel
   // الحقول ← قيمها نصًا (من العقد الأصلية لأن النسخة لا تحمل القيم الحية)
   const src = root.querySelectorAll('input,select,textarea'), dst = c.querySelectorAll('input,select,textarea');
   dst.forEach((el, i) => { const o = src[i]; if (!o) return; let v = '';

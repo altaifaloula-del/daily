@@ -59,9 +59,8 @@ export const ACT_WORDS = [
   ['الطعام − العمالة', 'البضاعة − العمالة'],
   ['الطعام %', 'البضاعة %'],
   ['· الطعام:', '· البضاعة:'],
-  ['صرف للمطابخ', 'صرف للتشغيل'],
 ];
-export const actHas = (s) => typeof s === 'string' && (s.includes('طعام') || s.includes('مطابخ'));
+export const actHas = (s) => typeof s === 'string' && s.includes('طعام');
 /** يستبدل العبارات في نص معروض، ويعلّم كل استبدال بعلامة خفية. نقي ومتكرر بأمان (تطبيقه مرتين = مرة). */
 export function actText(s) {
   if (!actHas(s)) return s;
@@ -69,6 +68,8 @@ export function actText(s) {
   for (const [a, b] of ACT_WORDS) if (v.includes(a)) v = v.split(a).join(b + ACT_MARK);
   return v;
 }
+/** للطباعة والتصدير من الشاشة: يحذف العلامة الخفية ويُبقي النص كما ظهر */
+export const actPlain = (s) => typeof s === 'string' && s.includes(ACT_MARK) ? s.split(ACT_MARK).join('') : s;
 /** عكس actText بدقة (العبارات المعلَّمة وحدها — «تكلفة البضاعة» الأصلية في البرنامج لا تُمس) */
 export function actUndo(s) {
   if (typeof s !== 'string' || !s.includes(ACT_MARK)) return s;
@@ -78,7 +79,7 @@ export function actUndo(s) {
 }
 
 /* ——— الجزء الحي في المتصفح: يستبدل النص المعروض بعد كل رسم (MutationObserver) ——— */
-const SKIP = 'script,style,textarea,input,pre,code,[contenteditable],[data-noact]';   // نص الخيارات يُستبدل (القيمة نفسها لا تُمس)
+const SKIP = 'script,style,textarea,input,select,option,pre,code,[contenteditable],[data-noact]';   // القوائم المنسدلة لا تُمس (خيار بلا value يأخذ نصه قيمةً)
 let OBS = null;
 function fixText(n) {
   const p = n.parentElement; if (!p || p.closest(SKIP)) return;

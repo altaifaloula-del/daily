@@ -76,7 +76,8 @@ export function ClosingForm({ org, me, branches, initial, commit, commitOrg, say
   // v29.4: المجاميع تُقرَّب للهللة — جمع الكسور العشرية في JavaScript يترك بواقي (0.1+0.2 = 0.30000000000000004)
   const r2c = (n) => Math.round((Number(n) || 0) * 100) / 100;
   const totalDelivery = r2c(sum(f.deliverySales, d => d.amount));
-  const hideDlv = isRetailBr(org, f.branchId) && !(totalDelivery > 0);   // v56.363 نشاط لكل فرع: فرع «معرض تجزئة» لا يعرض قائمة تطبيقات التوصيل ما لم يكن فيها مبلغ
+  const [dlvShow, setDlvShow] = useState(false);
+  const hideDlv = !dlvShow && isRetailBr(org, f.branchId) && !(totalDelivery > 0) && !(f.deliverySales || []).some(d => d.custom || Number(d.orderCount) > 0);   // v56.363 نشاط لكل فرع: فرع «معرض تجزئة» لا يعرض قائمة تطبيقات التوصيل ما لم يكن فيها مبلغ أو عدد طلبات أو تطبيق مضاف
   // v56.46: الآجل على العملاء من نقطة البيع (للقراءة فقط — يُعبّأ من «تعبئة من نقطة البيع») ضمن الإجمالي ولا يمس النقد المتوقع
   const creditSales = r2c(f.creditSales);
   const totalRevenue = r2c((Number(f.cashSales) || 0) + (Number(f.cardSales) || 0) + (Number(f.bankTransferSales) || 0) + totalDelivery + creditSales);
@@ -602,6 +603,7 @@ export function ClosingForm({ org, me, branches, initial, commit, commitOrg, say
 
             {sec('delivery', Truck, hideDlv ? 'إجمالي الإيراد' : 'تطبيقات التوصيل', hideDlv ? 'ملخص إيراد الوردية' : 'هنقرستيشن · كيتا · جاهز', <span className="num">{money(hideDlv ? totalRevenue : totalDelivery)}</span>, hideDlv ? totalRevenue > 0 : totalDelivery > 0, (   /* v56.363 فرع تجزئة بلا مبيعات تطبيقات: يبقى الإجمالي وحده */
               <>
+                {hideDlv && <button type="button" className="btn sm gh" data-dlv-show style={{ marginBottom: 10 }} onClick={() => setDlvShow(true)}><Plus size={13} />مبيعات تطبيقات أو منصات بيع</button>}
                 {!hideDlv && <>
                 <div className="row" style={{ justifyContent: 'space-between', marginBottom: 10 }}>
                   <div className="lbl" style={{ margin: 0 }}>مبيعات تطبيقات التوصيل</div>

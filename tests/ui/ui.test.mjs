@@ -13734,8 +13734,11 @@ test('v56.363 نشاط لكل فرع: مطفأ ⇒ كما كان؛ مفعّل و
   { const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/ClosingForm/bm');
     assert.ok((await bodyTxt(p)).includes('تطبيقات التوصيل'), 'مطفأ: كما كان');
     await p.evaluate(ALL_RETAIL); await p.waitForTimeout(400);
-    const t = await bodyTxt(p); assert.ok(!t.includes('تطبيقات التوصيل'), 'لا قسم تطبيقات'); assert.ok(t.includes('إجمالي الإيراد'));
+    const t = await bodyTxt(p); assert.ok(!t.includes('مبيعات تطبيقات التوصيل'), 'لا قائمة تطبيقات'); assert.ok(t.includes('إجمالي الإيراد'));
+    await p.locator('button', { hasText: 'إجمالي الإيراد' }).first().click(); await p.waitForTimeout(300);
     await shot(p, 'closing-retail');
+    await p.locator('[data-dlv-show]').click(); await p.waitForTimeout(300);
+    assert.ok((await bodyTxt(p)).includes('مبيعات تطبيقات التوصيل'), 'زر يُظهر القائمة لفرع تجزئة يبيع عبر منصات');
     assert.deepEqual(errs, []); await ctx.close(); }
   // ٤) المخزون والمصطلحات للمركز: كل الفروع تجزئة ⇒ بلا أقسام المطبخ، و«تكلفة البضاعة»؛ فرع مطعم واحد ⇒ يعود كما كان
   { const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Inventory/admin/items');
