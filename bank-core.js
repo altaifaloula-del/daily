@@ -1,3 +1,4 @@
+import { sha256HexSync } from './att-srv.js';
 /* v56.149 — التسوية البنكية المتقدمة (مفتاح org.bankRecV2.on، معطّل افتراضيًا). دوال نقية بلا React ولا Firestore.
    BK-01: البنود المعلّقة تُحمل من آخر تسوية سارية حتى تُطابق، والمطابَق يُحفظ (cleared) فلا يُطابق مرتين.
    BK-02: تسوية «تحتاج إعادة» إذا تغيّر رصيد الدفتر في تاريخها عمّا حُفظ (يلتقط أي مصدر قيد).
@@ -57,7 +58,24 @@ export function brMatch(entries, lines, month, bank, ctx = {}, manual = []) {
   return { month, bank: bankL.filter(x => !x.carried).length, matched, groups, bad, bankUn, bookUn, bookEnd, expStmt, cleared, carriedBook: (ctx.book || []).length, carriedBank: (ctx.bank || []).length, gone: ctx.gone || [] };
 }
 /** BK-02: التسوية تحتاج إعادة إذا تغيّر رصيد الدفتر في تاريخها عمّا حُفظ */
-export const brStale = (entries, r) => brLive(r) && r.bookBalance != null && Math.abs(brBook(entries, brAcc(r), r.date) - r2(r.bookBalance)) > 0.009;
+// Compare a multiset of bank lines. Preserve duplicates, ignore display order.
+export function brFingerprint(entries, bank, date) {
+  const lines = [];
+  for (const e of entries || []) {
+    if (date && String(e.date || '') > date) continue;
+    for (const l of e.lines || []) {
+      if (l.code !== bank) continue;
+      lines.push(JSON.stringify([e.id, e.date, e.branchId, l.branchId, e.status,
+        !!e.void, Number(l.debit) || 0, Number(l.credit) || 0]));
+    }
+  }
+  return sha256HexSync(JSON.stringify([1, bank, date, lines.sort()]));
+}
+
+export const brStale = (entries, r) => brLive(r) && r.bookBalance != null && (
+  Math.abs(brBook(entries, brAcc(r), r.date) - r2(r.bookBalance)) > 0.009 ||
+  (!!r.bookFingerprint && brFingerprint(entries, brAcc(r), r.date) !== r.bookFingerprint)
+);
 /** BK-04: استمرارية الكشف — الافتتاحي مقابل ختام آخر تسوية للشهر السابق مباشرة (null = لا مقارنة) */
 export function brOpenGap(ctx, month, open) {
   if (open === '' || open == null || !ctx || ctx.lastStmt == null) return null; const [y, m] = month.split('-').map(Number), pm = new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7);

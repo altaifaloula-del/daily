@@ -185,6 +185,8 @@ import * as P171 from './b171-cur-sym.js';   // v56.342 رمز الريال ⃁ 
 parts.push(P171);
 import * as P160 from './b146-zatca-monitor.js';   // v56.343 متابعة الفواتير المرسلة إلى «فاتورة» (b146/P160)
 parts.push(P160);
+import * as accountingDelivery from './b354-accounting-delivery.js';
+parts.push(accountingDelivery);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;

@@ -1,14 +1,14 @@
 /* v56.300 — أوامر البيع وأذونات التسليم (org.soFlow.on — مُطفأ افتراضيًا). التصميم: docs/design/SALES_ORDER_DELIVERY_SPEC.md
    الشاشة للمركز فقط (داخل «فواتير المبيعات» — siTabOk). كل المنطق في دوال المحرك النقية في App.jsx (soProgress/dnPlan/soEnd/soAwaiting)
    وتُعاد على أحدث نسخة داخل الحفظ؛ هنا العرض والنماذج فقط. */
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useRef } from 'react';
 import { ClipboardList, Truck, Printer, Undo2, FileText, Check, XCircle, Banknote } from 'lucide-react';
 import { Modal, Field, money, today, nowISO, printA4, whOf, whOn, whName, siNegCheck, siNegAudit } from '../../App.jsx';
 import { SO_ST_AR, SQ_APPR_AR, soProgress, dnPlan, soEnd, soAwaiting, dnHtml, dnReturnable } from '../../App.jsx';
 import { soAdvOn, soAdvVat, soAdvBal, soAdvCalc, soAdvRate, soAdvCheck, soAdvMake, soAdvRefund, soAdvRefundCheck, printSalesInvoice, branchBanks, uid } from '../../App.jsx';   // v56.326 الدفعات المقدمة (org.soAdv، مُطفأ افتراضيًا)
 
 const ST_CLS = { open: 'b-sky', partial: 'b-amber', delivered: 'b-brass', done: 'b-mint', closed: 'b-dim', cancelled: 'b-rose' };
-const q3 = (n) => Math.round((Number(n) || 0) * 1000) / 1000;
+const q3 = (n) => Math.round((Number(n) || 0) * 10000) / 10000;
 // v56.300 (مراجعة التصميم 7): العمود الرقمي في هذه الجداول — العنوان والخلية بمحاذاة واحدة (نهاية السطر باتجاه الصفحة) دون تغيير .num العام
 const TH_N = { textAlign: 'end' }, TD_N = { textAlign: 'end', direction: 'inherit' };
 // (مراجعة التصميم 1): أزرار تذييل النافذة تلتف على الجوال بدل التداخل
@@ -60,11 +60,20 @@ export function SalesOrders({ org, ops, me, commit, say, canIssue, branches, onI
   };
 
   const printDn = (o, n) => printA4(org, (n.kind === 'return' ? 'إذن إرجاع ' : 'إذن تسليم ') + n.no, (o.buyer || {}).name || '', dnHtml(org, o, n)) || say('اسمح بالنوافذ المنبثقة للطباعة', 'no');
-  const newDn = (o, P0) => setDn({ soId: o.id, date: td, whId: o.whId || '', receiver: '', note: '', negOk: false, qtys: Object.fromEntries(P0.lines.filter(r => r.stock && r.toDeliver > 0).map(r => [r.i, String(r.toDeliver)])) });
-  const newRet = (o, n) => setDn({ soId: o.id, from: n.id, fromNo: n.no, date: td, note: '', qtys: Object.fromEntries((n.lines || []).map(z => [z.soLine, ''])) });
+  const newDn = (o, P0) => setDn({ id: uid('dn'), soId: o.id, date: td, whId: o.whId || '', receiver: '', note: '', negOk: false, qtys: Object.fromEntries(P0.lines.filter(r => r.stock && r.toDeliver > 0).map(r => [r.i, String(r.toDeliver)])) });
+  const newRet = (o, n) => setDn({ id: uid('dn'), soId: o.id, from: n.id, fromNo: n.no, date: td, note: '', qtys: Object.fromEntries((n.lines || []).map(z => [z.soLine, ''])) });
+  const issuing = useRef(false);
+  const [savingDn, setSavingDn] = useState(false);
   const saveDn = async () => {
+    if (!dn || issuing.current) return;
+    issuing.current = true;
+    setSavingDn(true);
+    try { await issueDn(); }
+    finally { issuing.current = false; setSavingDn(false); }
+  };
+  const issueDn = async () => {
     const x = dn; const o = list.find(y => y.id === x.soId); const qtys = {}; Object.entries(x.qtys || {}).forEach(([k, v]) => { if (Number(v) > 0) qtys[k] = Number(v); });
-    const opt = { date: x.date, whId: x.whId, qtys, receiver: x.receiver, note: x.note, negOk: !!x.negOk, from: x.from || undefined };
+    const opt = { id: x.id, date: x.date, whId: x.whId, qtys, receiver: x.receiver, note: x.note, negOk: !!x.negOk, from: x.from || undefined };
     const r0 = dnPlan(org, ops, o.id, opt, me); if (r0.err) return say(r0.err, 'no');
     let made = null, errLive = '', negLive = r0.neg || [];
     const ok = await commit(d => { made = null; const r = dnPlan(org, d, o.id, opt, me); errLive = r.err || ''; if (r.err) return d; made = r.dn; negLive = r.neg || []; return r.next; },
@@ -159,8 +168,8 @@ export function SalesOrders({ org, ops, me, commit, say, canIssue, branches, onI
           <td className="num" style={TD_N}>{q3((n.lines || []).reduce((a, z) => a + (Number(z.qty) || 0), 0))}</td></tr>); })}</tbody></table></div>}
     </Modal>}
 
-    {dn && dnSo && dnP && <Modal title={dn.from ? 'إذن إرجاع عن ' + dn.fromNo : 'إذن تسليم — ' + dnSo.no} icon={dn.from ? Undo2 : Truck} onClose={() => setDn(null)}
-      foot={<><button className="btn gh" onClick={() => setDn(null)}>إلغاء</button><button className="btn pri" data-so-dnsave disabled={!!(NC && NC.block)} onClick={saveDn}><Check size={14} />{dn.from ? 'إصدار الإرجاع وطباعته' : 'إصدار الإذن وطباعته'}</button></>}>
+    {dn && dnSo && dnP && <Modal title={dn.from ? 'إذن إرجاع عن ' + dn.fromNo : 'إذن تسليم — ' + dnSo.no} icon={dn.from ? Undo2 : Truck} onClose={() => { if (!issuing.current) setDn(null); }}
+      foot={<><button className="btn gh" disabled={savingDn} onClick={() => setDn(null)}>إلغاء</button><button className="btn pri" data-so-dnsave disabled={savingDn || !!(NC && NC.block)} onClick={saveDn}><Check size={14} />{dn.from ? 'إصدار الإرجاع وطباعته' : 'إصدار الإذن وطباعته'}</button></>}>
       <div className="grid g3">
         <Field label="التاريخ"><input type="date" className="inp" aria-label="تاريخ الإذن" value={dn.date} onChange={e => setDn(x => ({ ...x, date: e.target.value }))} /></Field>
         {!dn.from && whOn(org) && <Field label="المستودع"><select className="sel" aria-label="مستودع التسليم" data-so-wh value={dnWh} onChange={e => setDn(x => ({ ...x, whId: e.target.value }))}>{whOf(org).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></Field>}

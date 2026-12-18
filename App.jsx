@@ -1,3 +1,4 @@
+import { freightShares, freightMatches } from './freight-allocation.js';
 import { mqSymbolShapes, mqPoints } from './brand-geom.js';   // v56.0 (إعادة التسمية) هندسة رمز مُكتسَب (البوصلة)
 import { alFetchCore, alSetFetcher, alFeedSet, alCacheClear, actLogOn } from './act-log.js';   // v56.316 سجل النشاط لكل مستند (org.actLog.sales، مُفعّل افتراضيًا منذ v56.322)
 import { bdayUsable } from './att-geo-consent.js';   // v56.230 تاريخ الميلاد بموافقة العميل (org.uiCfg.bdayConsent، مطفأ افتراضيًا)
@@ -15826,9 +15827,10 @@ function landedAlloc(recs, amt, by, weights) {
   if (by === 'weight' && base.some(b => !(b > 0))) return { err: 'أدخل وزنًا موجبًا لكل سطر', rows: [] };
   const tot = base.reduce((a, b) => a + b, 0);
   if (!(tot > 0)) return { err: by === 'value' ? 'قيمة الاستلام صفر — اختر التوزيع بالكمية أو الوزن' : 'أساس التوزيع صفر', rows: [] };
-  const rows = list.map((r, j) => ({ key: r.key, itemId: r.itemId, whId: r.whId, qty: r.qty, base: Math.round(base[j] * 10000) / 10000, amt: r2(A * base[j] / tot) }));
-  const diff = r2(A - rows.reduce((a, r) => a + r.amt, 0));
-  if (Math.abs(diff) > 0.0001) { let k = 0; base.forEach((b, j) => { if (b > base[k]) k = j; }); rows[k].amt = r2(rows[k].amt + diff); }
+  const shares = freightShares(Math.round(A * 100), list, by, weights);
+  if (!shares) return { err: 'تعذّر توزيع تكلفة الشحن. راجع المبلغ وأسس التوزيع', rows: [] };
+  const rows = list.map((r, j) => ({ key: r.key, itemId: r.itemId, whId: r.whId, qty: r.qty, base: Math.round(base[j] * 10000) / 10000, amt: shares[j] / 100 }));
+  if (!freightMatches(rows, A)) return { err: 'حصص التحميل لا تطابق المبلغ بالهللة', rows: [] };
   return { rows };
 }
 /** أحداث التكلفة: حدث قيمة بلا كمية في آخر يوم فاتورة الشحن — يُدخل في دفتر التكلفة (المتوسط والوارد أولًا) */
@@ -17329,10 +17331,10 @@ function soProgress(org, ops, so) {
     const toInvoice = so.status === 'cancelled' ? 0 : Math.max(0, SO_R3((r.stock ? dNet : (so.status === 'closed' ? 0 : r.ordered)) - iNet));
     return { ...r, delivered: SO_R3(r.delivered), returned: SO_R3(r.returned), invoiced: SO_R3(r.invoiced), credited: SO_R3(r.credited), dNet, iNet, toDeliver, toInvoice }; });
   const st = out.filter(r => r.stock);
-  const anyD = st.some(r => r.dNet > 0.0005), allD = st.every(r => r.toDeliver <= 0.0005);
-  const allI = out.every(r => r.toInvoice <= 0.0005) && (closed || out.every(r => (r.stock ? r.toDeliver <= 0.0005 : r.iNet >= r.ordered - 0.0005)));
-  const status = so.status === 'cancelled' ? 'cancelled' : so.status === 'closed' ? 'closed' : (allI && (anyD || out.some(r => r.iNet > 0.0005))) ? 'done' : (st.length && allD && anyD) ? 'delivered' : anyD ? 'partial' : 'open';
-  return { lines: out, status, anyDelivered: anyD || out.some(r => r.iNet > 0.0005), dns: D, invs: inv };
+  const anyD = st.some(r => r.dNet > 0.00005), allD = st.every(r => r.toDeliver <= 0.00005);
+  const allI = out.every(r => r.toInvoice <= 0.00005) && (closed || out.every(r => (r.stock ? r.toDeliver <= 0.00005 : r.iNet >= r.ordered - 0.00005)));
+  const status = so.status === 'cancelled' ? 'cancelled' : so.status === 'closed' ? 'closed' : (allI && (anyD || out.some(r => r.iNet > 0.00005))) ? 'done' : (st.length && allD && anyD) ? 'delivered' : anyD ? 'partial' : 'open';
+  return { lines: out, status, anyDelivered: anyD || out.some(r => r.iNet > 0.00005), dns: D, invs: inv };
 }
 /** إذن التسليم (أو الإرجاع) ذريًا على أحدث نسخة d: { next, dn, moves, neg } أو { err }.
     o: { date, whId, qtys: { [soLine]: qty }, receiver, negOk, id, at, td } — kind 'out' افتراضيًا؛ للإرجاع o.from = معرّف الإذن الأصلي */
@@ -17356,16 +17358,19 @@ function dnPlan(org, d, soId, o, me) {
   if (!whId) return { err: 'اختر المستودع' };
   const lines = [];
   for (const r of P.lines) {
-    const q = SO_R3(Q[r.i]); if (!(q > 0)) continue;
+    const rawQty = Number(Q[r.i] ?? 0);
+    const q = SO_R3(rawQty);
+    if (!Number.isFinite(rawQty) || q !== rawQty || q < 0) return { err: 'أدخل كمية صحيحة حتى أربع منازل عشرية' };
+    if (!(q > 0)) continue;
     if (!r.stock) return { err: 'البند «' + r.desc + '» خدمي — يُفوتر بلا تسليم' };
     if (src) {
       const k = (src.lines || []).findIndex(z => z && z.soLine === r.i); if (k < 0) return { err: 'البند «' + r.desc + '» ليس في إذن التسليم ' + src.no };
       const sl = SL.find(x => x.mv === dnMoveId(src.id, k));   // المتبقي في شريحة هذا الإذن بعد الإرجاعات وما خُصّص لفواتير (FIFO) — المفوتر يُرجع بإشعار دائن
       const can = Math.min(sl ? sl.avail : 0, SO_R3(r.dNet - r.iNet));
-      if (q > can + 0.0005) return { err: 'الإرجاع للبند «' + r.desc + '» أكبر من المسلَّم غير المفوتر في هذا الإذن (' + Math.max(0, can) + ') — المفوتر يُرجع بإشعار دائن' };
+      if (q > can + 0.00005) return { err: 'الإرجاع للبند «' + r.desc + '» أكبر من المسلَّم غير المفوتر في هذا الإذن (' + Math.max(0, can) + ') — المفوتر يُرجع بإشعار دائن' };
       lines.push({ soLine: r.i, itemId: r.itemId, qty: q, src: k });
     } else {
-      if (q > r.toDeliver + 0.0005) return { err: 'الكمية للبند «' + r.desc + '» أكبر من المتبقي للتسليم (' + r.toDeliver + ')' };
+      if (q > r.toDeliver + 0.00005) return { err: 'الكمية للبند «' + r.desc + '» أكبر من المتبقي للتسليم (' + r.toDeliver + ')' };
       lines.push({ soLine: r.i, itemId: r.itemId, qty: q });
     }
   }
@@ -17422,12 +17427,12 @@ function soDeliveredUpTo(org, ops, so, date) {
 function dnReturnable(org, ops, so, dn) {
   if (!so || !dn || dn.kind === 'return' || so.status === 'cancelled') return {};
   const S = soSlices(org, ops, so), out = {};
-  (dn.lines || []).forEach((z, k) => { const x = S.find(y => y.mv === dnMoveId(dn.id, k)); if (x && x.avail > 0.0005) out[z.soLine] = SO_R3((out[z.soLine] || 0) + x.avail); });
+  (dn.lines || []).forEach((z, k) => { const x = S.find(y => y.mv === dnMoveId(dn.id, k)); if (x && x.avail > 0.00005) out[z.soLine] = SO_R3((out[z.soLine] || 0) + x.avail); });
   return out;
 }
 /** بنود الفاتورة المقترحة من الأمر: المسلَّم غير المفوتر للأصناف، والمطلوب غير المفوتر للخدمات */
 function soInvoiceDraft(org, ops, so) {
-  return soProgress(org, ops, so).lines.filter(r => r.toInvoice > 0.0005).map(r => ({ soLine: r.i, desc: r.desc, qty: r.toInvoice, price: r.price, vatRate: r.vatRate, ...(r.itemId ? { itemId: r.itemId } : {}) }));
+  return soProgress(org, ops, so).lines.filter(r => r.toInvoice > 0.00005).map(r => ({ soLine: r.i, desc: r.desc, qty: r.toInvoice, price: r.price, vatRate: r.vatRate, ...(r.itemId ? { itemId: r.itemId } : {}) }));
 }
 /** حارس الفاتورة من الأمر (يُعاد على أحدث نسخة داخل الحفظ) — '' إن جازت */
 function soInvoiceCheck(org, ops, inv) {
@@ -17441,12 +17446,14 @@ function soInvoiceCheck(org, ops, inv) {
   for (const l of (inv.lines || [])) {
     const r = P.lines.find(x => x.i === (l && l.soLine)); if (!r) return 'بند الفاتورة «' + ((l && l.desc) || '') + '» ليس من الأمر';
     if (Math.abs((Number(l.price) || 0) - (Number(r.price) || 0)) > 0.004 || (Number(l.vatRate) || 0) !== (Number(r.vatRate) || 0)) return 'سعر البند «' + r.desc + '» أو نسبته غير سعر الأمر';
-    want[r.i] = (want[r.i] || 0) + (Number(l.qty) || 0);
+    const qty = Number(l.qty);
+    if (!Number.isFinite(qty) || qty < 0 || SO_R3(qty) !== qty) return 'كمية الفاتورة غير صالحة أو تتجاوز أربع منازل عشرية';
+    want[r.i] = (want[r.i] || 0) + qty;
   }
-  for (const r of P.lines) { const q = SO_R3(want[r.i] || 0); if (q > r.toInvoice + 0.0005) return r.stock ? 'الكمية للبند «' + r.desc + '» أكبر من المسلَّم غير المفوتر (' + r.toInvoice + ')' : 'الكمية للبند «' + r.desc + '» أكبر من المتبقي للفوترة (' + r.toInvoice + ')'; }
+  for (const r of P.lines) { const q = SO_R3(want[r.i] || 0); if (q > r.toInvoice + 0.00005) return r.stock ? 'الكمية للبند «' + r.desc + '» أكبر من المسلَّم غير المفوتر (' + r.toInvoice + ')' : 'الكمية للبند «' + r.desc + '» أكبر من المتبقي للفوترة (' + r.toInvoice + ')'; }
   // v56.300 (F2): لا تسبق الفاتورة التسليم الذي تغطيه — الصنف يُفوتر بالمسلَّم غير المفوتر حتى تاريخ الفاتورة فقط
   const U = soDeliveredUpTo(org, ops, so, inv.date);
-  for (const r of P.lines) { const q = SO_R3(want[r.i] || 0); const u = SO_R3(U[r.i] || 0); if (r.stock && q > u + 0.0005) return 'تاريخ الفاتورة ' + inv.date + ' يسبق تسليم البند «' + r.desc + '»: المسلَّم غير المفوتر حتى هذا التاريخ ' + u + ' — اجعل تاريخ الفاتورة في يوم التسليم أو بعده'; }
+  for (const r of P.lines) { const q = SO_R3(want[r.i] || 0); const u = SO_R3(U[r.i] || 0); if (r.stock && q > u + 0.00005) return 'تاريخ الفاتورة ' + inv.date + ' يسبق تسليم البند «' + r.desc + '»: المسلَّم غير المفوتر حتى هذا التاريخ ' + u + ' — اجعل تاريخ الفاتورة في يوم التسليم أو بعده'; }
   if (!Object.keys(want).length) return 'لا بنود للفوترة';
   return soAdvShortCheck(org, ops, so, inv, want);   // v56.326 (A1): آخر فاتورة تخصم أقل من المقدم المتبقي ⇒ سبب مكتوب
 }
@@ -17466,7 +17473,7 @@ function soEnd(org, d, soId, kind, reason, me, at, adv) {
   if (so.status !== 'open') return { err: 'الأمر ' + (SO_ST_AR[so.status] || so.status) };
   if (!String(reason || '').trim()) return { err: 'اكتب السبب' };
   const P = soProgress(org, d, so);
-  if (kind === 'cancel' && (P.invs.length || P.lines.some(r => r.stock && r.dNet > 0.0005))) return { err: 'على الأمر تسليم صافٍ أو فاتورة — استعمل «إغلاق الباقي»' };   // v56.300 (F4): المسلَّم المرتجع كله قبل الفوترة يجيز الإلغاء؛ ووجود فاتورة يجيز «إغلاق الباقي» ولو أعاد الإشعار الدائن كل المسلَّم (المراجعة 2)
+  if (kind === 'cancel' && (P.invs.length || P.lines.some(r => r.stock && r.dNet > 0.00005))) return { err: 'على الأمر تسليم صافٍ أو فاتورة — استعمل «إغلاق الباقي»' };   // v56.300 (F4): المسلَّم المرتجع كله قبل الفوترة يجيز الإلغاء؛ ووجود فاتورة يجيز «إغلاق الباقي» ولو أعاد الإشعار الدائن كل المسلَّم (المراجعة 2)
   if (kind === 'close' && !P.anyDelivered && !P.invs.length) return { err: 'لا تسليم ولا فاتورة على الأمر — استعمل «إلغاء»' };
   // v56.326 (قرار المالك 3): مقدم متبقٍ ⇒ اختيار إلزامي «رد نقدي» (إشعار دائن بمبلغ على كل فاتورة دفعة) أو «نقل إلى أمر جديد لنفس العميل» — في الحفظ نفسه
   const AB = soAdvBal(d, so.id); let d2 = d, cns = [], recs = [];
@@ -17486,7 +17493,7 @@ function soEnd(org, d, soId, kind, reason, me, at, adv) {
 /** «بانتظار الفوترة»: الأوامر التي فيها مسلَّم غير مفوتر (أو خدمات غير مفوترة بعد تسليم) — { so, lines, net } */
 function soAwaiting(org, ops) {
   return ((ops && ops.salesOrders) || []).filter(so => so && so.status !== 'cancelled').map(so => { const P = soProgress(org, ops, so);
-    const lines = P.lines.filter(r => r.toInvoice > 0.0005 && (r.stock || P.anyDelivered));
+    const lines = P.lines.filter(r => r.toInvoice > 0.00005 && (r.stock || P.anyDelivered));
     return { so, lines, net: impR2(lines.reduce((a, r) => a + r.toInvoice * (Number(r.price) || 0), 0)), stockQty: SO_R3(lines.filter(r => r.stock).reduce((a, r) => a + r.toInvoice, 0)) }; })
     .filter(x => x.lines.some(r => r.stock) || (x.lines.length && x.so.status !== 'open')).sort((a, b) => String(a.so.date).localeCompare(String(b.so.date)));
 }

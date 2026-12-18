@@ -46,3 +46,15 @@ test('BK-02/04/05: تحتاج إعادة، والاستمرارية، وسبب �
   assert.equal(brOn({}), false); assert.equal(brOn({ bankRecV2: { on: true } }), true);
   assert.equal(brSame([{ acc: '1201', month: '2026-02' }, { acc: '1201', month: '2026-03', void: {} }], '1201', '2026-03'), null);
 });
+
+import { brFingerprint } from '../bank-core.js';
+test('التسوية: كشف التغيير المتعادل مع ثبات الترتيب العكسي ودعم السجلات القديمة', () => {
+  const date = '2026-01-31', bank = '1201';
+  const r = { date, acc: bank, bookBalance: 7000, status: 'approved' };
+  const signed = { ...r, bookFingerprint: brFingerprint(base, bank, date) };
+  const changed = [...base, J('in', date, [L(bank, 5, 0)]), J('out', date, [L(bank, 0, 5)])];
+  assert.equal(brStale(changed, r), false);
+  assert.equal(brStale(changed, signed), true);
+  assert.equal(brStale([...base].reverse(), signed), false);
+  assert.equal(brStale([...base, J('later', '2026-02-01', [L(bank, 5, 0)])], signed), false);
+});

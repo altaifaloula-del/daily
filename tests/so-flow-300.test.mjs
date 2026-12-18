@@ -425,3 +425,16 @@ test('المراجعة المحاسبية 4: إلغاء الأمر أو «إغل
   const cl = E.soEnd(org(), d1, 'so1', 'close', 'الباقي لن يُسلَّم', me, '2026-02-03T09:00:00.000Z'); assert.ok(!cl.err, cl.err);
   assert.equal(E.soAwaitingAt(org(), cl.next, '2026-01-31')[0].net, 650, 'الإغلاق في فبراير لا يُسقط خدمة يناير');
 });
+
+test('أربع منازل: لا تسليم زائد ولا إخفاء كمية صغيرة من المسودة', () => {
+  const d = withOrder().next;
+  assert.ok(deliver(d, 10.0001).err);
+  assert.ok(deliver(d, 0.00001).err);
+  const first = deliver(d, 0.0001, { id: 'small' }).next;
+  const so = first.salesOrders[0];
+  assert.equal(E.soProgress(org(), first, so).status, 'partial');
+  assert.equal(E.soInvoiceDraft(org(), first, so).find(l => l.soLine === 0).qty, 0.0001);
+  assert.ok(deliver(first, 0.0001, { id: 'small' }).err);
+  assert.ok(deliver(first, 10, { id: 'other' }).err);
+  assert.ok(deliver(first, 9.9999, { id: 'other' }).next);
+});

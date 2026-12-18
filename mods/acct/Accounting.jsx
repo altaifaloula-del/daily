@@ -40,7 +40,7 @@ import { jeLinesErr, jeEditRace, jeCtlOn, jeStamp, docStamp, jeNoPer, docNoOn, d
 import { coaV2On, cfParts, coaCtlCodes, finLiabRecon } from '../../App.jsx';
 import { CoaReqs } from './CoaReqs.jsx';
 import { TbPlus } from './TbPlus.jsx';   // v56.147 العرض الموسّع للميزان
-import { brOn, brLive, brContext, brMatch, brStale, brOpenGap, brSaveErr, brSame, brStatus, BR_ST, brMonth, brChqHint } from '../../bank-core.js';   // v56.149 التسوية البنكية المتقدمة
+import { brFingerprint, brOn, brLive, brContext, brMatch, brStale, brOpenGap, brSaveErr, brSame, brStatus, BR_ST, brMonth, brChqHint } from '../../bank-core.js';   // v56.149 التسوية البنكية المتقدمة
 import { fiRecDate } from '../../App.jsx';
 import { CHQ_ST } from '../../cheque-core.js';   // v56.150 (BK-08)
 import { vatLockOn, vatReturn, VAT_CORR_LIMIT } from '../../vat-core.js';   // v56.151 (TX-01..03)
@@ -825,7 +825,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     const book = bankBookAt(brF.date);
     const diff0 = Math.round((stmt - book) * 100) / 100;
     if (brOn(org)) { const er = brSaveErr(diff0, brF.note); if (er) return say(er + ' في خانة الملاحظة', 'no'); }   // v56.149 (BK-05): النموذج السريع يتبع الضوابط نفسها
-    const rec = { id: uid('br'), date: brF.date || today(), acc: brAcc, stmtBalance: stmt, bookBalance: book,
+    const rec = { id: uid('br'), date: brF.date || today(), acc: brAcc, stmtBalance: stmt, bookBalance: book, bookFingerprint: brFingerprint(A.entries, brAcc, brF.date || today()),
       diff: diff0, note: brF.note || '', by: me?.name || '', at: nowISO(), ...(brOn(org) ? { v: 2, status: 'pending', byId: me?.id || '', ...(Math.abs(diff0) > 0.009 ? { diffReason: String(brF.note).trim().slice(0, 300) } : {}) } : {}) };
     if (await commit(d => ({ ...d, bankRecs: [rec, ...(d.bankRecs || [])] }), {
       actionType: 'create', targetType: 'bank_rec', targetId: rec.id,
@@ -931,7 +931,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
       <div style="margin-top:30px;display:flex;justify-content:space-between"><span>أعدّه: ${_xe(me?.name || '')}</span><span>راجعه: ................</span><span>اعتمده: ................</span></div>`); };
   const saveRec = async () => { const R = recStmt(fullM); if (!R || R.bank == null) return say('أدخل رصيد الكشف في آخر الشهر أولًا', 'no');
     if (brV) return saveRecV2(R);
-    const rec = { id: uid('br'), date: monthEnd(fullM.month), acc: brAcc, stmtBalance: R.bank, bookBalance: fullM.bookEnd, diff: R.diff, adjBank: R.adjBank, adjBook: R.adjBook, method: 'full', month: fullM.month,
+    const rec = { id: uid('br'), date: monthEnd(fullM.month), acc: brAcc, stmtBalance: R.bank, bookBalance: fullM.bookEnd, bookFingerprint: brFingerprint(A.entries, brAcc, monthEnd(fullM.month)), diff: R.diff, adjBank: R.adjBank, adjBook: R.adjBook, method: 'full', month: fullM.month,
       outstanding: { book: fullM.bookUn.map(b => ({ date: b.date, title: b.title, amount: b.amount })), bank: fullM.bankUn.map(x => ({ date: x.date, desc: x.desc, amount: x.amount })) }, note: Math.abs(R.diff) < 0.01 ? 'تسوية مكتملة' : 'فرق غير مفسَّر', by: me?.name || '', at: nowISO() };
     const ok = await commit(d => ({ ...d, bankRecs: [rec, ...(d.bankRecs || [])] }), { actionType: 'create', targetType: 'bank_rec', targetId: rec.id, need: 'post', title: 'اعتمد مذكرة تسوية بنكية', details: bankLabel(brAcc) + ' · ' + fullM.month + ' · فرق ' + money(R.diff) });
     if (ok !== false) say('حُفظت مذكرة التسوية لشهر ' + fullM.month + ' ✓'); };
@@ -942,7 +942,7 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     const old = brSame(ops.bankRecs, brAcc, fullM.month); let why = '';
     if (old) { why = (window.prompt('توجد تسوية سارية لـ ' + bankLabel(brAcc) + ' لشهر ' + fullM.month + ' (' + (BR_ST[brStatus(old, A.entries)]) + '). ستُلغى وتحل محلها الجديدة. اكتب السبب:', '') || '').trim(); if (why.length < 3) return say('الاستبدال يحتاج سببًا (3 أحرف على الأقل)', 'no'); }
     const gap = brOpenGap(fullM.ctx, fullM.month, stmtOpen !== '' ? stmtOpen : (stF && stF.mt940 && stF.mt940.open ? stF.mt940.open.amount : ''));
-    const rec = { id: uid('br'), v: 2, date: monthEnd(fullM.month), month: fullM.month, acc: brAcc, stmtBalance: R.bank, bookBalance: fullM.bookEnd, diff: R.diff, adjBank: R.adjBank, adjBook: R.adjBook, method: 'full',
+    const rec = { id: uid('br'), v: 2, date: monthEnd(fullM.month), month: fullM.month, acc: brAcc, stmtBalance: R.bank, bookBalance: fullM.bookEnd, bookFingerprint: brFingerprint(A.entries, brAcc, monthEnd(fullM.month)), diff: R.diff, adjBank: R.adjBank, adjBook: R.adjBook, method: 'full',
       cleared: fullM.cleared, manual: fullM.groups.length, outstanding: { book: fullM.bookUn.map(b => ({ id: b.id, date: b.date, title: b.title, amount: b.amount })), bank: fullM.bankUn.map(x => ({ date: x.date, desc: x.desc, amount: x.amount })) },
       ...(gap != null ? { openGap: gap } : {}), ...(reason ? { diffReason: reason.slice(0, 300) } : {}), note: Math.abs(R.diff) < 0.01 ? 'تسوية مكتملة' : 'فرق: ' + reason.slice(0, 120),
       status: 'pending', by: me?.name || '', byId: me?.id || '', at: nowISO() };
@@ -951,8 +951,20 @@ export function Accounting({ org, ops, me, commit, commitOrg, say, setTab, acctI
     if (ok !== false) say('حُفظت تسوية ' + fullM.month + ' بانتظار اعتماد شخص آخر ✓'); };
   const brDecide = async (r, act) => {
     if (act === 'approve') { if (!canApproveJe(me, { byId: r.byId, by: r.by })) return say('يعتمد التسوية شخص غير من أعدّها، بصلاحية اعتماد القيود', 'no');
-      if (brStale(A.entries, r)) return say('رصيد الدفتر تغيّر بعد إعداد التسوية — أعد المطابقة واحفظ تسوية جديدة', 'no');
-      return commit(d => ({ ...d, bankRecs: (d.bankRecs || []).map(x => x.id === r.id && x.status === 'pending' && !x.void ? { ...x, status: 'approved', approvedBy: me?.name || '', approvedById: me?.id || '', approvedAt: nowISO() } : x) }), { actionType: 'approve', targetType: 'bank_rec', targetId: r.id, need: 'post', title: 'اعتمد تسوية بنكية', details: bankLabel(r.acc) + ' · ' + brMonth(r) + ' · فرق ' + money(r.diff) }); }
+      if (brStale(A.entries, r)) return say('تغيّر الرصيد أو حركات الدفتر بعد إعداد التسوية — أعد المطابقة واحفظ تسوية جديدة', 'no');
+      let stale = false;
+      const ok = await commit(d => {
+        const live = (d.bankRecs || []).find(x => x.id === r.id);
+        stale = !live || live.status !== 'pending' || !!live.void ||
+          live.bookFingerprint !== r.bookFingerprint ||
+          brStale(buildAccounting(org, d).entries, live);
+        if (stale) return d;
+        return { ...d, bankRecs: d.bankRecs.map(x => x.id === r.id ?
+          { ...x, status: 'approved', approvedBy: me?.name || '', approvedById: me?.id || '', approvedAt: nowISO() } : x) };
+      }, { skip: () => stale, actionType: 'approve', targetType: 'bank_rec', targetId: r.id, need: 'post', title: 'اعتمد تسوية بنكية', details: bankLabel(r.acc) + ' · ' + brMonth(r) + ' · فرق ' + money(r.diff) });
+      if (stale) return say('تغيرت التسوية أو الحركات. حدّث البيانات وأعد المطابقة', 'no');
+      return ok;
+    }
     const why = (window.prompt('سبب إلغاء تسوية ' + bankLabel(r.acc) + ' لشهر ' + brMonth(r) + ' (تبقى ظاهرة مشطوبة):', '') || '').trim(); if (why.length < 3) return say('الإلغاء يحتاج سببًا (3 أحرف على الأقل)', 'no');
     return commit(d => ({ ...d, bankRecs: (d.bankRecs || []).map(x => x.id === r.id && !x.void ? { ...x, void: { by: me?.name || '', byId: me?.id || '', at: nowISO(), reason: why.slice(0, 300) } } : x) }), { actionType: 'void', targetType: 'bank_rec', targetId: r.id, need: 'post', title: 'ألغى تسوية بنكية', details: bankLabel(r.acc) + ' · ' + brMonth(r) + ' · ' + why }); };
   const [fixAcc, setFixAcc] = useState({});

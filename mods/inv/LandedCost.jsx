@@ -1,3 +1,4 @@
+import { freightMatches } from '../../freight-allocation.js';
 /* v56.131 — التكاليف الإضافية للمشتريات (شحن، جمارك، تخليص) — قرار المالك 2026-12-08، معطّلة افتراضيًا (org.landedCfg.on)
    نافذة تحميل فاتورة شحن/خدمات على تكلفة بضاعة فواتير شراء مستلمة: الجرد المستمر فقط، الأثر بتاريخ فاتورة الشحن (يُرفض في فترة مقفلة)،
    التوزيع بالقيمة افتراضيًا والكمية أو الوزن اختيارًا. الحفظ يكتب الحقل i.landed على فاتورة الشحن فقط — والمحرك يبني القيد 'lnd:' منه. */
@@ -35,6 +36,7 @@ export function LandedModal({ org, ops, me, inv, commit, say, onClose }) {
     if (!refs.length) return say('اختر فاتورة شراء واحدة على الأقل', 'no');
     if (recs.some(r => r.date > d)) return say('فاتورة الشحن بتاريخ قبل استلام البضاعة — لا تُحمَّل', 'no');
     if (A.err) return say(A.err, 'no');
+    if (!freightMatches(A.rows, a)) return say('راجع حصص التحميل قبل الحفظ', 'no');
     const rec = { acc, amt: a, by, refs: [...refs], rows: A.rows, at: nowISO(), byName: me.name, byId: me.id || '' };
     const ok = await commit(dd => ({ ...dd, invoices: (dd.invoices || []).map(x => x.id === inv.id && x.status !== 'void' ? { ...x, landed: rec } : x) }),
       { actionType: 'update', targetType: 'invoice', targetId: inv.id, title: 'حمّل فاتورة على تكلفة المخزون (تكاليف إضافية)',
@@ -55,6 +57,9 @@ export function LandedModal({ org, ops, me, inv, commit, say, onClose }) {
       foot={<>{cur && <button className="btn gh" data-landed-remove style={{ color: 'var(--rose)' }} onClick={remove}><Trash2 size={14} />إزالة التحميل</button>}
         <button className="btn gh" onClick={onClose}>إلغاء</button><button className="btn pri" data-landed-save onClick={save}><Check size={14} />حفظ التحميل</button></>}>
       <div data-landed-modal>
+        {cur && !freightMatches(cur.rows, cur.amt) && <div role="alert" className="note">
+          التوزيع المحفوظ يحتوي حصة غير صالحة أو لا يطابق مبلغ الشحن. راجع القيد قبل اعتماد أي تعديل. المعاينة تعرض التوزيع الجديد.
+        </div>}
         <div className="note" style={{ fontSize: 12, marginBottom: 8 }}>
           {inv.supplierName} · فاتورة {inv.invoiceNo} بتاريخ {arDate(d)}. يُنقل المبلغ من حساب المصروف إلى تكلفة البضاعة المختارة بتاريخ هذه الفاتورة:
           نصيب الكمية الباقية يُضاف لحساب المستودع فيرفع تكلفة الصنف، ونصيب ما استُهلك قبلها يُقيَّد على تكلفة الاستهلاك ({'5501'}). قيد الفاتورة نفسه لا يتغير.
