@@ -145,6 +145,9 @@ export function BranchWarehouse({ org, ops, me, myBranches, commit, say }) {
       if (ok) setMvF({ kind: 'waste', lines: [{ itemId: '', qty: '' }], note: '', reason: '', photo: '' });
       return;
     }
+    if (mvF.kind === 'out' && lines.some(l => fefoPick(lotsOf(l.itemId), q3(l.qty)).expiredLots > 0)) {
+      return say('توجد دفعة منتهية. راجع المخزون وسجّل الإتلاف قبل الصرف', 'no');
+    }
     const recs = lines.map(l => ({ id: uid('wm'), whId: wh.id, branchId: wh.branchId, itemId: l.itemId, kind: mvF.kind, qty: k.sign * q3(l.qty), ...(k.sign < 0 ? (() => { const P = fefoPick(lotsOf(l.itemId), q3(l.qty)); return P.picks.length ? { lots: P.picks.map(p => ({ batch: p.batch, expiry: p.expiry, qty: p.qty })) } : {}; })() : {}), note: mvF.note || '', date: today(), by: me.name, at: nowISO() }));   // v47.3 الدفعات المصروفة (FEFO)
     const ok = await commit(d => ({ ...d, whMoves: [...recs, ...(d.whMoves || [])] }),
       { actionType: 'create', targetType: 'stock_move', targetId: recs[0].id, branchName: whName(org, wh.id), title: k.ar + ' — ' + wh.name, details: lines.map(l => itemOf(l.itemId).name + ' ' + l.qty).join('، ').slice(0, 160) });

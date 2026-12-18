@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import express from 'express';
 import { signPinErr, tryAllowed, tryReserve, trySuccess, capFail, slipCanon, slipShapeErr, declOf, TRY_STREAK, TRY_DAY, TRY_LOCK_MS, ACTOR_HOUR } from '../hr-sign.js';
-import { attPinMatch, mountHrSign, memoryHrStore, keysOf, pinHash, newSalt, newCode, codeHash, ticketMake, ticketRead, sealOf, DENY, salGranted, kioskMember } from '../server-hrsign.js';
+import { firestoreHrStore, attPinMatch, mountHrSign, memoryHrStore, keysOf, pinHash, newSalt, newCode, codeHash, ticketMake, ticketRead, sealOf, DENY, salGranted, kioskMember } from '../server-hrsign.js';
 
 test('رقم التوقيع: 6 أرقام، لا بديهي، ولا يطابق رقم الحضور', () => {
   assert.equal(signPinErr('483920'), '');
@@ -160,4 +160,54 @@ test('v56.255: مطابقة رقم الحضور بالصيغتين — الحد�
   const k = await crypto.webcrypto.subtle.importKey('raw', new TextEncoder().encode('111222'), 'PBKDF2', false, ['deriveBits']);
   const w = Buffer.from(await crypto.webcrypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(salt), iterations: 600000 }, k, 256)).toString('hex');
   assert.equal(w, h, 'الخادم يطابق الواجهة');
+});
+
+function scriptedStore(reply) {
+  const calls = [];
+  const store = firestoreHrStore({ api: '', root: 'db', token: async () => 'test',
+    fetchImpl: async (url, opt) => {
+      const op = url.split(':').pop();
+      const body = JSON.parse(opt.body);
+      calls.push([op, body]);
+      const data = op === 'beginTransaction' ? { transaction: 'tx' + calls.length } : reply(op, body);
+      return { ok: !data.error, status: data.error ? 409 : 200, json: async () => data };
+    } });
+  return { store, calls };
+}
+
+test('تعارض القراءة والحفظ يعيدان القراءة بمعاملة جديدة دون تراكم الكتابات', async () => {
+  let reads = 0;
+  const aborted = { error: { status: 'ABORTED' } };
+  const { store, calls } = scriptedStore((op, body) => {
+    if (op === 'batchGet') return ++reads === 1 ? aborted : [{ missing: body.documents[0] }];
+    if (op === 'commit' && reads === 2) return aborted;
+    return {};
+  });
+  await store.tx(async X => {
+    assert.equal(await X.get('hr_pin_tries/k1'), null);
+    X.set('hr_pin_tries/k1', { streak: 1 });
+  });
+  assert.deepEqual(calls.map(([op]) => op), ['beginTransaction','batchGet','rollback','beginTransaction','batchGet','commit','beginTransaction','batchGet','commit']);
+  assert.equal(calls[2][1].transaction, 'tx1');
+  assert.equal(calls.at(-1)[1].transaction, 'tx7');
+  assert.equal(calls.at(-1)[1].writes.length, 1);
+});
+
+test('رد قراءة ناقص أو لمستند آخر يلغي المعاملة ولا يصفر العداد', async () => {
+  for (const data of [{}, [], [{ missing: 'other' }], [{ found: { name: 'other' } }], [{ found: { name: 'db/documents/hr_pin_tries/k1', fields: { v: { stringValue: '{' } } } }]]) {
+    const { store, calls } = scriptedStore(() => data);
+    await assert.rejects(store.tx(X => X.get('hr_pin_tries/k1')), /Invalid Firestore/);
+    assert.deepEqual(calls.map(([op]) => op), ['beginTransaction','batchGet','rollback']);
+  }
+});
+
+test('انقطاع رد الحفظ أو وجود مستند مسبق لا يعيد تنفيذ التوقيع', async () => {
+  for (const lost of [true, false]) {
+    const { store, calls } = scriptedStore(() => {
+      if (lost) throw new Error('response lost');
+      return { error: { status: 'ALREADY_EXISTS' } };
+    });
+    await assert.rejects(store.tx(X => X.add('hr_slip_log', { kind: 'sign' })), lost ? /response lost/ : /HTTP 409/);
+    assert.equal(calls.length, 2);
+  }
 });

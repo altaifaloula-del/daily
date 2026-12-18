@@ -333,12 +333,31 @@ export function firestoreHrStore({ api, root, token, fetchImpl = fetch, timeoutM
     tx: async (fn) => {
       for (let attempt = 0; attempt < 5; attempt++) {
         const { transaction: tx } = await call('/documents:beginTransaction', { options: { readWrite: {} } }); const W = [];
-        const X = { get: async (p) => { const r = await call('/documents:batchGet', { documents: [root + '/documents/' + p], transaction: tx }); const f = (Array.isArray(r) ? r : []).find(x => x && x.found); return dec(p, f ? f.found : null); }, set: (p, o) => W.push({ update: { name: root + '/documents/' + p, fields: enc(p, o) } }),
+        if (typeof tx !== 'string' || !tx) throw new Error('Missing Firestore transaction');
+        const X = { get: async (p) => {
+          const name = root + '/documents/' + p;
+          const r = await call('/documents:batchGet', { documents: [name], transaction: tx });
+          const item = Array.isArray(r) && r.length === 1 && r[0];
+          if (item && item.missing === name && !item.found) return null;
+          if (!item || item.missing || item.found?.name !== name) throw new Error('Invalid Firestore batchGet');
+          const value = dec(p, item.found);
+          if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid Firestore document');
+          return value;
+        }, set: (p, o) => W.push({ update: { name: root + '/documents/' + p, fields: enc(p, o) } }),
           update: (p, o) => W.push({ update: { name: root + '/documents/' + p, fields: enc(p, o) }, updateMask: { fieldPaths: Object.keys(o) }, currentDocument: { exists: true } }),
           add: (c, o) => W.push({ update: { name: root + '/documents/' + c + '/' + crypto.randomBytes(12).toString('hex'), fields: enc(c + '/', o) }, currentDocument: { exists: false } }) };
-        const res = await fn(X);
-        try { await call('/documents:commit', { writes: W, transaction: tx }); return res; }
-        catch (e) { if (e.code === 'ABORTED' || e.status === 409) continue; throw e; }
+        let committing = false;
+        try {
+          const res = await fn(X);
+          committing = true;
+          await call('/documents:commit', { writes: W, transaction: tx });
+          return res;
+        } catch (e) {
+          if (!committing) await call('/documents:rollback', { transaction: tx }).catch(() => {});
+          // لا نكرر حفظًا مجهول النتيجة أو تعارض إنشاء مستند موجود.
+          if (e?.code !== 'ABORTED' || e.status !== 409) throw e;
+          if (attempt < 4) await new Promise(resolve => setTimeout(resolve, 25 * 2 ** attempt * (1 + Math.random())));
+        }
       }
       throw new Error('تزاحم');
     }

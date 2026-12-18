@@ -24,7 +24,8 @@ export const pmBranchOf = (p2, g) => String((g && g.branchId) || (p2 && p2.branc
 /** فروع الاستلامات القابلة للتحويل في أمر */
 export const pmBranches = (p2) => [...new Set(pmGrnsToBill(p2).map(g => pmBranchOf(p2, g)))];
 
-const LIVE = (p) => p && !['pending', 'rejected'].includes(p.status);
+const currencyOf = p => String(p.currency || p.currencyCode || '').trim().toUpperCase();
+const LIVE = (p) => p && !['pending', 'rejected', 'cancelled', 'canceled'].includes(p.status);
 
 /** أوامر المورد نفسه (غير الأمر الأساسي) التي يمكن ضمّها إلى فاتورته: فيها استلام غير مفوتر، بلا فاتورة فرق معلّقة، وفي فرع الأساسي نفسه.
  *  تعيد { ok: [أوامر قابلة للضم], other: [{ po, why }] } — other للعرض فقط (لماذا لا يُضم). */
@@ -36,6 +37,7 @@ export function pmCandidates(pos, base) {
     if (!p || p.id === base.id || p.supplierId !== base.supplierId || !LIVE(p)) return;
     if (!pmGrnsToBill(p).length) return;
     if (p.pinv) { out.other.push({ po: p, why: 'فاتورة فرق سعر بانتظار الاعتماد' }); return; }
+    if (currencyOf(p) !== currencyOf(base)) { out.other.push({ po: p, why: 'عملة الطلب مختلفة أو غير محددة' }); return; }
     const b = pmBranches(p);
     if (br0 === null || b.length !== 1 || b[0] !== br0) { out.other.push({ po: p, why: 'استُلم في فرع آخر' }); return; }
     out.ok.push(p);
@@ -66,6 +68,7 @@ export function pmCheck(pos, ids) {
   if (P.length < 2) return '';
   if (P.some(p => !p)) return 'أحد أوامر الشراء لم يعد موجودًا — حدّث الشاشة';
   if (new Set(P.map(p => p.supplierId)).size > 1) return 'الدمج لأوامر المورد نفسه فقط';
+  if (new Set(P.map(currencyOf)).size > 1) return 'عملة الطلب مختلفة أو غير محددة';
   if (P.some(p => !LIVE(p))) return 'أحد أوامر الشراء غير معتمد';
   if (P.some(p => p.pinv)) return 'أحد أوامر الشراء عليه فاتورة فرق سعر بانتظار الاعتماد';
   if (P.some(p => !pmGrnsToBill(p).length)) return 'أحد أوامر الشراء لم يعد فيه استلام غير مفوتر — حدّث الشاشة';
@@ -89,6 +92,7 @@ export function pmBilledElsewhere(d, inv) {
   const ids = new Set(pmPoIds(inv));
   // (مراجعة مستقلة 1) فاتورة فرق معلّقة أخرى على أحد الأوامر لا تُمحى بصمت، واعتماد فاتورة معلّقة يشترط بقاءها على كل أوامرها (لم تُرفض من شاشة أخرى)
   const P = arr(d && d.purchaseOrders).filter(x => x && ids.has(x.id));
+  if (P.length !== ids.size || P.some(p => !LIVE(p) || p.supplierId !== inv.supplierId) || new Set(P.map(currencyOf)).size > 1) return true;
   if (P.some(x => x.pinv && x.pinv.id !== inv.id)) return true;
   if (inv.varApprovedBy && (P.length !== ids.size || P.some(x => !x.pinv || x.pinv.id !== inv.id))) return true;
   if (arr(d && d.purchaseOrders).some(P => P && ids.has(P.id) && arr(P.grns).some(g => g && refs.has(g.id) && g.invoiceId && g.invoiceId !== inv.id))) return true;
@@ -119,13 +123,16 @@ export function pmPoVar(rows, baseId) {
 export function pmHold(d, pv) {
   const ids = new Set(pmPoIds(pv));
   const P = arr(d.purchaseOrders).filter(x => x && ids.has(x.id));
-  if (P.length !== ids.size || P.some(x => x.pinv)) return { next: d, held: false };
+  const available = new Set(P.flatMap(pmGrnsToBill).map(g => g.id));
+  if (!pv.grnRefs?.length || pv.grnRefs.some(id => !available.has(id)) || pmBilledElsewhere(d, pv) ||
+      P.length !== ids.size || P.some(x => x.pinv)) return { next: d, held: false };
   return { held: true, next: { ...d, purchaseOrders: arr(d.purchaseOrders).map(x => x && ids.has(x.id) ? { ...x, pinv: pv } : x) } };
 }
 
 /** رفض فاتورة الفرق المعلّقة: تُزال من كل أوامرها ويُسجَّل الرفض على كل منها */
 export function pmReject(d, pv, rec) {
   const ids = new Set(pmPoIds(pv));
+  if (!ids.size || ![...ids].every(id => arr(d.purchaseOrders).some(p => p.id === id && p.pinv?.id === pv.id))) return d;
   return { ...d, purchaseOrders: arr(d.purchaseOrders).map(x => x && ids.has(x.id) && x.pinv && x.pinv.id === pv.id ? { ...x, pinv: undefined, pinvRejected: [...(x.pinvRejected || []), rec] } : x) };
 }
 

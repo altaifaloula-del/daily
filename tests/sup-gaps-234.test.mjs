@@ -46,7 +46,7 @@ test('٢) ربط الواجهة', () => {
   // المراجعة الثانية: الحفظ المرفوض داخل الـ mutator لا يُكتب في سجل التدقيق (log.skip)، والأعلام تُصفَّر في كل محاولة
   const guards = [...s.matchAll(/skip: \(\) => ([^,}\n]+)/g)].map(x => x[1].trim()).sort();
   assert.deepEqual(guards, ['!!delErr', '!!sdErr', '!!liveErr', 'sdGone', '!!(liveErr || sdGone)',
-    '!!rcvErr', '!!grnErr', 'billed', 'billed', '!held', 'sdGone', 'sdGone', '!!retErr', '!!pdnErr'].sort());
+    '!!rcvErr', '!!grnErr', 'billed', 'billed', '!held', 'stale', 'staleQc', 'sdGone', 'sdGone', '!!retErr', '!!pdnErr'].sort());
   for (const v of ['delErr', 'rcvErr', 'grnErr', 'retErr', 'pdnErr', 'sdErr']) assert.ok(s.includes('commit(d => { ' + v + " = '';"), v);
   assert.equal((s.match(/sdGone = false; if \(f\.draftId/g) || []).length, 4);
   assert.match(s, /\{ \.\.\.extra, skip: \(\) => billed \}/);
