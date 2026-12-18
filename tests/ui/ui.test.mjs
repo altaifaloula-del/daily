@@ -8881,13 +8881,13 @@ test('v56.86 مفتاح «شرح الأقسام خلف i» في إعدادات �
 
 test('v56.122 مفتاح «البقاء في التطبيق بعد تحديث الصفحة»: لمسؤول النظام، مطفأ افتراضيًا، يكتب org.uiCfg.keepTab بسجل تدقيق ولا يمحو infoTips، وغير المسؤول لا يراه', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Hub/admin/finhub:acct');
-  await apsOnOrg(p); await p.evaluate(() => window.setOrg(g => ({ ...g, uiCfg: { infoTips: true } }))); await p.waitForTimeout(300);
+  await apsOnOrg(p); await p.evaluate(() => window.setOrg(g => ({ ...g, uiCfg: { infoTips: true, setHub: false } }))); await p.waitForTimeout(300);
   await p.locator('[data-aps-btn="acct"]').click(); await p.waitForSelector('[data-aps-panel="acct"]');
   const pn = p.locator('[data-aps-panel="acct"]');
   const tg = pn.locator('[data-keeptab-toggle]'); assert.equal(await tg.count(), 1); assert.equal(await tg.isChecked(), false, 'مطفأ افتراضيًا');
   assert.match(await pn.locator('[data-aps-platform]').innerText(), /البقاء في التطبيق بعد تحديث الصفحة[\s\S]*الافتراضي: مُطفأ/);
   await tg.click(); await p.waitForTimeout(250);
-  assert.deepEqual(await p.evaluate(() => window.curOrg.uiCfg), { infoTips: true, keepTab: true }, 'يكتب المفتاح ولا يمحو infoTips');
+  assert.deepEqual(await p.evaluate(() => window.curOrg.uiCfg), { infoTips: true, setHub: false, keepTab: true }, 'يكتب المفتاح ولا يمحو infoTips');
   const lg = await p.evaluate(() => window.__orgLog.at(-1));
   assert.equal(lg.targetType, 'app_settings:acct'); assert.equal(lg.targetId, 'uiCfg.keepTab'); assert.equal(lg.title, 'البقاء في التطبيق بعد تحديث الصفحة: مُطفأ ← مُفعّل');
   assert.equal(await tg.isChecked(), true);
@@ -10839,13 +10839,13 @@ test('v56.134 مستند تعديل التكلفة: مطفأ لا بطاقة؛ �
 const m125Shot = async (p, n) => { const d = process.env.M125_SHOTS ? path.resolve(root, process.env.M125_SHOTS) : path.join(cache, 'm125'); fs.mkdirSync(d, { recursive: true }); await p.screenshot({ path: path.join(d, n + '.png') }); };
 test('v56.132 مفتاح «حركات الواجهة»: في «المنصة — كل التطبيقات»، مطفأ افتراضيًا، يكتب org.uiCfg.motion بسجل تدقيق ولا يمحو باقي uiCfg', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Hub/admin/finhub:acct');
-  await apsOnOrg(p); await p.evaluate(() => window.setOrg(g => ({ ...g, uiCfg: { infoTips: true, keepTab: true } }))); await p.waitForTimeout(300);
+  await apsOnOrg(p); await p.evaluate(() => window.setOrg(g => ({ ...g, uiCfg: { infoTips: true, keepTab: true, setHub: false } }))); await p.waitForTimeout(300);
   await p.locator('[data-aps-btn="acct"]').click(); await p.waitForSelector('[data-aps-panel="acct"]');
   const pn = p.locator('[data-aps-panel="acct"]'); const tg = pn.locator('[data-motion-toggle]');
   assert.equal(await tg.count(), 1); assert.equal(await tg.isChecked(), false, 'مطفأ افتراضيًا');
   assert.match(await pn.locator('[data-aps-platform]').innerText(), /حركات الواجهة[\s\S]*الافتراضي: مُطفأ/);
   await tg.click(); await p.waitForTimeout(250);
-  assert.deepEqual(await p.evaluate(() => window.curOrg.uiCfg), { infoTips: true, keepTab: true, motion: true });
+  assert.deepEqual(await p.evaluate(() => window.curOrg.uiCfg), { infoTips: true, keepTab: true, setHub: false, motion: true });
   const lg = await p.evaluate(() => window.__orgLog.at(-1));
   assert.equal(lg.targetType, 'app_settings:acct'); assert.equal(lg.targetId, 'uiCfg.motion'); assert.equal(lg.title, 'حركات الواجهة: مُطفأ ← مُفعّل');
   await tg.click(); await p.waitForTimeout(250); assert.equal(await p.evaluate(() => window.curOrg.uiCfg.motion), false);
