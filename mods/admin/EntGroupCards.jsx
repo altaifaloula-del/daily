@@ -2,10 +2,11 @@
    GroupCard  → org.grpCfg { on, list } — المنشآت الشقيقة في محدد المنشأة أعلى الشاشة على أي جهاز.
    AppsEntCard → org.appsOff [appId]     — إطفاء تطبيقات كاملة في هذه المنشأة لكل المستخدمين (عرض فقط). */
 import React, { useState } from 'react';
-import { Building2, Grid3x3 } from 'lucide-react';
-import { LAUNCH_APPS } from '../../App.jsx';
+import { Building2, Grid3x3, Copy } from 'lucide-react';
+import { LAUNCH_APPS, APP_VER, rptDownload, today } from '../../App.jsx';
 import { TENANT } from '../../tenant.js';
-import { grpOf, grpParse, grpText, appsOffOf, APPS_LOCKED, GRP_TITLE, APPS_TITLE, GRP_MAX } from '../../ent-group.js';
+import { grpOf, grpOn, grpParse, grpText, appsOffOf, APPS_LOCKED, GRP_TITLE, APPS_TITLE, GRP_MAX } from '../../ent-group.js';
+import { TPL_PARTS, TPL_KEY_AR, TPL_MAX_BYTES, tplBuild, tplParse, tplPlan } from '../../tpl-core.js';   // v56.365 قالب منشأة جديدة
 
 export function GroupCard({ org, commitOrg, say }) {
   const g = grpOf(org); const [txt, setTxt] = useState(grpText(g.list)); const [busy, setBusy] = useState(false);
@@ -46,5 +47,51 @@ export function AppsEntCard({ org, commitOrg, say }) {
     <div className="grid g3" style={{ gap: 6 }}>{apps.map(a => { const lk = APPS_LOCKED.includes(a.id); const on = lk || !off.includes(a.id);
       return <label key={a.id} className="row" style={{ gap: 6, fontSize: 12.5, opacity: lk ? .6 : 1 }}>
         <input type="checkbox" checked={on} disabled={busy || lk} onChange={e => flip(a.id, e.target.checked)} data-appsent-app={a.id} aria-label={a.ar} />{a.ar}</label>; })}</div>
+  </div>);
+}
+
+/* v56.365 — قالب منشأة جديدة (المرحلة 2): تصدير دليل الحسابات والتصنيفات وسياسات الموارد البشرية إلى ملف، واستيراده في نسخة منشأة أخرى.
+   يظهر فقط عند تشغيل «منشآت المجموعة» أو في نسخة منشأة غير الرئيسية. الاستيراد إضافة فقط، بعد معاينة وتأكيد. */
+export const TPL_TITLE = 'قالب منشأة جديدة';
+export const tplCardOn = (org) => grpOn(org) || TENANT.id !== 'default';
+export function TplCard({ org, commitOrg, say }) {
+  const [sel, setSel] = useState(() => TPL_PARTS.map(p => p.id)); const [tpl, setTpl] = useState(null); const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  if (!tplCardOn(org)) return null;
+  const pick = (id, on) => setSel(s => on ? [...new Set([...s, id])] : s.filter(x => x !== id));
+  const ids = TPL_PARTS.map(p => p.id).filter(id => sel.includes(id));
+  const doExport = () => { if (!ids.length) return;
+    const t = tplBuild(org, ids, { ver: APP_VER, from: TENANT.id, at: today() });
+    rptDownload(new Blob([JSON.stringify(t, null, 1)], { type: 'application/json' }), 'mq-template-' + today() + '.json');
+    say('صُدّر القالب ✓ — افتحه من هذه البطاقة في نسخة المنشأة الأخرى'); };
+  const onFile = (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; setErr(''); setTpl(null); if (!f) return;
+    if (f.size > TPL_MAX_BYTES) { setErr('الملف أكبر من الحد المسموح (2 ميغابايت)'); return; }
+    f.text().then(txt => { const r = tplParse(txt); if (r.error) setErr(r.error); else setTpl(r.tpl); }).catch(() => setErr('تعذّرت قراءة الملف')); };
+  const tIds = tpl ? ids.filter(id => tpl.parts[id]) : [];
+  const plan = tpl ? tplPlan(org, tpl, tIds) : null;
+  const partAr = Object.fromEntries(TPL_PARTS.map(p => [p.id, p.ar]));
+  const doImport = async () => { if (busy || !plan || !plan.total) return; setBusy(true);
+    try { const ok = await commitOrg(d => tplPlan(d, tpl, tIds).apply(d), { actionType: 'update', targetType: 'system_settings', targetId: 'entityTemplate', title: 'استيراد «' + TPL_TITLE + '»', details: JSON.stringify({ from: tpl.from, ver: tpl.ver, at: tpl.at, parts: tIds, add: plan.total }) });
+      if (ok !== false) { say('استُورد القالب: أُضيف ' + plan.total + ' بندًا، ولم يُستبدل شيء موجود ✓'); setTpl(null); } }
+    finally { setBusy(false); } };
+  return (<div className="card" data-tplcard style={{ marginBottom: 12 }}>
+    <div className="card-h"><div className="card-t"><Copy size={15} color="var(--brass)" />{TPL_TITLE}</div></div>
+    <div style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9 }}>
+      لتبدأ المنشأة الجديدة بدليل الحسابات نفسه وبنود المصروف والتصنيفات وسياسات الموارد البشرية: صدّر القالب من هنا، ثم افتح الملف من هذه البطاقة في نسخة المنشأة الأخرى.
+      القالب لا يحمل اسم المنشأة ولا سجلها ولا رقمها الضريبي، ولا فروعًا ولا موظفين ولا مستخدمين ولا موردين ولا عملاء ولا أي قيد أو رصيد.
+      الاستيراد يضيف الناقص فقط، ولا يستبدل أو يحذف أي إعداد موجود.</div>
+    <div className="row" style={{ gap: 12, flexWrap: 'wrap', margin: '8px 0' }}>{TPL_PARTS.map(p => <label key={p.id} className="row" style={{ gap: 6, fontSize: 12.5 }}>
+      <input type="checkbox" checked={sel.includes(p.id)} onChange={e => pick(p.id, e.target.checked)} data-tpl-part={p.id} aria-label={p.ar} />{p.ar}</label>)}</div>
+    <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+      <button className="btn sm pri" disabled={!ids.length} onClick={doExport} data-tpl-export>تصدير القالب</button>
+      <label className="btn sm" style={{ cursor: 'pointer' }}>فتح قالب لاستيراده<input type="file" accept=".json,application/json" onChange={onFile} data-tpl-file style={{ display: 'none' }} /></label></div>
+    {err && <div data-tpl-err style={{ color: 'var(--rose)', fontSize: 12, marginTop: 6 }}>{err}</div>}
+    {plan && <div data-tpl-plan style={{ marginTop: 10 }}>
+      <div style={{ fontSize: 12, color: 'var(--dim)', marginBottom: 6 }}>قالب من المنشأة <b className="num" dir="ltr">{tpl.from || '—'}</b> بتاريخ <span className="num">{tpl.at || '—'}</span>. هذا ما سيحدث:</div>
+      <table className="tbl"><thead><tr><th>الجزء</th><th>الإعداد</th><th>يُضاف</th><th>موجود ويبقى كما هو</th></tr></thead>
+        <tbody>{plan.rows.filter(r => r.add || r.skip).map(r => <tr key={r.part + r.key}><td>{partAr[r.part]}</td><td>{TPL_KEY_AR[r.key] || r.key}</td><td className="num">{r.add}</td><td className="num">{r.skip}</td></tr>)}</tbody></table>
+      <div className="row" style={{ gap: 8, marginTop: 8 }}>
+        <button className="btn sm pri" disabled={busy || !plan.total} onClick={doImport} data-tpl-apply>{plan.total ? 'إضافة الناقص (' + plan.total + ')' : 'لا يوجد ما يُضاف'}</button>
+        <button className="btn sm" onClick={() => setTpl(null)} disabled={busy}>إلغاء</button></div></div>}
   </div>);
 }
