@@ -1,5 +1,7 @@
 # سجل آليات مُكتسَب ومقارنتها مع Odoo وSAP
 
+[المراجعة اللاحقة للعمليات الـ25 ونتائج 552 حالة على النسخة 7d7affff](FINANCIAL_RECHECK.md)
+
 يشمل السجل العمليات الخمس والعشرين الواردة في الدراسة. يصف كل بند ما شوهد في مُكتسَب عند [v56.345](https://github.com/altaifaloula-del/daily/tree/a61b58b66c3d6b96e97cd8cfb7385bf2ffad91d4)، ثم آلية Odoo 18 وما تشرحه مواد SAP، ثم قرارًا أو تجربة قبول. روابط Odoo تشير إلى فرع متحرك. لم يُشغّل النظامان الخارجيان ولم يُنشأ ربط حي بينهما.
 
 - [ملخص المسارات الثمانية](PROCESS_OVERVIEW.md) · [فهرس 265 ملف اختبار في الدراسة الأصلية](TEST_INDEX_345.csv)
@@ -54,7 +56,7 @@
 
 ### v56.360 · [طلب 529](https://github.com/altaifaloula-del/daily/pull/529)
 
-عند إعداد السجل كان الطلب مفتوحًا. نجح [الفحص الأمني](https://github.com/altaifaloula-del/daily/actions/runs/50204828139) و[بناء المعاينة](https://github.com/altaifaloula-del/daily/actions/runs/50204828359)، وكانت [بقية الفحوص](https://github.com/altaifaloula-del/daily/actions/runs/50204828352) جارية. لا يُفترض وصوله للإنتاج.
+هذه حالة النسخة 043c3cf0 قبل المتابعة. عند إعداد السجل كان الطلب مفتوحًا. نجح [الفحص الأمني](https://github.com/altaifaloula-del/daily/actions/runs/50204828139) و[بناء المعاينة](https://github.com/altaifaloula-del/daily/actions/runs/50204828359)، وكانت [بقية الفحوص](https://github.com/altaifaloula-del/daily/actions/runs/50204828352) جارية. لا يُفترض وصوله للإنتاج.
 
 [منطق المطابقة والمراجعة والقفل](https://github.com/altaifaloula-del/daily/blob/043c3cf00abc255780580a3caf7349f8f25ad471/operations-review.js) · [اختبارات الآليات](https://github.com/altaifaloula-del/daily/blob/043c3cf00abc255780580a3caf7349f8f25ad471/tests/operations-review-360.test.mjs) · [الحفظ ودفتر الأستاذ](https://github.com/altaifaloula-del/daily/blob/043c3cf00abc255780580a3caf7349f8f25ad471/App.jsx)
 
@@ -329,7 +331,7 @@
 
 **قرار أو اختبار قبول** — اختبر بصورة مستقلة الصرف للبيع والتحضير والهدر. ينبغي استبعاد المنتهي من المقترح القابل للاستهلاك وإبقاؤه في مسار إتلاف موثق. اختبر انتقال تاريخ الرياض عند منتصف الليل ووحدة مجهولة الصلاحية.
 
-**اختبارات مرتبطة وعدد الحالات الناجحة في كل ملف** — لم تُحدّد الدراسة اختبارًا مباشرًا للدفعات والصلاحية. يبقى سيناريو القبول مفتوحًا.
+**اختبارات مرتبطة وعدد الحالات الناجحة في كل ملف** — كشف الفحص اللاحق اختبارًا ضمن [المحاسبة](https://github.com/altaifaloula-del/daily/blob/7d7affff36ebd75b506c4baa771fed147f31472c/tests/accounting.test.mjs) كان يتوقع اقتراح المنتهي. عُدّل هذا التوقع وأضيفت [حالات مستقلة](https://github.com/altaifaloula-del/daily/blob/7d7affff36ebd75b506c4baa771fed147f31472c/tests/operations-audit.test.mjs). راجع M12 في المتابعة.
 
 **المتابعة** — لم يُربط بتعديل مستقل في الدفعتين. يلزم توثيق نتيجة سيناريو القبول أعلاه قبل إغلاقه.
 
