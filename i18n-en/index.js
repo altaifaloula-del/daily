@@ -193,6 +193,8 @@ import * as P362 from './b362-settings-hub.js';   // v56.362 شاشات الإع
 parts.push(P362);
 import * as bizAct from './b363-biz-act.js';   // v56.363 نشاط لكل فرع (b363)
 parts.push(bizAct);
+import * as entGroup from './b364-ent-group.js';   // v56.364 مجموعة المنشآت (b364)
+parts.push(entGroup);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;

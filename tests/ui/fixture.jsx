@@ -73,7 +73,7 @@ function Live() {
   // v56.0: الحفظ يبني على أحدث حالة (كما يقرأ writeOps أحدث نسخة سحابية) — كان يبني على نسخة الرسم الأخيرة فيمحو حفظٌ تالٍ في الدورة نفسها سابقَه
   const oRef = React.useRef(o); oRef.current = o; const setO2 = (v) => { oRef.current = typeof v === 'function' ? v(oRef.current) : v; setO(oRef.current); }; const [who, setWho] = React.useState(b || 'admin'); window.as = setWho;
   const [g, setG] = React.useState(org); window.curOrg = g; window.setOps = setO2; window.setOrg = setG;   // v39.0: حقن بيانات للاختبار
-  M.lypSetOn && M.lypSetOn(g); M.dhSetOn && M.dhSetOn(g);   // v56.312   // v56.37: كما في PlatformApp — مفتاح فصل أسماء الولاء
+  M.lypSetOn && M.lypSetOn(g); M.dhSetOn && M.dhSetOn(g); M.appsSetOn && M.appsSetOn(g);   // v56.364   // v56.312   // v56.37: كما في PlatformApp — مفتاح فصل أسماء الولاء
   M.icSetOn && M.icSetOn(g); M.pfSetOn && M.pfSetOn(g);   // v56.201/v56.206: كما في PlatformApp
   curSymSetOn(g); const csOn = curSymOn(g); React.useEffect(() => { domCur(csOn, isEn); }, [csOn]);   // v56.342 كما في PlatformApp
   const actW = M.actScopeOf(g, ME[who]) === 'retail' && !isEn(); React.useEffect(() => { domAct(actW); }, [actW]);   // v56.363 كما في PlatformApp

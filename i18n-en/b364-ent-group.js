@@ -1,0 +1,25 @@
+/* دفعة الترجمة b364 — v56.364: مجموعة المنشآت وتطبيقات لكل منشأة (org.grpCfg / org.appsOff، مطفأ افتراضيًا). */
+const EN_ = {
+  "منشآت المجموعة": "Group organizations",
+  "تطبيقات هذه المنشأة": "Apps in this organization",
+  "إظهارها في محدد المنشأة": "Show them in the organization switcher",
+  "المنشأة لا تُفتح إلا إن كانت مسجلة في سجل المنشآت. التسجيل يتم مرة واحدة عند إنشاء نسختها.": "An organization opens only if it is in the organization registry. It is registered once, when its copy is created.",
+  "تعديل «": "Edit “",
+  "حُفظت منشآت المجموعة — تظهر في محدد المنشأة أعلى الشاشة ✓": "Group organizations saved — they appear in the organization switcher at the top ✓",
+  "أُطفئت منشآت المجموعة — المحدد كما كان ✓": "Group organizations turned off — the switcher is as before ✓",
+  "تطبيق «": "app “",
+  "» في هذه المنشأة": "” in this organization",
+  "شُغّل": "Turned on",
+  "أُطفئ": "Turned off",
+  "» لكل المستخدمين في هذه المنشأة ✓": "” for all users in this organization ✓",
+  "كل التطبيقات تعمل": "All apps on",
+  "مطفأ ": "Off: ",
+  "حفظ القائمة": "Save list",
+  "تشغيل": "Turn on",
+  "إطفاء": "Turn off",
+  "رمز هذه المنشأة:": "This organization's code:",
+  "«الإعدادات والمستخدمون» لا يُطفأ.": "“Settings & Users” cannot be turned off.",
+  "التطبيق المطفأ يختفي من الرئيسية ومركز التطبيقات لكل المستخدمين في هذه المنشأة فقط، مهما كان دورهم. بياناته لا تُحذف، وتشغيله يعيده كما كان.": "A turned-off app disappears from Home and the Apps Center for all users in this organization only, whatever their role. Its data is not deleted, and turning it on restores it.",
+  "كل منشأة (سجل تجاري ورقم ضريبي) لها نسخة مستقلة من المنصة: دفاترها ورواتبها وإعداداتها ومستخدموها. اكتب هنا المنشآت الشقيقة لتظهر في قائمة المنشأة أعلى الشاشة على أي جهاز. الانتقال يفتح المنشأة الأخرى بدخول مستقل، ولا تنتقل أي بيانات بين المنشآت. سطر لكل منشأة: رمزها ثم اسمها (حتى": "Each organization (commercial registration and VAT number) has its own copy of the platform: its books, payroll, settings and users. List sister organizations here so they appear in the organization menu at the top on any device. Switching opens the other organization with a separate sign-in, and no data moves between organizations. One line per organization: its code, then its name (up to",
+};
+export default EN_;
