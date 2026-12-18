@@ -7,7 +7,7 @@ import { LAUNCH_APPS, APP_VER, rptDownload, today, buildAccounting } from '../..
 import { coaClashes } from '../../coa-core.js';
 import { TENANT } from '../../tenant.js';
 import { grpOf, grpOn, grpParse, grpText, appsOffOf, APPS_LOCKED, GRP_TITLE, APPS_TITLE, GRP_MAX } from '../../ent-group.js';
-import { TPL_PARTS, TPL_KEY_AR, TPL_MAX_BYTES, tplBuild, tplParse, tplPlan } from '../../tpl-core.js';   // v56.365 قالب منشأة جديدة
+import { TPL_PARTS, TPL_KEY_AR, TPL_MAX_BYTES, tplBuild, tplParse, tplPlan, tplHistoryIds } from '../../tpl-core.js';   // v56.365 قالب منشأة جديدة
 
 export function GroupCard({ org, commitOrg, say }) {
   const g = grpOf(org); const [txt, setTxt] = useState(grpText(g.list)); const [busy, setBusy] = useState(false);
@@ -56,7 +56,7 @@ export function AppsEntCard({ org, commitOrg, say }) {
 export const TPL_TITLE = 'قالب منشأة جديدة';
 export const tplCardOn = (org) => grpOn(org);   // مطفأ افتراضيًا: يظهر بعد تشغيل «منشآت المجموعة» فقط
 const TPL_CTX = { accounts: (o) => { try { return buildAccounting(o, {}).accounts; } catch { return []; } }, clashes: coaClashes };
-export function TplCard({ org, commitOrg, say }) {
+export function TplCard({ org, ops, commitOrg, say }) {
   const [sel, setSel] = useState(() => TPL_PARTS.map(p => p.id)); const [tpl, setTpl] = useState(null); const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   if (!tplCardOn(org)) return null;
@@ -70,18 +70,20 @@ export function TplCard({ org, commitOrg, say }) {
     if (f.size > TPL_MAX_BYTES) { setErr('الملف أكبر من الحد المسموح (2 ميغابايت)'); return; }
     f.text().then(txt => { const r = tplParse(txt); if (r.error) setErr(r.error); else setTpl(r.tpl); }).catch(() => setErr('تعذّرت قراءة الملف')); };
   const tIds = tpl ? ids.filter(id => tpl.parts[id]) : [];
-  const plan = tpl ? tplPlan(org, tpl, tIds, TPL_CTX) : null;
+  const hist = tpl ? (() => { let codes = []; try { codes = buildAccounting(org, ops || {}).unknownCodes || []; } catch { codes = []; } return { histIds: tplHistoryIds(ops || {}), histCodes: new Set(codes.map(String)) }; })() : null;
+  const ctxOf = () => ({ ...TPL_CTX, ...(hist || {}) });
+  const plan = tpl ? tplPlan(org, tpl, tIds, ctxOf()) : null;
   const partAr = Object.fromEntries(TPL_PARTS.map(p => [p.id, p.ar]));
   const doImport = async () => { if (busy || !plan || !plan.total) return; setBusy(true);
-    try { const ok = await commitOrg(d => tplPlan(d, tpl, tIds, TPL_CTX).apply(d), { actionType: 'update', targetType: 'system_settings', targetId: 'entityTemplate', title: 'استيراد «' + TPL_TITLE + '»', details: JSON.stringify({ from: tpl.from, ver: tpl.ver, at: tpl.at, parts: tIds, add: plan.total, codes: plan.added.slice(0, 80) }).slice(0, 1500) });
-      if (ok !== false) { say('استُورد القالب: أُضيف ' + plan.total + ' بندًا، ولم يُستبدل شيء موجود ✓'); setTpl(null); } }
+    try { const ok = await commitOrg(d => tplPlan(d, tpl, tIds, ctxOf()).apply(d), { actionType: 'update', targetType: 'system_settings', targetId: 'entityTemplate', title: 'استيراد «' + TPL_TITLE + '»', details: JSON.stringify({ from: tpl.from, ver: tpl.ver, at: tpl.at, parts: tIds, add: plan.total, codes: plan.added.slice(0, 80) }).slice(0, 1500) });
+      if (ok !== false) { say('استُورد القالب: أُضيف ' + plan.total + ' بندًا، ولم يُستبدل شيء موجود ✓' + (plan.rows.some(r => r.key === 'deliveryApps' && r.add) ? ' — أدخل عمولة كل تطبيق توصيل مضاف' : '')); setTpl(null); } }
     finally { setBusy(false); } };
   return (<div className="card" data-tplcard style={{ marginBottom: 12 }}>
     <div className="card-h"><div className="card-t"><Copy size={15} color="var(--brass)" />{TPL_TITLE}</div></div>
     <div style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9 }}>
       لتبدأ المنشأة الجديدة بالرموز نفسها: صدّر القالب من هنا، ثم افتحه من هذه البطاقة في نسخة المنشأة الأخرى.
       ينقل التعريفات فقط: الحسابات المضافة وتصنيفها، بنود المصروف، التصنيفات، تطبيقات التوصيل (بلا عمولات)، الأقسام والوظائف.
-      لا ينقل السياسات ولا مفاتيح التشغيل (الدليل المتقدم، نهاية الخدمة، الإجازات، الدوام، الترقيم)، ولا بيانات المنشأة ولا فروعًا ولا موظفين ولا مستخدمين ولا موردين ولا عملاء ولا أي قيد أو رصيد.
+      أوصاف الوظائف تُنقل كما كُتبت. لا ينقل السياسات ولا مفاتيح التشغيل (الدليل المتقدم، نهاية الخدمة، الإجازات، الدوام، الترقيم)، ولا بيانات المنشأة ولا فروعًا ولا موظفين ولا مستخدمين ولا موردين ولا عملاء ولا أي قيد أو رصيد.
       الاستيراد يضيف الناقص فقط، ولا يستبدل أو يحذف شيئًا، وما يتعارض مع هذه المنشأة يُعرض ولا يُستورد.</div>
     <div className="row" style={{ gap: 12, flexWrap: 'wrap', margin: '8px 0' }}>{TPL_PARTS.map(p => <label key={p.id} className="row" style={{ gap: 6, fontSize: 12.5 }}>
       <input type="checkbox" checked={sel.includes(p.id)} onChange={e => pick(p.id, e.target.checked)} data-tpl-part={p.id} aria-label={p.ar} />{p.ar}</label>)}</div>

@@ -307,7 +307,7 @@ export function Admin({ org, ops, me, commit, commitOrg, say, setTab: setAppTab,
       {tab === 'home' && hub && <SettingsHome tabs={admTabs} setAdminTab={setTab} org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} setTab={setAppTab} openAcctView={openAcctView} openInvView={openInvView} />}
       {tab === 'maint' && <SystemMaintenance org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} />}
       {tab === 'system' && <GroupCard org={org} commitOrg={commitOrg} say={say} />}
-      {tab === 'system' && <TplCard org={org} commitOrg={commitOrg} say={say} />}   {/* v56.365 قالب منشأة جديدة — يظهر مع منشآت المجموعة فقط */}
+      {tab === 'system' && <TplCard org={org} ops={ops} commitOrg={commitOrg} say={say} />}   {/* v56.365 قالب منشأة جديدة — يظهر مع منشآت المجموعة فقط */}
       {tab === 'system' && <SystemPanel org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} />}
       {tab === 'perms' && (() => {
         const roleIds = ['system_admin', 'general_management', 'head_office', 'finance_department', 'cost_controller', 'regional_manager', 'branch_manager', 'cashier'];

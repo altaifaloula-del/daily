@@ -28,7 +28,7 @@ const KINDS = ['asset', 'liab', 'equity', 'rev', 'exp'];
 const CODE_RX = /^[0-9A-Za-z-]{2,12}$/;
 const ID_RX = /^[0-9A-Za-z_-]{1,60}$/;
 const CLS_OK = { accCls: ['pur', 'exp', 'asset'], costClass: ['fixed', 'variable'] };
-const str = (v, n = 200) => typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, n) : '';
+const str = (v, n = 200) => typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, n) : '';   // ومحارف الاتجاه الخفية
 
 /* قائمة سماح لكل مفتاح: دالة تعيد عنصرًا نظيفًا أو null (يُسقط) */
 const ITEM = {
@@ -81,8 +81,17 @@ export function tplParse(text) {
   return { tpl: { kind: TPL_KIND, v: TPL_V, ver: str(j.ver, 20), from: str(j.from, 40), at: str(j.at, 30), parts } };
 }
 
+/** المعرّفات المذكورة في الحركات السابقة (appId/categoryId في أي مستوى حتى العمق 5) — بند أو تطبيق حُذف من الإعداد وبقيت حركاته
+ *  لا يُعاد بمعرّفه، حتى لا تنتقل حركاته القديمة من 1399/5199 إلى رمز جديد بلا قيد. دالة نقية */
+export function tplHistoryIds(ops) { const ids = new Set(); let n = 0;
+  const walk = (v, d) => { if (!v || typeof v !== 'object' || d > 5 || n > 2e6) return; n++;
+    if (Array.isArray(v)) { v.forEach(x => walk(x, d + 1)); return; }
+    for (const k of Object.keys(v)) { const x = v[k]; if ((k === 'appId' || k === 'categoryId') && (typeof x === 'string' || typeof x === 'number')) ids.add(String(x)); else if (x && typeof x === 'object') walk(x, d + 1); } };
+  walk(ops, 0); return ids; }
+
 /**
  * خطة الاستيراد (إضافة فقط) — دالة نقية. ctx = { accounts(org) → [{code,name,kind,custom}], clashes(org, accounts) → Map }
+ * histIds: معرّفات في الحركات السابقة، histCodes: رموز في قيود سابقة غير معرّفة في الدليل (unknownCodes) — كلاهما تعارض.
  * (في الواجهة: buildAccounting(o,{}).accounts وcoaClashes). يعيد
  * { rows:[{part,key,add,same,conflict}], conflicts:[{key,id,why}], added:[رموز], blocked, total, apply(d) }
  */
@@ -92,6 +101,7 @@ export function tplPlan(org, tpl, partIds, ctx = {}) {
   const usedCodes = new Set(accs.map(a => String(a.code)));
   const bankRefs = new Set((o.branches || []).map(b => b && b.bankAcc).filter(Boolean).map(String));
   const custIx = new Map((o.customAccounts || []).filter(c => c && c.code != null).map(c => [String(c.code), c]));
+  const histIds = ctx.histIds || new Set(), histCodes = ctx.histCodes || new Set();
   const rows = [], conflicts = [], patch = {}, addedCodes = new Set();
   const srcOf = (k) => { for (const id of ids) if (PART_IX.get(id).keys.includes(k) && hasOwn(tpl.parts[id], k)) return { part: id, v: tpl.parts[id][k] || [] }; return null; };
   const row = (part, key) => { const r = { part, key, add: 0, same: 0, conflict: 0 }; rows.push(r); return r; };
@@ -104,6 +114,7 @@ export function tplPlan(org, tpl, partIds, ctx = {}) {
       if (cur) { if ((cur.kind || 'exp') === a.kind && String(cur.name || '').trim() === a.name) r.same++; else clash(r, 'customAccounts', c, 'الرمز موجود هنا باسم أو نوع مختلف: «' + str(cur.name, 60) + '»'); return; }
       if (sysCode.has(c)) { clash(r, 'customAccounts', c, 'الرمز تستعمله المنصة هنا: «' + str(sysCode.get(c).name, 60) + '»'); return; }
       if (bankRefs.has(c)) { clash(r, 'customAccounts', c, 'الرمز مربوط ببنك فرع هنا'); return; }
+      if (histCodes.has(c)) { clash(r, 'customAccounts', c, 'الرمز في قيود سابقة هنا بلا تعريف — يُعرَّف يدويًا بقرار'); return; }
       if (addedCodes.has(c)) return;
       add.push(a); addedCodes.add(c); r.add++; });
     if (add.length) patch.customAccounts = { by: 'code', add }; }
@@ -111,7 +122,8 @@ export function tplPlan(org, tpl, partIds, ctx = {}) {
   [['expenseCats', catAccCode], ['deliveryApps', appAccCode]].forEach(([k, codeAt]) => { const s = srcOf(k); if (!s) return; const r = row(s.part, k); const add = [];
     const curIx = new Map((o[k] || []).map((x, i) => [x && x.id, codeAt(x, i)]));
     s.v.forEach(x => { if (curIx.has(x.id)) { const tc = curIx.get(x.id); if (tc === x.acc) r.same++; else clash(r, k, x.n, 'موجود هنا برمز ' + tc + ' بدل ' + x.acc); return; }
-      if (usedCodes.has(x.acc) || addedCodes.has(x.acc)) { clash(r, k, x.n, 'الرمز ' + x.acc + ' مستعمل هنا'); return; }
+      if (histIds.has(String(x.id))) { clash(r, k, x.n, 'له حركات سابقة هنا وقد حُذف من الإعداد — يُعاد يدويًا بقرار'); return; }
+      if (usedCodes.has(x.acc) || addedCodes.has(x.acc) || histCodes.has(x.acc)) { clash(r, k, x.n, 'الرمز ' + x.acc + ' مستعمل هنا'); return; }
       add.push(x); addedCodes.add(x.acc); r.add++; });
     if (add.length) patch[k] = { by: 'id', add, freeze: k }; });
   // ٣) تعريفات بلا رموز: تُضاف بمعرّفها إن لم تكن موجودة

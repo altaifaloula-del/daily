@@ -1,6 +1,6 @@
 // v56.365 — قالب منشأة جديدة (tpl-core.js) — دوال نقية: قائمة سماح بالحقول، رموز ثابتة، إضافة فقط، تعارضات ظاهرة
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { tplBuild, tplParse, tplPlan, tplClean, TPL_KIND, TPL_PARTS, TPL_KEY_AR, TPL_MAX_BYTES } from '../tpl-core.js';
+import { tplBuild, tplParse, tplPlan, tplClean, tplHistoryIds, TPL_KIND, TPL_PARTS, TPL_KEY_AR, TPL_MAX_BYTES } from '../tpl-core.js';
 import { coaClashes } from '../coa-core.js';
 
 const SRC = {
@@ -106,3 +106,20 @@ test('الاستيراد مرتين لا يكرر شيئًا', () => {
 });
 
 test('لكل إعداد في القالب اسم عربي', () => { TPL_PARTS.flatMap(p => p.keys).forEach(k => assert.ok(TPL_KEY_AR[k], k)); });
+
+test('بند أو تطبيق محذوف له حركات سابقة، ورمز في قيود سابقة بلا تعريف ← تعارض لا يُستورد', () => {
+  const ops = { closings: [{ id: 'c1', apps: [{ appId: 'jahez', amount: 1000 }], expenses: [{ categoryId: 'c9', amount: 50 }] }] };
+  const ids = tplHistoryIds(ops); assert.deepEqual([...ids].sort(), ['c9', 'jahez']);
+  const t = tplParse(JSON.stringify(tplBuild(SRC, ALL))).tpl;
+  const plan = tplPlan({ deliveryApps: [], expenseCats: [] }, t, ALL, { ...CTX, histIds: ids, histCodes: new Set(['1205']) });
+  const row = (k) => plan.rows.find(r => r.key === k);
+  assert.equal(row('deliveryApps').add, 0); assert.equal(row('deliveryApps').conflict, 1);
+  assert.deepEqual([row('expenseCats').add, row('expenseCats').conflict], [1, 1], 'ec1 يضاف، c9 له حركات');
+  assert.ok(plan.conflicts.some(c => c.id === '1205' && /قيود سابقة/.test(c.why)));
+  assert.ok(!plan.apply({}).customAccounts.some(a => a.code === '1205'));
+});
+
+test('محارف الاتجاه الخفية تُحذف من الأسماء', () => {
+  const r = tplParse(JSON.stringify({ kind: TPL_KIND, v: 1, parts: { hr: { departments: [{ id: 'd', name: 'أ\u202eب' }] } } }));
+  assert.equal(r.tpl.parts.hr.departments[0].name, 'أ ب');
+});
