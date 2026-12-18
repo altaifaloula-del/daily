@@ -1,9 +1,9 @@
 /* v56.364 — مجموعة المنشآت (طلب المالك 2026-12-18، «نسخة مستقلة لكل منشأة»): بطاقتان، كلتاهما مطفأة افتراضيًا ولا تغيّر أي رقم.
    GroupCard  → org.grpCfg { on, list } — المنشآت الشقيقة في محدد المنشأة أعلى الشاشة على أي جهاز.
    AppsEntCard → org.appsOff [appId]     — إطفاء تطبيقات كاملة في هذه المنشأة لكل المستخدمين (عرض فقط). */
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Building2, Grid3x3, Copy } from 'lucide-react';
-import { LAUNCH_APPS, APP_VER, rptDownload, today, buildAccounting } from '../../App.jsx';
+import { LAUNCH_APPS, APP_VER, rptDownload, today, buildAccounting, acctRefs } from '../../App.jsx';
 import { coaClashes } from '../../coa-core.js';
 import { TENANT } from '../../tenant.js';
 import { grpOf, grpOn, grpParse, grpText, appsOffOf, APPS_LOCKED, GRP_TITLE, APPS_TITLE, GRP_MAX } from '../../ent-group.js';
@@ -59,6 +59,11 @@ const TPL_CTX = { accounts: (o) => { try { return buildAccounting(o, {}).account
 export function TplCard({ org, ops, commitOrg, say }) {
   const [sel, setSel] = useState(() => TPL_PARTS.map(p => p.id)); const [tpl, setTpl] = useState(null); const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  // سجل المنشأة الهدف: معرّفات البنود/التطبيقات في الإغلاقات، والرموز غير المعرّفة في القيود، ومواضع استعمال كل رمز — تُحسب مرة لكل قالب
+  const hist = useMemo(() => { if (!tpl) return null; try {
+      const codes = buildAccounting(org, ops || {}).unknownCodes || []; const memo = new Map();
+      return { histIds: tplHistoryIds(ops || {}), histCodes: new Set(codes.map(String)), refs: (c) => { if (!memo.has(c)) memo.set(c, acctRefs(org, ops || {}, c)); return memo.get(c); } };
+    } catch { return { histErr: true }; } }, [tpl, org, ops]);
   if (!tplCardOn(org)) return null;
   const pick = (id, on) => setSel(s => on ? [...new Set([...s, id])] : s.filter(x => x !== id));
   const ids = TPL_PARTS.map(p => p.id).filter(id => sel.includes(id));
@@ -70,8 +75,7 @@ export function TplCard({ org, ops, commitOrg, say }) {
     if (f.size > TPL_MAX_BYTES) { setErr('الملف أكبر من الحد المسموح (2 ميغابايت)'); return; }
     f.text().then(txt => { const r = tplParse(txt); if (r.error) setErr(r.error); else setTpl(r.tpl); }).catch(() => setErr('تعذّرت قراءة الملف')); };
   const tIds = tpl ? ids.filter(id => tpl.parts[id]) : [];
-  const hist = tpl ? (() => { let codes = []; try { codes = buildAccounting(org, ops || {}).unknownCodes || []; } catch { codes = []; } return { histIds: tplHistoryIds(ops || {}), histCodes: new Set(codes.map(String)) }; })() : null;
-  const ctxOf = () => ({ ...TPL_CTX, ...(hist || {}) });
+  const ctxOf = () => ({ ...TPL_CTX, ...(hist || {}) });   // داخل commitOrg تُعاد الخطة على أحدث مستند بالسجل نفسه
   const plan = tpl ? tplPlan(org, tpl, tIds, ctxOf()) : null;
   const partAr = Object.fromEntries(TPL_PARTS.map(p => [p.id, p.ar]));
   const doImport = async () => { if (busy || !plan || !plan.total) return; setBusy(true);

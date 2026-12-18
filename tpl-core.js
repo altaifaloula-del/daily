@@ -81,17 +81,18 @@ export function tplParse(text) {
   return { tpl: { kind: TPL_KIND, v: TPL_V, ver: str(j.ver, 20), from: str(j.from, 40), at: str(j.at, 30), parts } };
 }
 
-/** المعرّفات المذكورة في الحركات السابقة (appId/categoryId في أي مستوى حتى العمق 5) — بند أو تطبيق حُذف من الإعداد وبقيت حركاته
- *  لا يُعاد بمعرّفه، حتى لا تنتقل حركاته القديمة من 1399/5199 إلى رمز جديد بلا قيد. دالة نقية */
-export function tplHistoryIds(ops) { const ids = new Set(); let n = 0;
-  const walk = (v, d) => { if (!v || typeof v !== 'object' || d > 5 || n > 2e6) return; n++;
+/** المعرّفات المذكورة في الحركات السابقة التي يوجّهها الدفتر بالمعرّف (الإغلاقات: deliverySales[].appId وexpenses[].categoryId، وتسويات التطبيقات)
+ *  — بند أو تطبيق حُذف من الإعداد وبقيت حركاته لا يُعاد بمعرّفه، حتى لا تنتقل حركاته القديمة من 1399/5199 إلى رمز جديد بلا قيد. دالة نقية بلا سقف عدد */
+export function tplHistoryIds(ops) { const ids = new Set();
+  const walk = (v, d) => { if (!v || typeof v !== 'object' || d > 6) return;
     if (Array.isArray(v)) { v.forEach(x => walk(x, d + 1)); return; }
     for (const k of Object.keys(v)) { const x = v[k]; if ((k === 'appId' || k === 'categoryId') && (typeof x === 'string' || typeof x === 'number')) ids.add(String(x)); else if (x && typeof x === 'object') walk(x, d + 1); } };
-  walk(ops, 0); return ids; }
+  walk((ops && ops.closings) || [], 0); walk((ops && ops.appSettlements) || [], 0); return ids; }
 
 /**
  * خطة الاستيراد (إضافة فقط) — دالة نقية. ctx = { accounts(org) → [{code,name,kind,custom}], clashes(org, accounts) → Map }
- * histIds: معرّفات في الحركات السابقة، histCodes: رموز في قيود سابقة غير معرّفة في الدليل (unknownCodes) — كلاهما تعارض.
+ * histIds: معرّفات في الحركات السابقة، histCodes: رموز في قيود سابقة غير معرّفة في الدليل (unknownCodes)، refs(code) → مواضع استعمال الرمز
+ * في المستندات (acctRefs) — كلها تعارض. histErr: تعذّر فحص السجل ← يوقف الاستيراد (لا يُفتح عند الشك).
  * (في الواجهة: buildAccounting(o,{}).accounts وcoaClashes). يعيد
  * { rows:[{part,key,add,same,conflict}], conflicts:[{key,id,why}], added:[رموز], blocked, total, apply(d) }
  */
@@ -102,6 +103,7 @@ export function tplPlan(org, tpl, partIds, ctx = {}) {
   const bankRefs = new Set((o.branches || []).map(b => b && b.bankAcc).filter(Boolean).map(String));
   const custIx = new Map((o.customAccounts || []).filter(c => c && c.code != null).map(c => [String(c.code), c]));
   const histIds = ctx.histIds || new Set(), histCodes = ctx.histCodes || new Set();
+  const inDocs = (c) => { if (histCodes.has(c)) return true; if (!ctx.refs) return false; try { return (ctx.refs(c) || []).length > 0; } catch { return true; } };
   const rows = [], conflicts = [], patch = {}, addedCodes = new Set();
   const srcOf = (k) => { for (const id of ids) if (PART_IX.get(id).keys.includes(k) && hasOwn(tpl.parts[id], k)) return { part: id, v: tpl.parts[id][k] || [] }; return null; };
   const row = (part, key) => { const r = { part, key, add: 0, same: 0, conflict: 0 }; rows.push(r); return r; };
@@ -114,7 +116,7 @@ export function tplPlan(org, tpl, partIds, ctx = {}) {
       if (cur) { if ((cur.kind || 'exp') === a.kind && String(cur.name || '').trim() === a.name) r.same++; else clash(r, 'customAccounts', c, 'الرمز موجود هنا باسم أو نوع مختلف: «' + str(cur.name, 60) + '»'); return; }
       if (sysCode.has(c)) { clash(r, 'customAccounts', c, 'الرمز تستعمله المنصة هنا: «' + str(sysCode.get(c).name, 60) + '»'); return; }
       if (bankRefs.has(c)) { clash(r, 'customAccounts', c, 'الرمز مربوط ببنك فرع هنا'); return; }
-      if (histCodes.has(c)) { clash(r, 'customAccounts', c, 'الرمز في قيود سابقة هنا بلا تعريف — يُعرَّف يدويًا بقرار'); return; }
+      if (inDocs(c)) { clash(r, 'customAccounts', c, 'الرمز مذكور في مستندات أو قيود سابقة هنا — يُعرَّف يدويًا بقرار'); return; }
       if (addedCodes.has(c)) return;
       add.push(a); addedCodes.add(c); r.add++; });
     if (add.length) patch.customAccounts = { by: 'code', add }; }
@@ -123,7 +125,7 @@ export function tplPlan(org, tpl, partIds, ctx = {}) {
     const curIx = new Map((o[k] || []).map((x, i) => [x && x.id, codeAt(x, i)]));
     s.v.forEach(x => { if (curIx.has(x.id)) { const tc = curIx.get(x.id); if (tc === x.acc) r.same++; else clash(r, k, x.n, 'موجود هنا برمز ' + tc + ' بدل ' + x.acc); return; }
       if (histIds.has(String(x.id))) { clash(r, k, x.n, 'له حركات سابقة هنا وقد حُذف من الإعداد — يُعاد يدويًا بقرار'); return; }
-      if (usedCodes.has(x.acc) || addedCodes.has(x.acc) || histCodes.has(x.acc)) { clash(r, k, x.n, 'الرمز ' + x.acc + ' مستعمل هنا'); return; }
+      if (usedCodes.has(x.acc) || addedCodes.has(x.acc) || inDocs(x.acc)) { clash(r, k, x.n, 'الرمز ' + x.acc + ' مستعمل هنا'); return; }
       add.push(x); addedCodes.add(x.acc); r.add++; });
     if (add.length) patch[k] = { by: 'id', add, freeze: k }; });
   // ٣) تعريفات بلا رموز: تُضاف بمعرّفها إن لم تكن موجودة
@@ -146,8 +148,8 @@ export function tplPlan(org, tpl, partIds, ctx = {}) {
     });
     return n; };
   // ٥) فحص الرموز على النتيجة: أي تعارض جديد يوقف الاستيراد كله (الحارس المركزي سيرفضه أصلًا)
-  let blocked = '';
-  if (ctx.accounts && ctx.clashes && Object.keys(patch).length) { try {
+  let blocked = ctx.histErr ? 'تعذّر فحص الحركات السابقة' : '';
+  if (!blocked && ctx.accounts && ctx.clashes && Object.keys(patch).length) { try {
     const before = ctx.clashes(o, accs); const next = apply(o); const after = ctx.clashes(next, ctx.accounts(next) || []);
     for (const [c, pair] of after) if (!before.has(c)) { blocked = 'الرمز ' + c + ' سيجمع حسابين: «' + str(pair[0], 60) + '» و«' + str(pair[1], 60) + '»'; break; }
   } catch { blocked = 'تعذّر فحص الرموز'; } }

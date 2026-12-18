@@ -108,18 +108,29 @@ test('الاستيراد مرتين لا يكرر شيئًا', () => {
 test('لكل إعداد في القالب اسم عربي', () => { TPL_PARTS.flatMap(p => p.keys).forEach(k => assert.ok(TPL_KEY_AR[k], k)); });
 
 test('بند أو تطبيق محذوف له حركات سابقة، ورمز في قيود سابقة بلا تعريف ← تعارض لا يُستورد', () => {
-  const ops = { closings: [{ id: 'c1', apps: [{ appId: 'jahez', amount: 1000 }], expenses: [{ categoryId: 'c9', amount: 50 }] }] };
-  const ids = tplHistoryIds(ops); assert.deepEqual([...ids].sort(), ['c9', 'jahez']);
+  const ops = { closings: [{ id: 'c1', deliverySales: [{ appId: 'jahez', amount: 1000 }], expenses: [{ categoryId: 'c9', amount: 50 }] }], appSettlements: [{ appId: 'keeta' }], posOrders: [{ appId: 'zz' }] };
+  const ids = tplHistoryIds(ops); assert.deepEqual([...ids].sort(), ['c9', 'jahez', 'keeta'], 'الإغلاقات والتسويات فقط');
   const t = tplParse(JSON.stringify(tplBuild(SRC, ALL))).tpl;
   const plan = tplPlan({ deliveryApps: [], expenseCats: [] }, t, ALL, { ...CTX, histIds: ids, histCodes: new Set(['1205']) });
   const row = (k) => plan.rows.find(r => r.key === k);
   assert.equal(row('deliveryApps').add, 0); assert.equal(row('deliveryApps').conflict, 1);
   assert.deepEqual([row('expenseCats').add, row('expenseCats').conflict], [1, 1], 'ec1 يضاف، c9 له حركات');
-  assert.ok(plan.conflicts.some(c => c.id === '1205' && /قيود سابقة/.test(c.why)));
+  assert.ok(plan.conflicts.some(c => c.id === '1205' && /مستندات أو قيود سابقة/.test(c.why)));
   assert.ok(!plan.apply({}).customAccounts.some(a => a.code === '1205'));
 });
 
 test('محارف الاتجاه الخفية تُحذف من الأسماء', () => {
   const r = tplParse(JSON.stringify({ kind: TPL_KIND, v: 1, parts: { hr: { departments: [{ id: 'd', name: 'أ\u202eب' }] } } }));
   assert.equal(r.tpl.parts.hr.departments[0].name, 'أ ب');
+});
+
+test('رمز مذكور في مستند سابق (فاتورة برمز حساب محذوف) ← تعارض؛ وتعذّر فحص السجل يوقف الاستيراد', () => {
+  const t = { parts: { coa: { customAccounts: [{ code: '6120', name: 'إيجار', kind: 'exp' }, { code: '6121', name: 'كهرباء', kind: 'exp' }] } } };
+  const refs = (c) => c === '6120' ? ['فواتير الموردين'] : [];
+  const plan = tplPlan({}, t, ['coa'], { ...CTX, refs });
+  assert.deepEqual(plan.added, ['6121']); assert.equal(plan.conflicts[0].id, '6120');
+  const bad = tplPlan({}, t, ['coa'], { ...CTX, refs: () => { throw new Error('x'); } });
+  assert.equal(bad.total, 0, 'الشك = تعارض');
+  const err = tplPlan({}, t, ['coa'], { ...CTX, histErr: true });
+  assert.match(err.blocked, /تعذّر فحص الحركات/); assert.deepEqual(err.apply({ a: 1 }), { a: 1 });
 });
