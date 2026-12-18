@@ -18,10 +18,10 @@ function fixture(n = 1) {
     return { id:'p'+k, supplierId:'s', lines:[line], grns:[{id:'r'+k, branchId:'a', status:'done',
       lines:[{...line, li:0}], qc:{lines:[{acc:3}]}, invoiceId:'i'}] };
   });
-  return {purchaseOrders, invoices:[{id:'i', supplierId:'s', branchId:'a', poId:'p0',
+  return {purchaseOrders, invoices:[{id:'i', supplierId:'s', branchId:'a', poId:'p0', amount:42*n, poNet:36*n,
     ...(n > 1 ? {poIds:purchaseOrders.map(p=>p.id)} : {}),
     grnRefs:purchaseOrders.map(p=>p.grns[0].id),
-    lines:purchaseOrders.map(p=>({itemId:'item',grnRef:p.grns[0].id,grnLine:0,qty:6,price:14,poPrice:12,net:42}))}]};
+    lines:purchaseOrders.map(p=>({itemId:'item',grnRef:p.grns[0].id,grnLine:0,qty:6,price:14,poPrice:12,net:42,poNet:36,unitCost:7}))}]};
 }
 
 test('accepted quantities, unit conversion, merged receipts and legacy pending lines', () => {

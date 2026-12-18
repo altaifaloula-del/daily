@@ -1,4 +1,4 @@
-import { unmatchedPurchase, withOpsLock } from './operations-review.js';
+import { unmatchedPurchase, withOpsLock, expiredConsumption, riyadhDay } from './operations-review.js';
 import { freightShares, freightMatches } from './freight-allocation.js';
 import { mqSymbolShapes, mqPoints } from './brand-geom.js';   // v56.0 (إعادة التسمية) هندسة رمز مُكتسَب (البوصلة)
 import { alFetchCore, alSetFetcher, alFeedSet, alCacheClear, actLogOn } from './act-log.js';   // v56.316 سجل النشاط لكل مستند (org.actLog.sales، مُفعّل افتراضيًا منذ v56.322)
@@ -7160,6 +7160,9 @@ function PlatformApp() {
       // v56.76 قرار المالك (ب): إلغاء/حذف عنصر مخزون معتمد أو مرحّل للمدير والمركز فقط (كما قواعد ops_rec)
       if (opsrVoidBlock(meNow.current && meNow.current.role, latest, next).length) { lastWriteErr.current = 'opsrvoid'; return false; }
       // v56.78 قرار المالك (O2): إلغاء توريد مستلم/أمر صرف مرحّل/وردية مغلقة للمالك والمالية والإدارة العليا — والنسخ مفعّل فقط
+      if (expiredConsumption(latest, next, () => expiryLots(orgNow.current, latest), riyadhDay(), MAIN_WH)) {
+        lastWriteErr.current = 'expiredLot'; return false;
+      }
       if (unmatchedPurchase(latest, next)) { lastWriteErr.current = 'match'; return false; }
       if (opstVoidBlock(orgNow.current, meNow.current && meNow.current.role, latest, next).length) { lastWriteErr.current = 'opstvoid'; return false; }
       // v56.79 قرار المالك (O1): لا تعديل ولا حذف لسجل مالي ثابت أو ملغى — الإلغاء/العكس فقط (والمفتاح مفعّل فقط)
@@ -7295,6 +7298,7 @@ function PlatformApp() {
     if (!ok) {
       // v27.1: رسالة تُسمّي السبب — رفض صلاحيات الخادم (عضوية الحساب لا تحمل فرعه) يختلف تمامًا عن انقطاع الشبكة
       const k = lastWriteErr.current;
+      if (k === 'expiredLot') { say('توجد دفعة منتهية. راجع المخزون وسجّل الإتلاف قبل الصرف', 'no'); return false; }
       if (k === 'partial') { say('حُفظ جزء من العملية. حدّث البيانات وراجع الفروع قبل تكرارها', 'no'); return false; }
       if (k === 'match') { say('تعذرت مطابقة الأمر والاستلام والفاتورة. راجع البنود والكميات والفرع', 'no'); return false; }
       if (k === 'dup') say('لم يُحفظ — ' + (/^(سند|قيد|سلفة|صرف) مطابق/.test(lastDupMsg.current) ? '' : 'فاتورة مكررة: ') + lastDupMsg.current, 'no');
@@ -16021,12 +16025,14 @@ const projNextCode = (org) => { let mx = 0; ((org && org.projects) || []).forEac
 /* v47.3 FEFO عند الصرف: يوزّع الكمية على دفعات المستودع الأقرب انتهاءً أولًا (lots من expiryLots لنفس المستودع والصنف).
    يعيد الدفعات المقترحة وما يُصرف منها، وما زاد عن الدفعات المؤرَّخة (بلا تاريخ صلاحية)، وعدد المنتهي ضمنها. */
 function fefoPick(lots, qty, td) {
-  td = td || today(); let left = Math.round((Number(qty) || 0) * 1000) / 1000; const picks = [];
+  td = td || riyadhDay(); let left = Math.round((Number(qty) || 0) * 1000) / 1000; const picks = [];
   (lots || []).slice().sort((a, b) => String(a.expiry).localeCompare(String(b.expiry))).forEach(l => { if (left <= 0.0005) return;
+    if (!l.expiry || String(l.expiry) < td) return;
     const q = Math.min(left, Number(l.left) || 0); if (!(q > 0.0005)) return;
     picks.push({ lotId: l.id, batch: l.batch || '', expiry: l.expiry, qty: Math.round(q * 1000) / 1000, expired: String(l.expiry) < td }); left = Math.round((left - q) * 1000) / 1000; });
   const expiredAll = (lots || []).filter(l => String(l.expiry) < td && (Number(l.left) || 0) > 0.0005);
-  return { picks, undated: Math.max(0, left), expiredPicked: picks.filter(p => p.expired).reduce((a, p) => a + p.qty, 0), expiredLots: expiredAll.length };
+  const blocked = Math.min(left, expiredAll.reduce((s,l) => s + Number(l.left), 0));
+  return { picks, blocked, undated: Math.max(0, Math.round((left - blocked) * 1000) / 1000), expiredPicked: picks.filter(p => p.expired).reduce((a, p) => a + p.qty, 0), expiredLots: expiredAll.length };
 }
 const lotsFor = (lots, whId, itemId) => (lots || []).filter(l => l.whId === whId && l.itemId === itemId).sort((a, b) => String(a.expiry).localeCompare(String(b.expiry)));
 
@@ -16840,12 +16846,17 @@ function payRunMake(org, ops, me, picks, o) {
   if (periodLocked(org, o.date)) return { vouchers, errs: [LOCK_MSG(o.date)] };
   const st0 = cvApprOpenFrom(org); if (st0 && String(o.date) < st0) return { vouchers, errs: ['تاريخ السند يسبق بداية اعتماد سندات الصرف (' + st0 + ')'] };
   if (!['bank_transfer', 'cash'].includes(o.pm)) return { vouchers, errs: ['طريقة الدفع في الجولة: تحويل بنكي أو نقدًا'] };
-  const fresh = payRunPropose(org, ops, '9999-12-31'), rem = new Map(); [...fresh.rows, ...fresh.skipped].forEach(r => r.docs.forEach(d => rem.set(d.id, { rem: d.rem, skipped: !!r.why })));
+  const fresh = payRunPropose(org, ops, '9999-12-31'), rem = new Map(); [...fresh.rows, ...fresh.skipped].forEach(r => r.docs.forEach(d => rem.set(d.id, { rem: d.rem, skipped: !!r.why, key: r.key })));
+  const usedDocs = new Set();
   (picks || []).forEach(pk => {
     const alloc = (pk.docs || []).map(d => ({ id: d.id, no: d.no, amount: r2(d.amt) })).filter(x => x.amount > 0.004);
     if (!alloc.length) return;
-    const bad = alloc.find(x => !rem.has(x.id) || rem.get(x.id).skipped || x.amount > rem.get(x.id).rem + 0.004);
+    if (new Set(alloc.map(x => x.id)).size !== alloc.length || alloc.some(x => usedDocs.has(x.id))) {
+      errs.push('تكررت فاتورة في جولة السداد'); return;
+    }
+    const bad = alloc.find(x => !rem.has(x.id) || rem.get(x.id).key !== pk.key || rem.get(x.id).skipped || x.amount > rem.get(x.id).rem + 0.004);
     if (bad) { errs.push(pk.name + ': المبلغ على ' + bad.no + ' يتجاوز المتبقي المتاح أو الفاتورة لم تعد قائمة'); return; }
+    alloc.forEach(x => usedDocs.add(x.id));
     const v = { id: o.runId + '_' + String(pk.key).replace(/[^a-z0-9]/gi, ''), kind: 'pv', date: o.date, amount: r2(alloc.reduce((s, x) => s + x.amount, 0)), note: ('جولة سداد ' + (o.note || '')).trim(), by: (me && me.name) || '', byId: (me && me.id) || '', at: o.at,
       fund: o.pm === 'cash' ? '1101' : (o.fund && o.fund !== '1101' ? o.fund : '1201'), pm: o.pm, ...(String(o.ref || '').trim() ? { ref: String(o.ref).trim() } : {}), party: { t: 'sup', key: pk.key, name: pk.name }, alloc, payRun: o.runId };
     if (cvNeedsAppr(org, v)) { if (jePoster(me)) Object.assign(v, { status: 'posted', approvedBy: (me && me.name) || '', approvedAt: o.at, selfPosted: true }); else Object.assign(v, { status: 'pending' }); }   // v56.111: كما في CashVouchers (v56.32 T9)
@@ -16857,9 +16868,21 @@ function payRunMake(org, ops, me, picks, o) {
    كان الفحص في الجولة على نسخة الشاشة فقط، وبعد أن صار الترحيل مباشرًا (بلا اعتماد لاحق) صار تبويبان أو جولتان متتاليتان يسدّدان الفاتورة مرتين. يعيد نص الخطأ أو ''. */
 function payRunStale(d, v) {
   const rc = invRemCtx(d), rem = (i) => invOpenRem(i, rc);
-  for (const x of ((v && v.alloc) || [])) { const i = (d.invoices || []).find(y => y.id === x.id);
-    if (!i || i.creditNote || !((Number(i.amount) || 0) > 0)) return 'الفاتورة ' + (x.no || x.id) + ' لم تعد قائمة';
-    if (Number(x.amount) > rem(i) + 0.004) return 'تغيّر متبقي الفاتورة ' + (x.no || x.id); }
+  const seen = new Set();
+  let allocated = 0;
+  const supplier = String(v?.party?.key || '').replace(/^sup:/, '');
+  for (const x of (v?.alloc || [])) {
+    const i = (d.invoices || []).find(y => y.id === x?.id);
+    if (!i || i.creditNote || fiVoided(i) || !(Number(i.amount) > 0)) return 'الفاتورة ' + (x?.no || x?.id || '') + ' لم تعد قائمة';
+    if (supplier && i.supplierId !== supplier) return 'الفاتورة لا تخص مورد السند';
+    const units = Math.round(Number(x.amount) * 100);
+    if (!Number.isSafeInteger(units) || units <= 0 || Math.abs(units / 100 - Number(x.amount)) > 1e-8 ||
+        seen.has(i.id)) return 'توزيع السداد غير صالح أو مكرر';
+    seen.add(i.id);
+    allocated += units;
+    if (units > Math.round(rem(i) * 100)) return 'تغيّر متبقي الفاتورة ' + (x.no || x.id);
+  }
+  if (allocated && !(allocated <= Math.round(Number(v.amount) * 100))) return 'توزيع السداد يتجاوز مبلغ السند';
   return '';
 }
 /** v56.114: إعادة فحص زر «سدّد» (شاشة الموردين) على **أحدث نسخة** قبل إضافة الدفعة — المبلغ حُسب من متبقي الشاشة، فمن شاشة أو جهاز لم يتزامن يُسدَّد الفاتورة مرتين.
@@ -16949,10 +16972,10 @@ function payDateCheck(org, d, inv, fund, date) {
 function cvApprove(d, id, me) {
   const v = (d.cashVouchers || []).find(x => x.id === id); if (!v || v.status !== 'pending') return { err: 'تغيّرت حالة السند قبل الحفظ — حدّث الشاشة' };
   if (!canApproveJe(me, v)) return { err: 'لا يعتمد السند من أنشأه — يعتمده المحاسب أو الإدارة المالية أو المالك' };   // (التحقق المستقل) الصلاحية داخل الدالة أيضًا
-  const rc = invRemCtx(d); const rem = (i) => invOpenRem(i, rc);   // كما في partyOpenDocs — v56.67 (قرار المجلس 8 و9) المعادلة الموحّدة
-  if (v.party && v.party.t === 'sup') for (const x of (v.alloc || [])) { const i = (d.invoices || []).find(y => y.id === x.id);
-    if (!i || i.creditNote || !((Number(i.amount) || 0) > 0)) return { err: 'الفاتورة ' + (x.no || x.id) + ' لم تعد قائمة — ارفض السند وأعد إصداره' };   // (التحقق المستقل) وإلا خرج النقد بلا قيد
-    if (Number(x.amount) > rem(i) + 0.004) return { err: 'تغيّر متبقي الفاتورة ' + (x.no || x.id) + ' — أعد إصدار السند' }; }
+  if (v.party?.t === 'sup') {
+    const err = payRunStale(d, v);
+    if (err) return { err };
+  }
   { const lb = cvLegacyBlock(d, v); if (lb) return { err: lb }; }   // v56.67 (قرار المجلس ب)
   const posted = { ...v, status: 'posted', approvedBy: me.name, approvedAt: nowISO() };
   const base = { ...d, cashVouchers: (d.cashVouchers || []).filter(x => x.id !== id) };
@@ -17948,11 +17971,11 @@ function WhLines({ items, lines, setLines, field, max, lotsOf, lotsBlind }) {
           {max && l.itemId && <span style={{ fontSize: 10.5, color: 'var(--faint)', minWidth: 70 }}>المتاح {q3(max(l.itemId))}</span>}
           <button className="btn sm gh" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))}><X size={12} /></button>
           {lotsOf && l.itemId && (() => { const lots = lotsOf(l.itemId); if (!lots.length) return null; const P = fefoPick(lots, Number(l[field]) || 0);
-            const first = lots[0]; const td = today();
+            const td = riyadhDay(); const first = lots.find(l => l.expiry >= td);
             return <div data-fefo style={{ flexBasis: '100%', fontSize: 10.5, lineHeight: 1.7, color: 'var(--dim)', paddingInlineStart: 4 }}>
               {P.picks.length ? <>اصرف حسب الأقرب انتهاءً: {P.picks.map((p, k) => <span key={k} className={'badge ' + (p.expired ? 'b-rose' : 'b-dim')} style={{ marginInlineEnd: 4 }}>{(p.batch ? 'دفعة ' + p.batch + ' · ' : '') + 'تنتهي ' + p.expiry + (lotsBlind ? '' : ' · ' + q3(p.qty))}</span>)}{P.undated > 0.0005 && !lotsBlind && <span className="badge b-dim">بلا تاريخ · {q3(P.undated)}</span>}</>
-                : <>أول دفعة للصرف: {first.batch ? 'دفعة ' + first.batch + ' · ' : ''}تنتهي {first.expiry}{lotsBlind ? '' : ' (المتبقي ' + q3(first.left) + ')'}</>}
-              {P.expiredLots > 0 && <div style={{ color: 'var(--rose)' }}>⚠ في المستودع {P.expiredLots} دفعة منتهية الصلاحية من هذا الصنف{lots.some(x => x.expiry < td) && P.expiredPicked > 0 ? ' — الكمية ستُصرف منها؛ سجّلها هدرًا بدل صرفها' : ''}</div>}
+                : !first ? null : <>أول دفعة للصرف: {first.batch ? 'دفعة ' + first.batch + ' · ' : ''}تنتهي {first.expiry}{lotsBlind ? '' : ' (المتبقي ' + q3(first.left) + ')'}</>}
+              {P.expiredLots > 0 && <div style={{ color: 'var(--rose)' }}>⚠ في المستودع {P.expiredLots} دفعة منتهية الصلاحية من هذا الصنف{P.blocked > 0 ? ' — اعزل المنتهي وسجّل الإتلاف قبل الصرف' : ''}</div>}
             </div>; })()}
         </div>
       ))}

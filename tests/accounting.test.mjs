@@ -1602,7 +1602,7 @@ test('v47.3 FEFO: الصرف يقترح الدفعات الأقرب انتهاء
   const P = E.fefoPick(mine, 6, '2026-11-01');
   assert.deepEqual(P.picks.map(p => [p.batch, p.qty]), [['B1', 3], ['B2', 3]]); assert.equal(P.undated, 0); assert.equal(P.expiredLots, 0);
   const Q = E.fefoPick(mine, 10, '2026-11-15');
-  assert.equal(Q.expiredLots, 1); near(Q.expiredPicked, 3, 'B1 منتهية'); near(Q.undated, 2, 'الزائد من رصيد بلا تاريخ');
+  assert.equal(Q.expiredLots, 1); near(Q.expiredPicked, 0, 'لا يُقترح المنتهي'); near(Q.blocked, 3, 'B1 محجوزة للإتلاف'); assert.deepEqual(Q.picks.map(p => p.batch), ['B2']); near(Q.undated, 2, 'الزائد من رصيد بلا تاريخ');
   // expiryLots: الرصيد الحالي على الدفعات الأحدث، والصادر يستهلك الأقدم
   const org = { items: [{ id: 'x', name: 'حليب', unit: 'ل', stock: true }] };
   const ops = { whMoves: [{ id: 'm1', whId: 'w', itemId: 'x', kind: 'purchase', qty: 4, expiry: '2026-11-10', batch: 'B1', date: '2026-10-01' }, { id: 'm2', whId: 'w', itemId: 'x', kind: 'purchase', qty: 6, expiry: '2026-12-20', batch: 'B2', date: '2026-10-05' }, { id: 'm3', whId: 'w', itemId: 'x', kind: 'out', qty: -3, date: '2026-10-06' }] };

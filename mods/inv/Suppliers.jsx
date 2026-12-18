@@ -1,5 +1,5 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
-import { lineVariance } from '../../operations-review.js';
+import { lineVariance, currentInspection } from '../../operations-review.js';
 import { OperationsReview } from './OperationsReview.jsx';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Upload, Truck, FileBarChart, ChevronDown, Printer, FileText, Building2, ClipboardCheck, Users, Plus, AlertTriangle, CalendarDays, Trash2, Check, X, Banknote, Sparkles } from 'lucide-react';
@@ -32,7 +32,7 @@ import { apNeedsAppr, apDraftDup, apApprOn } from '../../App.jsx';   // v56.173 
 import { apDraftOn, sdList, sdNoTaken, sdMake, sdPosted } from '../../App.jsx';   // v56.232 مسودة فاتورة المورد ثم الترحيل
 import { ApDrafts } from './ApDrafts.jsx';   // v56.173
 import { pmPoVar, pmMatch, pmArchived, pmArchWhy, pmArchApply, pmBulkInvWhy } from '../../po-merge-core.js';
-import { pmOn, pmWarnOn, pmCandidates, pmCheck, pmInvLink, pmPoIds, pmApply, pmHold, pmReject, pmNoPoState, pmNoPoMsg } from '../../po-merge-core.js';   // v56.328 دمج أوامر الشراء في فاتورة واحدة (معطّل افتراضيًا)
+import { pmOn, pmWarnOn, pmCandidates, pmCheck, pmInvLink, pmPoIds, pmBilledElsewhere, pmApply, pmHold, pmReject, pmNoPoState, pmNoPoMsg } from '../../po-merge-core.js';   // v56.328 دمج أوامر الشراء في فاتورة واحدة (معطّل افتراضيًا)
 import { poGrnsNotBilled, poRecvNotBilled } from '../../ui-shell.js';   // v56.93 قائمة «مستلم لم يُفوتر» بتعريف مؤشر «مستلَم غير مفوتر» نفسه (عرض فقط)
 import { PoApp } from '../shell/PoApp.jsx';   // v56.90 الدفعة 1 — لا يُرسم إلا مع shell
 import { ExplainRow, L as shvL } from '../shell/ShellV2.jsx';   // v56.87 «واجهة العمل v2» (shell-proto-87) — لا يُرسم إلا مع shell
@@ -833,7 +833,11 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
       ? invFromCv({ rows: g.lines.map((l, k) => ({ g: g.id, grn: g.grn, k, itemId: l.itemId, desc: l.desc, qty: acc[k], factor: Number(l.factor) || 1, poPrice: Number(l.price) || 0, price: String(Number(l.price) || 0), whId: g.whId, branchId: g.branchId })),
           supInvNo: g.supInvNo, date: qDate, dueDate: dueOf(p2.supplierId, qDate), taxable: !!(org.taxCfg || {}).enabled && g.taxable !== false }, p2) : null;
     if (autoInv) { autoInv.auto = 'match'; if (g.docId) autoInv.docId = g.docId; }
-    const ok = await commit(d => ({ ...d,
+    let staleQc = false;
+    const ok = await commit(d => {
+      staleQc = !currentInspection(d, p2, g);
+      if (staleQc) return d;
+      return { ...d,
       whMoves: [...brMoves.filter(m => !(d.whMoves || []).some(x => x.id === m.id)), ...(d.whMoves || [])],
       stockMoves: [...mainMoves.filter(m => !(d.stockMoves || []).some(x => x.id === m.id)), ...(d.stockMoves || [])],
       ...(autoInv ? { invoices: (d.invoices || []).some(x => x.id === autoInv.id) ? (d.invoices || []) : [autoInv, ...(d.invoices || [])] } : {}),
@@ -843,8 +847,9 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
           return gl.length ? { ...l, inQc: Math.max(0, Math.round(((Number(l.inQc) || 0) - sum(gl, ([q]) => q.qty)) * 1000) / 1000), received: Math.round(((Number(l.received) || 0) + sum(gl, ([, k]) => acc[k])) * 1000) / 1000 } : l; });
         return { ...x, lines, status: lines.every(l => (Number(l.received) || 0) >= (Number(l.qty) || 0)) ? 'received' : 'partial', grns: (x.grns || []).map(y => y.id === g.id ? { ...y, status: 'done', qc: qcRec, ...(autoInv ? { invoiceId: autoInv.id } : {}) } : y),
           ...(autoInv ? { invoiceId: x.invoiceId || autoInv.id, invoiceIds: [...new Set([...(x.invoiceIds || []), autoInv.id])] } : {}) };
-      }) }), { actionType: 'update', targetType: 'purchase_order', targetId: p2.id, title: 'فحص استلام أمر شراء',
+      }) }; }, { skip: () => staleQc, actionType: 'update', targetType: 'purchase_order', targetId: p2.id, title: 'فحص استلام أمر شراء',
       details: p2.poNo + ' · ' + g.grn + ' · مقبول ' + sum(acc, x => x) + ' · مرفوض ' + sum(rej, x => x) + (moves.length ? ' · دخل المخزون' : '') });
+    if (staleQc) return say('تغيّر الأمر أو الاستلام أو الفاتورة. حدّث الشاشة وأعد المطابقة', 'no');
     if (ok === false) return;
     const costUp = g.lines.map((l, k) => (acc[k] > 0 && l.itemId && l.price > 0) ? { id: l.itemId, lastPrice: Math.round(l.price / (Number(l.factor) || 1) * 10000) / 10000 } : null).filter(Boolean);
     const okCp = !costUp.length || await commitOrg(d => ({ ...d, items: (d.items || []).map(it => { const u = costUp.find(c => c.id === it.id); return u ? { ...it, lastPrice: u.lastPrice, lastSupplier: p2.supplierName, lastAt: qDate } : it; }) }),
@@ -886,16 +891,16 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
   // v56.328: فاتورة مدمجة من عدة أوامر (poIds) — الحارس والربط عبر كل الأوامر (po-merge-core.js)؛ الفاتورة لأمر واحد كما هي أدناه
   const postInvMulti = async (inv, extra) => { let billed = false;
     const ok = await commit(d => { const r = pmApply(d, inv); billed = r.billed; return r.next; }, extra && typeof extra === 'object' ? { ...extra, skip: () => billed } : extra);
-    if (billed) { say('لم تُسجَّل — أحد الاستلامات فُوتر من شاشة أخرى. حدّث الشاشة', 'no'); return false; }
+    if (billed) { say('تغيّر الأمر أو الاستلام أو الفاتورة. حدّث الشاشة وأعد المطابقة', 'no'); return false; }
     return ok; };
   const postInv = async (p2, inv, extra) => { if (pmPoIds(inv).length > 1) return postInvMulti(inv, extra); let billed = false;
     const ok = await commit(d => { billed = false; const P = (d.purchaseOrders || []).find(x => x.id === p2.id);   // v56.234 (المراجعة): استلام فُوتر من شاشة أخرى لا يُفوتر مرة ثانية (كان يقفل 2105 مرتين)
-      if ((P && (P.grns || []).some(g => (inv.grnRefs || []).includes(g.id) && g.invoiceId && g.invoiceId !== inv.id)) || (d.invoices || []).some(x => x.id !== inv.id && (x.grnRefs || []).some(r => (inv.grnRefs || []).includes(r)))) { billed = true; return d; }
+      if (pmBilledElsewhere(d, inv) || (P && (P.grns || []).some(g => (inv.grnRefs || []).includes(g.id) && g.invoiceId && g.invoiceId !== inv.id)) || (d.invoices || []).some(x => x.id !== inv.id && (x.grnRefs || []).some(r => (inv.grnRefs || []).includes(r)))) { billed = true; return d; }
       return { ...d,
     invoices: (d.invoices || []).some(x => x.id === inv.id) ? (d.invoices || []) : [inv, ...(d.invoices || [])],
     purchaseOrders: (d.purchaseOrders || []).map(x => x.id !== p2.id ? x : { ...x, pinv: undefined, invoiceId: x.invoiceId || inv.id, invoiceIds: [...new Set([...(x.invoiceIds || []), inv.id])],
       grns: (x.grns || []).map(g => inv.grnRefs.includes(g.id) ? { ...g, invoiceId: inv.id } : g) }) }; }, extra && typeof extra === 'object' ? { ...extra, skip: () => billed } : extra);
-    if (billed) { say('لم تُسجَّل — الاستلام فُوتر من شاشة أخرى. حدّث الشاشة', 'no'); return false; }
+    if (billed) { say('تغيّر الأمر أو الاستلام أو الفاتورة. حدّث الشاشة وأعد المطابقة', 'no'); return false; }
     return ok; };
   const saveCv = async () => {
     const c = cv; const p2 = (ops.purchaseOrders || []).find(x => x.id === c.po.id) || c.po;
@@ -903,7 +908,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     const more = (c.more || []).map(id => (ops.purchaseOrders || []).find(x => x.id === id)).filter(Boolean);   // v56.328 أوامر مضمومة
     if ((c.more || []).length) { if (!pmOn(org)) return say('دمج أوامر الشراء غير مفعّل', 'no'); const why = pmCheck(ops.purchaseOrders, [p2.id, ...c.more]); if (why) return say(why, 'no'); }
     if (!c.supInvNo.trim()) return say('أدخل رقم فاتورة المورد كما هو مطبوع', 'no');
-    if (c.rows.some(r => !((Number(r.price) || 0) >= 0))) return say('سعر غير صالح', 'no');
+    if (c.rows.some(r => String(r.price ?? '').trim() === '' || !Number.isFinite(Number(r.price)) || Number(r.price) < 0)) return say('سعر غير صالح', 'no');
     if (periodLocked(org, c.date)) return say(LOCK_MSG(c.date), 'no');
     const k0 = purKey({ supplierId: p2.supplierId, invoiceNo: c.supInvNo.trim() }); const o = (ops.invoices || []).find(i => purKey(i) === k0);
     if (o) return say('فاتورة مكررة: رقم ' + c.supInvNo.trim() + ' للمورد مسجّل بتاريخ ' + (o.date || '') + ' — لم يُحفظ', 'no');
@@ -914,14 +919,13 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
     const cDoc = c.img ? await archiveImg(c.img, { branchId: inv.branchId, title: 'فاتورة مورد ' + inv.invoiceNo + ' — ' + p2.supplierName, amount: inv.amount, ref: inv.invoiceNo }) : (c.docId || null); if (cDoc) inv.docId = cDoc;
     if (k.over) {
       // فوق التسامح: تنتظر اعتماد شخص آخر (توقيع تقديم موسوم بالتنبيه — القواعد تمنع مقدّمها من اعتمادها)
-      let pv = { ...inv, varHold: true };
+      let pv = { ...inv, varHold: true, submittedEmail: me.email || '' };
       const sg = await signoff('pinv', 'submit', pv, { branchId: '', alert: true }); if (!sg.ok) return say(sigFailMsg(sg, 'الفاتورة'), 'no'); if (sg.id) pv = { ...pv, sigSubmit: sg.id };
       let held = true;
-      const ok = more.length ? await commit(d => { const r = pmHold(d, pv); held = r.held; return r.next; },
-        { skip: () => !held, actionType: 'update', targetType: 'purchase_order', targetId: pv.poIds.join(','), need: 'post', title: 'فاتورة مورد مدمجة بفرق سعر يتجاوز التسامح — بانتظار الاعتماد', details: pv.poNo + ' · ' + inv.invoiceNo + ' · فرق ' + k.pct + '% (التسامح ' + varTol + '%)' })
-        : await commit(d => ({ ...d, purchaseOrders: (d.purchaseOrders || []).map(x => x.id === p2.id && !x.pinv ? { ...x, pinv: pv } : x) }),
-        { actionType: 'update', targetType: 'purchase_order', targetId: p2.id, need: 'post', title: 'فاتورة مورد بفرق سعر يتجاوز التسامح — بانتظار الاعتماد', details: p2.poNo + ' · ' + inv.invoiceNo + ' · فرق ' + k.pct + '% (التسامح ' + varTol + '%)' });
-      if (!held) return say('لم تُرسل — أحد الأوامر عليه فاتورة معلّقة من شاشة أخرى. حدّث الشاشة', 'no');
+      const ok = await commit(d => { const r = pmHold(d, pv); held = r.held; return r.next; },
+        { skip: () => !held, actionType: 'update', targetType: 'purchase_order', targetId: pmPoIds(pv).join(','), need: 'post',
+          title: 'فاتورة مورد بفرق سعر يتجاوز التسامح — بانتظار الاعتماد', details: pv.poNo + ' · ' + inv.invoiceNo + ' · ' + money(inv.amount) + ' · ' + k.pct + '%' });
+      if (!held) return say('تغيّر الأمر أو الاستلام أو الفاتورة. حدّث الشاشة وأعد المطابقة', 'no');
       if (ok === false) return;
       setCv(null); return say('تجاوز فرق السعر حد السماح في بند أو أمر أو إجمالي الفاتورة. يلزم اعتماد شخص آخر', 'no');
     }
@@ -935,7 +939,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
   const decidePinv = async (p2, approve) => {
     const pv = p2.pinv; if (!pv) return;
     if (!canApprovePo) return say('اعتماد فرق السعر لمعتمدي أوامر الشراء', 'no');
-    if (approve && pv.by === me.name && !ROLES[me.role]?.admin) return say('يعتمد الفرقَ شخصٌ غير من سجّل الفاتورة', 'no');
+    if (approve && (pv.submittedEmail && me.email ? pv.submittedEmail.trim().toLowerCase() === me.email.trim().toLowerCase() : pv.by === me.name)) return say('يعتمد الفرقَ شخصٌ غير من سجّل الفاتورة', 'no');
     const note = approve ? '' : window.prompt('سبب رفض فاتورة ' + pv.invoiceNo + ':'); if (!approve && note === null) return;
     const sg = await signDecision('pinv', approve ? 'approve' : 'reject', pv, { branchId: '' }); if (!sg.ok) return say(sigFailMsg(sg, approve ? 'اعتماد الفرق' : 'رفض الفاتورة'), 'no');
     if (approve) {
@@ -944,10 +948,14 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
       const ok = await postInv(p2, rec, { actionType: 'create', targetType: 'expense', targetId: rec.id, need: 'post', title: 'اعتمد فرق سعر فاتورة مورد', details: (rec.poNo || p2.poNo) + ' · ' + rec.invoiceNo + ' · فرق ' + rec.varPct + '%' });
       if (ok !== false) say('اعتُمد الفرق وسُجّلت الفاتورة ' + rec.invoiceNo + ' ✓');
     } else {
-      const ok = pmPoIds(pv).length > 1 ? await commit(d => pmReject(d, pv, { no: pv.invoiceNo, note, by: me.name, at: nowISO() }),   // v56.328 فاتورة مدمجة: تُزال من كل أوامرها
-        { actionType: 'update', targetType: 'purchase_order', targetId: pmPoIds(pv).join(','), need: 'post', title: 'رفض فاتورة مورد مدمجة بفرق سعر', details: (pv.poNo || p2.poNo) + ' · ' + pv.invoiceNo + ' · ' + note })
-        : await commit(d => ({ ...d, purchaseOrders: (d.purchaseOrders || []).map(x => x.id === p2.id ? { ...x, pinv: undefined, pinvRejected: [...(x.pinvRejected || []), { no: pv.invoiceNo, note, by: me.name, at: nowISO() }] } : x) }),
-        { actionType: 'update', targetType: 'purchase_order', targetId: p2.id, need: 'post', title: 'رفض فاتورة مورد بفرق سعر', details: p2.poNo + ' · ' + pv.invoiceNo + ' · ' + note });
+      let stale = false;
+      const ok = await commit(d => {
+        const next = pmReject(d, pv, { no: pv.invoiceNo, note, by: me.name, at: nowISO() });
+        stale = d === next;
+        return next;
+      }, { skip: () => stale, actionType: 'update', targetType: 'purchase_order', targetId: pmPoIds(pv).join(','), need: 'post',
+        title: 'رفض فاتورة مورد بفرق سعر', details: pv.poNo + ' · ' + pv.invoiceNo + ' · ' + note });
+      if (stale) return say('تغيّرت الفاتورة المعلّقة. حدّث الشاشة قبل اتخاذ القرار', 'no');
       if (ok !== false) say('رُفضت الفاتورة — تعود الاستلامات بانتظار فاتورة صحيحة');
     }
   };

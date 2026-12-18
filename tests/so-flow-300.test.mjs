@@ -438,3 +438,16 @@ test('أربع منازل: لا تسليم زائد ولا إخفاء كمية �
   assert.ok(deliver(first, 10, { id: 'other' }).err);
   assert.ok(deliver(first, 9.9999, { id: 'other' }).next);
 });
+
+test('M04 deliver 6, invoice 4, return 1 unbilled, net delivered 5 with 1 invoiceable',()=>{
+  const O=perp(), { next }=withOrder({},O);
+  const delivered=deliver(next,6,{id:'dn1'},O).next;
+  const invoice=invFrom(O,delivered,{0:4});
+  assert.equal(E.soInvoiceCheck(O,delivered,invoice),'');
+  const billed={...delivered,salesInvoices:[invoice]};
+  const result=E.dnPlan(O,billed,'so1',{from:'dn1',id:'dr1',date:'2026-01-08',qtys:{0:1},td:TD},keeper);
+  assert.ok(!result.err,result.err);
+  const l=E.soProgress(O,result.next,result.next.salesOrders[0]).lines[0];
+  assert.deepEqual([l.dNet,l.iNet,l.toInvoice],[5,4,1]);
+  assert.equal(E.stockByWh(O,result.next).byWh['wh-main'].rug,15);
+});
