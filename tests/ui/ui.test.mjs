@@ -13677,3 +13677,22 @@ for (const w of [1440, 390]) test('v56.343 متابعة فواتير «فاتو�
   await p.locator('[data-zmon-chip="rejected"]').click(); assert.equal(await p.locator('[data-zmon-row]').count(), 1);
   assert.deepEqual(errs, []); await ctx.close();
 });
+
+/* v56.356 — بلاغ المالك «زر تفعيل رمز الريال لم يستجب ولا تظهر أي رسالة»: استثناء أثناء الحفظ كان يضيع بصمت (try/finally بلا catch) */
+test('v56.356 مفاتيح المنصة: استثناء أثناء الحفظ ⇒ رسالة «لم يُحفظ» بالسبب ويعود المفتاح قابلًا للمس (لا صمت)', async () => {
+  const { p, errs, ctx } = await open({ ...devices['iPhone 13'] }, 'live/Hub/admin/finhub:acct');
+  await apsOnOrg(p); await p.waitForTimeout(300);
+  await p.locator('[data-aps-btn="acct"]').first().click(); await p.waitForSelector('[data-aps-panel="acct"]');
+  const tg = p.locator('[data-cursym-toggle]'); await p.locator('[data-cursym-item]').scrollIntoViewIfNeeded();
+  await p.evaluate(() => { window.__orgThrow = 'Missing or insufficient permissions'; window.lastSay = ''; });
+  await p.locator('[data-cursym-row] .aps-sw').tap(); await p.waitForTimeout(400);
+  assert.match(await p.evaluate(() => window.lastSay), /^لم يُحفظ: Missing or insufficient permissions — أعد تحميل الصفحة/);
+  assert.equal(await tg.isChecked(), false); assert.equal(await tg.isDisabled(), false, 'المفتاح يعود قابلًا للمس');
+  // المفاتيح الأخرى بالنمط نفسه
+  await p.evaluate(() => { window.lastSay = ''; }); await p.locator('[data-partypick-toggle]').first().click({ force: true }).catch(() => {}); await p.waitForTimeout(300);
+  const s2 = await p.evaluate(() => window.lastSay); if (s2) assert.match(s2, /^لم يُحفظ: /);
+  // بلا استثناء ⇒ يُحفظ كالسابق
+  await p.evaluate(() => { window.__orgThrow = ''; window.lastSay = ''; }); await p.locator('[data-cursym-row] .aps-sw').tap(); await p.waitForTimeout(400);
+  assert.equal(await tg.isChecked(), true); assert.equal(await p.evaluate(() => window.curOrg.uiCfg.curSym), true);
+  assert.deepEqual(errs, []); await ctx.close();
+});
