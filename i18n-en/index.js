@@ -197,6 +197,8 @@ import * as entGroup from './b364-ent-group.js';   // v56.364 مجموعة ال�
 parts.push(entGroup);
 import * as entTpl from './b365-ent-template.js';   // v56.365 قالب منشأة جديدة (b365)
 parts.push(entTpl);
+import * as entReady from './b366-ent-ready.js';   // v56.366 جاهزية المنشأة (b366)
+parts.push(entReady);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;
