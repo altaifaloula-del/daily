@@ -12,5 +12,6 @@ const EN_ = {
   "يُطلب خارج النظام عند رفع الرواتب في «مدد»، والنظام لا يضعه في ملفاته بعد": "Asked for outside the system when uploading payroll to Mudad; the system does not put it in its files yet",
   "حساب صرف الرواتب، يُطلب عند رفعها في «مدد» أو البنك خارج النظام، والنظام لا يضعه في ملفاته بعد": "The payroll account, asked for when uploading payroll to Mudad or the bank outside the system; the system does not put it in its files yet",
   "الإدارة ← بيانات الشركة": "Admin → Company data",
+  "· آيبان المنشأة": "· Organization IBAN",
 };
 export default EN_;
