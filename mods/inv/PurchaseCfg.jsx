@@ -4,6 +4,7 @@
 import React, { useState } from 'react';
 import { Check, ClipboardCheck } from 'lucide-react';
 import { Field, Modal, Num, aiInvOn, money, today, whOf } from '../../App.jsx';
+import { manInCfg, manInFromDefault, MANIN_ACCS, MANIN_DEFAULT_ACC, periodLocked } from '../../App.jsx';   // v56.368 (INV-01) حساب سند التوريد اليدوي بدل 3101 — مطفأ افتراضيًا
 import { qrReadOn } from '../../App.jsx';   // v56.345 قراءة رمز QR الضريبي على الجهاز (معطّلة افتراضيًا)
 import { supBalOn } from '../../App.jsx';   // v56.95 بطاقة رصيد المورد (معطّلة افتراضيًا)
 import { landedOn, landedBy, LANDED_BY } from '../../App.jsx';
@@ -15,7 +16,8 @@ export function purchaseCfgForm(org) {
   const alertPct = pc.priceAlertPct != null ? Number(pc.priceAlertPct) || 0 : 5;
   const varTol = pc.invVarPct != null && pc.invVarPct !== '' ? Math.max(0, Number(pc.invVarPct) || 0) : 2;
   return { approvalLimit: String(Number(pc.approvalLimit) || ''), priceAlertPct: String(alertPct), saleDeduct: !!pc.saleDeductFrom, saleDeductFrom: pc.saleDeductFrom || '',
-    perpetual: !!pc.perpetualFrom, perpetualFrom: pc.perpetualFrom || today().slice(0, 7), inspect: !!pc.inspect, invVarPct: String(varTol), fx: !!pc.fx, aiRead: aiInvOn(org), supBal: supBalOn(org), landed: landedOn(org), landedBy: landedBy(org), costAdj: costAdjOn(org), mergeInv: pc.mergeInv === true, noPoWarn: pc.noPoWarn === true, qrRead: qrReadOn(org) };
+    perpetual: !!pc.perpetualFrom, perpetualFrom: pc.perpetualFrom || today().slice(0, 7), inspect: !!pc.inspect, invVarPct: String(varTol), fx: !!pc.fx, aiRead: aiInvOn(org), supBal: supBalOn(org), landed: landedOn(org), landedBy: landedBy(org), costAdj: costAdjOn(org), mergeInv: pc.mergeInv === true, noPoWarn: pc.noPoWarn === true, qrRead: qrReadOn(org),
+    manIn: manInCfg(org).on, manInAcc: manInCfg(org).acc || MANIN_DEFAULT_ACC, manInFrom: manInCfg(org).from || manInFromDefault(today()) };
 }
 
 /** النموذج: نافذة في شاشة المشتريات (inline=false)، أو داخل بطاقة «إعدادات التطبيق» (inline) بزر حفظ تحته */
@@ -31,7 +33,15 @@ export function PurchaseCfgEditor({ org, commitOrg, say, onClose, inline }) {
       ...(f.mergeInv || ((org && org.purchaseCfg) || {}).mergeInv != null ? { mergeInv: !!f.mergeInv } : {}),
       // v56.345: قراءة رمز QR — لا يُكتب المفتاح إلا إن فُعّل أو كان مكتوبًا من قبل
       ...(f.qrRead || ((org && org.purchaseCfg) || {}).qrRead != null ? { qrRead: !!f.qrRead } : {}),
-      ...(f.noPoWarn || ((org && org.purchaseCfg) || {}).noPoWarn != null ? { noPoWarn: !!f.noPoWarn } : {}) };
+      ...(f.noPoWarn || ((org && org.purchaseCfg) || {}).noPoWarn != null ? { noPoWarn: !!f.noPoWarn } : {}),
+      // v56.368 (INV-01): لا يُكتب المفتاح إلا إن فُعّل أو كان مكتوبًا من قبل
+      ...(f.manIn || ((org && org.purchaseCfg) || {}).manIn != null ? { manIn: f.manIn && f.perpetual ? { acc: MANIN_ACCS[f.manInAcc] ? f.manInAcc : MANIN_DEFAULT_ACC, from: f.manInFrom } : null } : {}) };
+    if (next.manIn) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(next.manIn.from || '')) return say('اختر تاريخ سريان حساب التوريد اليدوي', 'no');
+      if (periodLocked(org, next.manIn.from)) return say('تاريخ السريان داخل فترة مقفلة — اختر تاريخًا بعد آخر شهر مقفل', 'no');
+      const was = manInCfg(org);
+      if ((!was.on || was.from !== next.manIn.from || was.acc !== next.manIn.acc) && !window.confirm('من ' + next.manIn.from + ' يُقيَّد سند التوريد اليدوي دائنًا على «' + MANIN_ACCS[next.manIn.acc] + '» (' + next.manIn.acc + ') بدل رأس المال 3101.\nالرصيد الافتتاحي يبقى على 3101، وما قبل هذا التاريخ لا يتغير.\n\nمتابعة؟')) return;
+    }
     if (next.saleDeductFrom) { const noWh = (org.branches || []).filter(b => b.isActive !== false && !whOf(org).some(w => w.kind === 'branch' && w.branchId === b.id && w.active !== false));
       if (noWh.length && !window.confirm('خصم المبيعات يتم من مستودع الفرع. هذه الفروع بلا مستودع فلن تُخصم مبيعاتها: ' + noWh.map(b => b.name).join('، ') + '\n\nمتابعة؟')) return; }
     // v56.131: لا يُكتب org.landedCfg إلا إن فُعّل أو كان مكتوبًا من قبل — حفظ الإعدادات بلا لمسه يبقى كما كان حرفيًا
@@ -45,6 +55,7 @@ export function PurchaseCfgEditor({ org, commitOrg, say, onClose, inline }) {
         + (next.supBal !== undefined && next.supBal !== supBalOn(org) ? ' · بطاقة رصيد المورد: ' + (next.supBal ? 'مُطفأة ← مُفعّلة' : 'مُفعّلة ← مُطفأة') : '')
         + (next.mergeInv !== undefined && next.mergeInv !== (((org && org.purchaseCfg) || {}).mergeInv === true) ? ' · دمج أوامر الشراء في فاتورة واحدة: ' + (next.mergeInv ? 'مُطفأ ← مُفعّل' : 'مُفعّل ← مُطفأ') : '')
         + (next.noPoWarn !== undefined && next.noPoWarn !== (((org && org.purchaseCfg) || {}).noPoWarn === true) ? ' · تنبيه الفاتورة بلا أمر شراء مستلم: ' + (next.noPoWarn ? 'مُطفأ ← مُفعّل' : 'مُفعّل ← مُطفأ') : '')
+        + (next.manIn !== undefined && JSON.stringify(next.manIn) !== JSON.stringify(manInCfg(org).on ? { acc: manInCfg(org).acc, from: manInCfg(org).from } : null) ? ' · حساب التوريد اليدوي: ' + (next.manIn ? next.manIn.acc + ' من ' + next.manIn.from : '3101 (السلوك السابق)') : '')
         + (caChg ? ' · مستند تعديل التكلفة: ' + (costAdjOn(org) ? 'مُفعّل' : 'مُطفأ') + ' ← ' + (caNext ? 'مُفعّل' : 'مُطفأ') : '')
         + (lndChg ? ' · التكاليف الإضافية: ' + (landedOn(org) ? 'مُفعّلة' : 'مُطفأة') + ' ← ' + (lndNext.on ? 'مُفعّلة (' + LANDED_BY[lndNext.by] + ')' : 'مُطفأة') : '') });
     if (ok) { say('حُفظت الإعدادات ✓'); onClose && onClose(); }
@@ -95,6 +106,16 @@ export function PurchaseCfgEditor({ org, commitOrg, say, onClose, inline }) {
         <input type="checkbox" checked={!!F.saleDeduct} onChange={e => setF(f => ({ ...f, saleDeduct: e.target.checked, saleDeductFrom: f.saleDeductFrom || today() }))} />خصم المبيعات من المخزون تلقائيًا — مع كل فاتورة بيع حسب وصفات المنتجات
       </label>}
       {F.perpetual && F.saleDeduct && <Field label="يبدأ الخصم من تاريخ"><input type="date" className="inp" aria-label="بداية خصم المبيعات" value={F.saleDeductFrom || ''} onChange={e => setF(f => ({ ...f, saleDeductFrom: e.target.value }))} /></Field>}
+      {F.perpetual && <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', margin: '8px 0', alignItems: 'flex-start' }} data-manincfg>
+        <input type="checkbox" aria-label="حساب سند التوريد اليدوي" checked={!!F.manIn} onChange={e => setF(f => ({ ...f, manIn: e.target.checked }))} />
+        <span>سند التوريد اليدوي لا يرفع رأس المال
+          <span className="hint" style={{ display: 'block' }}>اليوم يُقيَّد التوريد اليدوي (بضاعة تدخل بلا مورد) دائنًا على رأس المال 3101. عند التفعيل يُقيَّد على الحساب المختار من تاريخ السريان. الرصيد الافتتاحي يبقى على 3101، والسندات السابقة لا تتغير.</span></span>
+      </label>}
+      {F.perpetual && F.manIn && <div className="grid g2" data-manin-fields>
+        <Field label="الحساب الدائن"><select className="inp" aria-label="الحساب الدائن للتوريد اليدوي" value={F.manInAcc} onChange={e => setF(f => ({ ...f, manInAcc: e.target.value }))}>{Object.entries(MANIN_ACCS).map(([k, t]) => <option key={k} value={k}>{k} — {t}</option>)}</select></Field>
+        <Field label="من تاريخ"><input type="date" className="inp" aria-label="تاريخ سريان حساب التوريد اليدوي" value={F.manInFrom} onChange={e => setF(f => ({ ...f, manInFrom: e.target.value }))} /></Field>
+        {F.manInAcc === '2105' && <div className="note" style={{ fontSize: 11, gridColumn: '1 / -1' }}>«بضاعة مستلمة لم تُفوتر» تبقى مفتوحة حتى تُسجَّل فاتورة المورد مقابلها. اختره فقط إن كانت البضاعة من مورد ستصل فاتورته.</div>}
+      </div>}
       {F.perpetual && <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', margin: '8px 0', alignItems: 'flex-start' }} data-landedcfg>
         <input type="checkbox" aria-label="التكاليف الإضافية للمشتريات" checked={!!F.landed} onChange={e => setF(f => ({ ...f, landed: e.target.checked }))} />
         <span>التكاليف الإضافية للمشتريات (شحن، جمارك، تخليص) — تحميل فاتورة الخدمات على تكلفة بضاعة مستلمة
