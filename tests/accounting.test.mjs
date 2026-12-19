@@ -2158,3 +2158,25 @@ test('v50.3 الهوية: المطبوعات تحمل شعار المنشأة (�
   }
   assert.doesNotMatch(noLogo, /<img/);
 });
+
+test('v56.371 مبيعات الأصناف (withRet): مرتجع نقطة البيع الحالي (lines فارغة + retLines) يُطرح بكميته وحصته من صافيه؛ وبلا withRet كما كان', () => {
+  const org = baseOrg({ taxCfg: { enabled: true, rate: 15 }, branches: [{ id: 'b1', name: 'الشمال' }], items: [{ id: 'i1', name: 'سجادة', unit: 'حبة', cost: 800 }],
+    products: [{ id: 'P1', name: 'سجادة', sellPrice: 1150, parts: [{ itemId: 'i1', qty: 1 }] }, { id: 'P2', name: 'مخدة', sellPrice: 115, parts: [] }] });
+  const ops = { posOrders: [
+    { id: 's1', branchId: 'b1', date: '2026-12-01', status: 'paid', net: 2100, lines: [{ productId: 'P1', name: 'سجادة', qty: 2, price: 1150 }, { productId: 'P2', name: 'مخدة', qty: 2, price: 115 }] },
+    { id: 'r1', kind: 'return', branchId: 'b1', date: '2026-12-03', status: 'paid', net: -1000, lines: [], retLines: [{ i: 0, productId: 'P1', name: 'سجادة', qty: 1, amount: 1150 }] },
+    { id: 'r2', kind: 'return', branchId: 'b1', date: '2026-12-04', status: 'paid', net: -100, lines: [], eqItems: [{ productId: 'P2', name: 'مخدة', qty: 1 }], retLines: [] },
+    { id: 'r3', kind: 'return', branchId: 'b1', date: '2026-12-05', status: 'void', net: -1000, lines: [], retLines: [{ productId: 'P1', name: 'سجادة', qty: 1, amount: 1150 }] }] };
+  const old = E.profitMatrix(org, ops, { from: '2026-12-01', to: '2026-12-31' });
+  assert.deepEqual(old.byProduct.map(r => [r.key, r.qty]).sort(), [['P1', 2], ['P2', 2]], 'التقرير القائم بلا withRet لا يتغير');
+  const P = E.profitMatrix(org, ops, { from: '2026-12-01', to: '2026-12-31', withRet: true });
+  const by = Object.fromEntries(P.byProduct.map(r => [r.key, r]));
+  // حصة السجادة من البيع 2300/2530 × 2100 = 1909.09، ناقص المرتجع 1000 ⇒ 909.09؛ الكمية 2−1 = 1؛ التكلفة 1×800
+  assert.deepEqual([by.P1.qty, by.P1.rev, by.P1.cost, by.P1.gp], [1, 909.09, 800, 109.09]);
+  // المخدة 230/2530 × 2100 = 190.91، ناقص 100 (eqItems بالكمية) ⇒ 90.91؛ بلا وصفة ⇒ تكلفة غير معروفة
+  assert.deepEqual([by.P2.qty, by.P2.rev, by.P2.unknown], [1, 90.91, 90.91]);
+  // المرتجع القديم (أسطر سالبة في lines) يبقى كما كان مع withRet
+  const legacy = { posOrders: [{ id: 'a', branchId: 'b1', date: '2026-12-01', status: 'paid', net: 1000, lines: [{ productId: 'P1', name: 'سجادة', qty: 1, price: 1150 }] },
+    { id: 'b', kind: 'return', branchId: 'b1', date: '2026-12-02', status: 'paid', net: -1000, lines: [{ productId: 'P1', name: 'سجادة', qty: -1, price: 1150 }] }] };
+  assert.deepEqual(E.profitMatrix(org, legacy, { withRet: true }).byProduct.map(r => [r.qty, r.rev]), [[0, 0]]);
+});

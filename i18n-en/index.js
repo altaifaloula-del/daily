@@ -201,6 +201,8 @@ import * as entTpl from './b365-ent-template.js';   // v56.365 قالب منشأ
 parts.push(entTpl);
 import * as entReady from './b366-ent-ready.js';   // v56.366 جاهزية المنشأة (b366)
 parts.push(entReady);
+import * as prodBrowse from './b371-prod-browse.js';   // v56.371 استعراض المنتجات (b371)
+parts.push(prodBrowse);
 import * as finTruth from './b372-fin-truth.js';   // v56.372 السجل المحمي مصدر الحقيقة (b372)
 parts.push(finTruth);
 import * as ctlPkg from './b369-ctl-pkg.js';   // v56.369 حزمة الضوابط الموصى بها (b369)

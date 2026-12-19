@@ -14,6 +14,7 @@ import { InfoTip } from '../ui/InfoTip.jsx';
 import { brandV2On, uiV3On, UI3_KEY } from '../../brand-v2.js';   // v56.212 + v56.213
 import { lmOn, lmState, lmQ } from '../../App.jsx';   // v56.235 حماية جوالات الولاء م2
 import { curSymOn, curSymSet, CUR_SYM_AR, CUR_SYM_HELP, SAR_SIGN } from '../../cur-sym.js';   // v56.342
+import { prodBrowseOn, prodBrowseSet, PB_TITLE, PB_HELP } from '../../prod-browse.js';   // v56.371
 
 /* v56.356 — بلاغ المالك «زر التفعيل لم يستجب ولا رسالة»: أي استثناء أثناء الحفظ كان يضيع بصمت (try/finally بلا catch) — الآن رسالة بالسبب */
 /* مهلة: حفظ معلّق (شبكة الجوال) لا يترك المفتاح بلا استجابة — بعد 25 ثانية رسالة؛ الحفظ قد يكتمل لاحقًا فيظهر المفتاح مُفعّلًا */
@@ -290,3 +291,20 @@ export function CurSymSwitch({ org, commitOrg, say, isAdm, audit }) {
   </div></div>);
 }
 
+/* ——— v56.371: «استعراض المنتجات» — org.uiCfg.prodBrowse، مطفأ افتراضيًا (طلب المالك 2026-12-19). عرض فقط ——— */
+export function ProdBrowseSwitch({ org, commitOrg, say, isAdm, audit }) {
+  const on = prodBrowseOn(org); const [busy, setBusy] = useState(false);
+  const flip = async () => {
+    if (!isAdm || busy) return; setBusy(true);
+    try {
+      const log = { actionType: 'settings', targetType: 'system_settings', targetId: 'uiCfg.prodBrowse', title: PB_TITLE + ': ' + (on ? 'مُفعّل ← مُطفأ' : 'مُطفأ ← مُفعّل') };
+      const ok = await apsTimed(commitOrg(o => prodBrowseSet(o, !on), audit ? audit(log) : log));
+      if (ok && say) say(on ? 'أُطفئ استعراض المنتجات' : 'فُعّل استعراض المنتجات ✓');
+    } catch (e) { if (say) say(apsSaveErr(e), 'no'); } finally { setBusy(false); }
+  };
+  return (<div className="aps-it" data-pbsw-item><div className="aps-row">
+    <div className="aps-tx"><b id="pbsw-t">{PB_TITLE}</b><small>{PB_HELP}</small>
+      <span className="aps-def">الافتراضي: مُطفأ · للاطلاع فقط، لا يغيّر أي بيانات</span>{busy && <span className="aps-def" role="status">جارٍ الحفظ…</span>}</div>
+    <label className="aps-sw" title={PB_TITLE}><input type="checkbox" role="switch" aria-labelledby="pbsw-t" checked={on} disabled={!isAdm || busy} onChange={flip} data-pbsw-toggle /></label>
+  </div></div>);
+}

@@ -54,6 +54,7 @@ import { meterAdd, auditPoller, pollLoop, LISTEN_PAUSE_MS, VIS_REFRESH_GAP_MS } 
 import { InfoNote } from './mods/ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 import { infoTipsOn, setInfoTips, uiCfgDir } from './infotips.js';
 import { posDirBcs } from './pos-barcode.js';
+import { pbDirLink, prodBrowseOn } from './prod-browse.js';   // v56.371 استعراض المنتجات (org.uiCfg.prodBrowse، مطفأ افتراضيًا)
 import { curSymOn, curSymSetOn, curSymIsOn, domCur, curDocHtml, curPlain, curUndo, curText, sarFaceCss } from './cur-sym.js';
 import { actOn, brAct, isRetailBr, scopeAct, domAct, actDir, actDirBranch, actPlain } from './biz-act.js';   // v56.363 نشاط لكل فرع (org.actCfg.on، مطفأ افتراضيًا) — عرض فقط   // v56.342 رمز الريال ⃁ ورموز العملات بجانب المبالغ (org.uiCfg.curSym، مطفأ افتراضيًا) — عرض فقط
 import { grpMenu, appsOffOf, appEntOk } from './ent-group.js';   // v56.364 مجموعة المنشآت + تطبيقات لكل منشأة (مطفأ افتراضيًا)
@@ -91,6 +92,8 @@ const CashierBook = lazyComp(() => import('./mods/pos/CashierBook.jsx'), 'Cashie
 const DailyBranchReport = lazyComp(() => import('./mods/acct/DailyBranchReport.jsx'), 'DailyBranchReport');
 const PosImport = lazyComp(() => import('./mods/pos/PosImport.jsx'), 'PosImport');
 const SalesInvoices = lazyComp(() => import('./mods/pos/SalesInvoices.jsx'), 'SalesInvoices');
+const ItemSales = lazyComp(() => import('./mods/pos/ItemSales.jsx'), 'ItemSales');
+const ProdBrowseBtn = lazyComp(() => import('./mods/ui/ProductBrowser.jsx'), 'ProdBrowseBtn');   // v56.371 مبيعات الأصناف (مع org.uiCfg.prodBrowse وحده)
 const Sales = lazyComp(() => import('./mods/pos/Sales.jsx'), 'Sales');
 const BranchCompare = lazyComp(() => import('./mods/acct/BranchCompare.jsx'), 'BranchCompare');
 const SmartPurchasing = lazyComp(() => import('./mods/inv/SmartPurchasing.jsx'), 'SmartPurchasing');
@@ -1447,7 +1450,7 @@ function dirOf(org) {
     company: { name: (org.company || {}).name || '', logoUrl: (org.company || {}).logoUrl || '', activity: (org.company || {}).activity || '', taxNumber: (org.company || {}).taxNumber || '' },
     branding: tbNorm(org.branding),   // v56.0: هوية المنشأة (بلا أسرار) — كي تطبع أجهزة الفروع الإيصالات والتقارير بهوية منشأتها
     // v34.0: ما تحتاجه نقطة البيع على أجهزة الفروع — الأصناف بأسعار البيع فقط (بلا تكلفة ولا وصفات)، الإعدادات، العروض، الولاء، الضريبة
-    products: (org.products || []).map(p => ({ id: p.id, name: p.name, sellPrice: p.sellPrice || 0, cat: p.cat || '', ...(p.posOff ? { posOff: true } : {}), ...(p.disc ? { disc: p.disc } : {}), ...(p.img ? { img: p.img } : {}), ...posDirBcs(org, p), ...posDirUnits(org, p) })),   // v45.4: صورة المنتج المصغّرة لنقطة البيع
+    products: (org.products || []).map(p => ({ id: p.id, name: p.name, sellPrice: p.sellPrice || 0, cat: p.cat || '', ...(p.posOff ? { posOff: true } : {}), ...(p.disc ? { disc: p.disc } : {}), ...(p.img ? { img: p.img } : {}), ...posDirBcs(org, p), ...posDirUnits(org, p), ...pbDirLink(org, p) })),   // v45.4: صورة المنتج المصغّرة لنقطة البيع
     posCfg: org.posCfg || {}, posPromos: org.posPromos || [], loyaltyCfg: org.loyaltyCfg || {}, mkt: { loy: ((org.mkt || {}).loy) || {}, seg: ((org.mkt || {}).seg) || {}, approveDiscPct: (org.mkt || {}).approveDiscPct },   // v48.1 إعداد الولاء المتقدم وقواعد الشرائح (بلا أسرار)
     taxCfg: { enabled: !!(org.taxCfg || {}).enabled, rate: (org.taxCfg || {}).rate || 15 },
     branches: (org.branches || []).map(b => ({ id: b.id, name: b.name, defaultFloat: b.defaultFloat || 0, isActive: b.isActive !== false, logoUrl: b.logoUrl || '', brandColor: tbHex(b.brandColor), city: b.city || '', bankName: b.bankName || '', bankAcc: b.bankAcc || '', geofence: b.geofence || null, ...actDirBranch(org, b) })),   // v56.363: نشاط الفرع (يُرسل مُفعَّلًا وتجزئةً فقط)   // v24.0: الجيوفنس لازم لكشك الحضور على جهاز الفرع
@@ -10119,10 +10122,13 @@ function salesDaySource(ops, branchId, date) {
 function SalesHub(props) {
   const [v, setV] = useState('analysis');
   const siOk = siTabOk(props.me && props.me.role);   // v56.63 قرار المالك: فواتير المبيعات للمركز فقط
+  const pbOn = prodBrowseOn(props.org);   // v56.371: قسم «مبيعات الأصناف» وزر «استعراض المنتجات» مع المفتاح وحده (مطفأ ⇒ كما كان حرفيًا)
+  const allSc = (ROLES[props.me && props.me.role] || {}).scope === 'all';
   return (
     <div className="grid" style={{ gap: 12 }}>
-      <div className="card" style={{ padding: '9px 13px' }}><SectionNav label="أقسام المبيعات" app="المبيعات" ctl={ctlBarOn(props.org)} cur={v} onPick={setV} items={[{ id: 'analysis', ar: 'تحليل المبيعات', icon: BarChart3 }, siOk && { id: 'invoices', ar: 'فواتير المبيعات', icon: FileText }, { id: 'posimp', ar: 'استيراد نقاط البيع', icon: Upload }]} /></div>
-      {v === 'analysis' ? <Sales {...props} /> : v === 'posimp' ? <PosImport {...props} /> : siOk ? <SalesInvoices {...props} /> : <Sales {...props} />}
+      <div className="card" style={{ padding: '9px 13px' }}><SectionNav label="أقسام المبيعات" app="المبيعات" ctl={ctlBarOn(props.org)} cur={v} onPick={setV} items={[{ id: 'analysis', ar: 'تحليل المبيعات', icon: BarChart3 }, siOk && { id: 'invoices', ar: 'فواتير المبيعات', icon: FileText }, { id: 'posimp', ar: 'استيراد نقاط البيع', icon: Upload }, pbOn && { id: 'itemsales', ar: 'مبيعات الأصناف', icon: FileBarChart }]}
+        extra={pbOn ? <ProdBrowseBtn org={props.org} ops={props.ops} ctx="sales" showCost={allSc} /> : null} /></div>
+      {v === 'itemsales' && pbOn ? <ItemSales {...props} ctx="sales" showCost={allSc} /> : v === 'analysis' ? <Sales {...props} /> : v === 'posimp' ? <PosImport {...props} /> : siOk ? <SalesInvoices {...props} /> : <Sales {...props} />}
     </div>
   );
 }
@@ -18555,11 +18561,15 @@ function profitMatrix(org, ops, opts = {}) {
   const cells = new Map();
   ((ops || {}).posOrders || []).forEach(o => {
     if (o.status === 'void' || (okB && !okB.has(o.branchId))) return; const d = String(o.date || o.at || '').slice(0, 10); if (d < from || d > to) return;
-    const L = posItemLines(o).filter(l => l.productId); const val = (l) => (Number(l.price) || 0) * (Number(l.qty) || 0) - (Number(l.disc) || 0);
+    // v56.371 (قرار المالك «يصلحه» 2026-12-19): opts.withRet — المرتجع بصيغته الحالية (lines: [] + retLines/eqItems) يُطرح بأسطره بكمية سالبة وحصته من صافيه السالب.
+    //   الشاشتان («ربحية الأصناف والفروع» و«مبيعات الأصناف») تمرّرانه دائمًا؛ قبل ذلك كان المرتجع الحالي لا يُطرح رغم أن تذييل التقرير يقول إنه مطروح.
+    const isRet = !!opts.withRet && o.kind === 'return' && posRetItemLines(o).some(l => l && l.productId);   // مرتجع قديم بأسطر سالبة في lines ⇒ كما كان
+    const L = (isRet ? posRetItemLines(o) : posItemLines(o)).filter(l => l.productId);
+    const val = isRet ? (L.some(l => Number(l.amount) > 0) ? (l) => Number(l.amount) || 0 : (l) => Number(l.qty) || 0) : (l) => (Number(l.price) || 0) * (Number(l.qty) || 0) - (Number(l.disc) || 0);
     const base = L.reduce((a, l) => a + val(l), 0), net = Number(o.net) || 0, per = pmPeriod(d, by);
     L.forEach(l => { const k = l.productId + '|' + o.branchId + '|' + per;
       const c = cells.get(k) || { productId: l.productId, name: l.name, branchId: o.branchId, period: per, qty: 0, rev: 0, cost: 0, noCost: false };
-      const q = Number(l.qty) || 0, share = Math.abs(base) > 0.0001 ? net * val(l) / base : 0, u = ucost(l.productId);
+      const q = (isRet ? -1 : 1) * (Number(l.qty) || 0), share = Math.abs(base) > 0.0001 ? net * val(l) / base : 0, u = ucost(l.productId);
       c.qty += q; c.rev += share; if (u == null) c.noCost = true; else c.cost += u * q; cells.set(k, c); });
   });
   const R = (n) => Math.round(n * 100) / 100;

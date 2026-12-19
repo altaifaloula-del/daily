@@ -2,6 +2,7 @@
 import { lineVariance, currentInspection } from '../../operations-review.js';
 import { OperationsReview } from './OperationsReview.jsx';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { ProdBrowseBar } from '../ui/ProductBrowser.jsx';   // v56.371
 import { Upload, Truck, FileBarChart, ChevronDown, Printer, FileText, Building2, ClipboardCheck, Users, Plus, AlertTriangle, CalendarDays, Trash2, Check, X, Banknote, Sparkles } from 'lucide-react';
 import { coaCtlCodes, aiSvcCtl } from '../../App.jsx';   // v56.234 حسابات الرقابة
 import { ui3On } from '../../App.jsx';   // v56.229: «طباعة وتصدير» بدل «التقارير» في مُتوازن (لا يلتبس بقائمة التقارير في الشريط)
@@ -1402,6 +1403,7 @@ export function Suppliers({ org, ops, me, myBranches, commit, commitOrg, say, se
   return (
     <div className="grid" style={{ gap: 14 }}>
       {ROLES[me.role]?.admin && <OperationsReview org={org} ops={ops} invoices={invoices} build={buildAccounting} />}
+      <ProdBrowseBar org={org} ops={ops} ctx="buy" showCost={ROLES[me.role]?.scope === 'all'} />   {/* v56.371 استعراض المنتجات (مطفأ افتراضيًا) */}
       {/* شريط التطبيق — v9.4 (مع shell: شريط القوائم العلوي بدله) */}
       {!shell && <div className="abar">
         <div className="abar-id"><span className="abar-ic"><Truck size={17} /></span>الموردون والمشتريات<small>الفواتير والالتزامات · سجل الموردين · أوامر الشراء</small></div>
