@@ -57,6 +57,7 @@ import { actOn, brAct, isRetailBr, scopeAct, domAct, actDir, actDirBranch, actPl
 import { grpMenu, appsOffOf, appEntOk } from './ent-group.js';   // v56.364 مجموعة المنشآت + تطبيقات لكل منشأة (مطفأ افتراضيًا)
 setTrCur(curUndo, curText);   // v56.342: مترجم الشاشة يقرأ الرمز ⃁ «ر.س» لقاموسه
 import { posQtyTxt, posDirUnits } from './pos-units.js';   // v56.275 المعارض م2: وحدة السطر في الإيصال (بلا وحدة: الرقم كما كان)   // v56.270 نقطة البيع للمعارض م1: الباركود (org.posCfg.barcode، معطّل افتراضيًا)
+import { posRetDiscShare, posRetDiscAt } from './pos-disc.js';   // v56.374 خصومات نقطة البيع — الموجة 0: المرتجع يعكس حصته من الخصم في 4104 (من تاريخ يختاره المالك)
 import { attModeMap, attSrvJoin, attFpSet, attSrvBlock, ATT_SRV_BLOCK_MSG, attPreGone, attEvLoMs, attPastMap, attPastJoin, attPastOk, attPreFp, attPastAddBlock, ATT_PAST_ADD_MSG } from './att-srv.js';   // v56.341 (R1 م2) الحضور المتحقق منه في الخادم — مطفأ لكل فرع (platform/attmode)
 import { hrsSplit, hrsStrip, slipSourceAmount } from './hr-sign.js';   // v56.262 (H3d) وضع الفصل: نسخة الفرع بلا مبالغ
 import { hrpLeaveSplitBlocked, hrModeApply, hrpSplitAny, hrpAsSplit, hrpViewAny, hrpSetModeUnknown, hrpBodyShort } from './hr-pii.js';   // v56.263 (H4)
@@ -3672,7 +3673,7 @@ function posGlIndex(orders) {
     let B = day.get(o.branchId); if (!B) day.set(o.branchId, B = new Map()); let L = B.get(o.date); if (!L) B.set(o.date, L = []); L.push(o); });
   return { byId, day };
 }
-function posGlDay(orders, branchId, date, ptValue, rateDef, ix) {
+function posGlDay(orders, branchId, date, ptValue, rateDef, ix, opt) {   // v56.374 opt.retDisc: المرتجع يعكس حصته من الخصم (الموجة 0، من تاريخ يختاره المالك)
   const r2 = (x) => Math.round((Number(x) || 0) * 100) / 100; const pv0 = Number(ptValue) || 0;
   const byId = ix ? ix.byId : {}; if (!ix) (orders || []).forEach(o => { if (o && o.id) byId[o.id] = o; });
   const pvOf = (o) => { const L = (o && o.loyalty) || {}; if (L.pv != null) return Number(L.pv) || 0; const ref = o && o.refId && byId[o.refId]; if (ref && ref.loyalty && ref.loyalty.pv != null) return Number(ref.loyalty.pv) || 0; return pv0; };
@@ -3685,7 +3686,7 @@ function posGlDay(orders, branchId, date, ptValue, rateDef, ix) {
     out.total += t; out.vat += v; out.net += t - v;
     // كل فاتورة تُقرَّب بالهللة على حدة — فرصيد الالتزام = مجموع ما سُجّل لكل فاتورة
     const pv = pvOf(o);
-    if (o.kind === 'return') { out.retN++; out.earn -= r2((Number((o.loyalty || {}).ded) || 0) * pv * k); return; }
+    if (o.kind === 'return') { out.retN++; out.earn -= r2((Number((o.loyalty || {}).ded) || 0) * pv * k); if (opt && opt.retDisc) out.disc -= r2(posRetDiscShare(o, byId[o.refId]) * k); return; }
     out.n++; const L = o.loyalty || {}; const R = Number(L.redeemAmt) || 0; const D = posDiscOf(o).disc;   // v56.56: الجزء المتساوي بخصمه كفاتورة كاملة
     out.redeem += r2(R * k); out.disc += r2(Math.max(0, D - R) * k); out.earn += r2((Number(L.earned) || 0) * pv * k);
   });
@@ -4311,7 +4312,7 @@ function buildAccounting(org, ops) {
       });
       let sv = splitVat(tot); let pg = null, dMis = null, posGlInv = false;
       if (posGlAt(org, c.date)) {   // v56.18 (POS 6a)
-        const d = posGlDay(ops.posOrders || [], c.branchId, c.date, posGlPv(org), taxOn ? trate * 100 : 0, posGlIx || (posGlIx = posGlIndex(ops.posOrders || [])));
+        const d = posGlDay(ops.posOrders || [], c.branchId, c.date, posGlPv(org), taxOn ? trate * 100 : 0, posGlIx || (posGlIx = posGlIndex(ops.posOrders || [])), { retDisc: posRetDiscAt(org, c.date) });
         if ((d.n + d.retN) > 0 && Math.abs(tot - d.total) < 0.005) { d.net = Math.round((tot - d.vat) * 100) / 100; pg = d; sv = { net: d.net, vat: d.vat }; posGlLines(d).forEach(([code, dr, cr]) => lines.push(L(code, dr, cr))); }
         else if ((d.n + d.retN) > 0) { posGlInv = true; if (posMisLoyAt(org, c.date)) dMis = d; }   // v56.33 P2 — غير مطابق وله فواتير
       }
@@ -6136,7 +6137,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.370';
+const APP_VER = 'v56.374';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -13340,7 +13341,10 @@ function posPriceCart(cart, products, promos, opt) {
     let left = cap; ix.forEach((i, k) => { const d = k === ix.length - 1 ? posR2(left) : posR2(lines[i].disc * cap / tot); left = posR2(left - d); lines[i] = { ...lines[i], disc: d }; }); });
   const sub = posR2(lines.reduce((a, l) => a + l.qty * l.price - (l.disc || 0), 0));
   let order = null, od = 0;
-  act.filter(pr => pr.type === 'order' && sub > 0 && sub + 0.0001 >= (Number(pr.minTotal) || 0)).forEach(pr => {
+  // v56.374 (الموجة 1، قرار المالك «لا تراكب إلا لعرض مُعلَّم»): مع opt.noStack لا يُضاف عرض الفاتورة فوق عروض الأسطر إلا إن عُلِّم هو وكل عروض الأسطر المطبّقة «قابل للتراكب»
+  const lnPr = opt.noStack ? lines.filter(l => (l.disc || 0) > 0 && l.promoId) : [];
+  const lnStack = lnPr.every(l => { const q = act.find(x => x.id === l.promoId); return !!(q && q.stack === true); });
+  act.filter(pr => pr.type === 'order' && sub > 0 && sub + 0.0001 >= (Number(pr.minTotal) || 0) && (!lnPr.length || (pr.stack === true && lnStack))).forEach(pr => {
     const v = Number(pr.value) || 0; let dd = pr.mode === 'amt' ? Math.min(sub, v) : posR2(sub * Math.min(100, v) / 100); if (Number(pr.maxDisc) > 0) dd = Math.min(dd, Number(pr.maxDisc)); if (dd > od + 0.0001) { od = posR2(dd); order = pr; } });
   const cp = code ? act.find(pr => pr.code) : null;
   const cpUsed = !!cp && (lines.some(l => l.promoId === cp.id && l.disc > 0) || (order && order.id === cp.id));

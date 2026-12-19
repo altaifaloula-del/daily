@@ -2,7 +2,9 @@
 import React, { useState, useEffect } from 'react';
 import { ClipboardCheck, Printer, Lock } from 'lucide-react';
 import { posDocView, Field, Modal, Num, _xe, businessDay, money, nowISO, posOrdersStats, posPrint, posR2, posShiftHtml, posZHtml, printA4, dtLocal, posOffOn, posChainGaps, posConflicts, posConflictResolve, posConflictBulkKeep, tabConflictMark, POS_CONFLICT_ROLES, posConflictOn, pcrWrite, pcrLoad, pcfLoad, pcfMissing, pcfWrite } from '../../App.jsx';
-import { BrArView } from './BrArView.jsx';   // v56.65
+import { BrArView } from './BrArView.jsx';
+import { discCtlOn, posDiscReport } from '../../pos-disc.js';   // v56.374 تقرير الخصومات اليدوية (مع صلاحيات الخصم فقط)
+import { makeXlsx } from '../../App.jsx';   // v56.65
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function PosShifts({ org, ops, me, brs, commit, say }) {
@@ -114,6 +116,13 @@ export function PosShifts({ org, ops, me, brs, commit, say }) {
         {!shifts.length && <tr><td colSpan={9}><div className="empty">لا ورديات في هذا اليوم.</div></td></tr>}
       </tbody></table></div>
         <InfoNote t="الورديات والتقارير" className="note" style={{ marginTop: 8 }}>«إنهاء» يغلق وردية جهاز آخر من هنا (نسي الكاشير الإغلاق أو تعطل الجهاز) بعد عدّ النقد، ويطبع تقرير Z. فواتير لم يرسلها ذلك الجهاز بعد تُضاف عند اتصاله وتظهر في تقرير اليوم.</InfoNote></div>
+      {discCtlOn(org) && (() => { const DR = posDiscReport(dayOrders); const tb = (t, L) => <div style={{ flex: '1 1 220px', minWidth: 0 }}><div style={{ fontWeight: 700, fontSize: 12.5, margin: '4px 0' }}>{t}</div>
+          <div className="tw"><table className="tb"><tbody>{L.map(x => <tr key={x.k}><td style={{ fontSize: 12 }}>{x.k}</td><td className="num" style={{ textAlign: 'end' }}>{x.n}</td><td className="num" style={{ textAlign: 'end' }}>{money(x.amt)}</td></tr>)}{!L.length && <tr><td colSpan={3}><div className="empty">—</div></td></tr>}</tbody></table></div></div>;
+        const xl = () => { const rows = dayOrders.filter(o => o.status !== 'void' && o.kind !== 'return' && Number(o.manualDisc) > 0).map(o => [o.no, bOf(o.branchId).name, o.by || '', Number(o.manualDisc) || 0, o.discReason || '', (o.dctl || {}).apprBy || '', (o.dctl || {}).pct != null ? o.dctl.pct : '', Number(o.total) || 0]);
+          const blob = makeXlsx([{ name: 'الخصومات ' + d, rows: [['الفاتورة', 'الفرع', 'الكاشير', 'الخصم اليدوي', 'السبب', 'المعتمِد', 'الخصم الكلي %', 'الإجمالي'], ...rows] }]); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'الخصومات_' + d + '.xlsx'; document.body.appendChild(a); a.click(); document.body.removeChild(a); setTimeout(() => URL.revokeObjectURL(url), 1000); };
+        return <div className="card" data-discreport><div className="row" style={{ gap: 8, alignItems: 'center', marginBottom: 6 }}><div className="card-t" style={{ marginInlineEnd: 'auto' }}>الخصومات اليدوية — {d}</div>
+          <span className="badge b-amber">{DR.n} فاتورة · {money(DR.amt)}</span><span className="badge b-dim">برمز الإدارة {DR.nAppr}</span>{DR.n > 0 && <button className="btn sm gh" onClick={xl}>Excel</button>}</div>
+          <div className="row" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'start' }}>{tb('حسب الكاشير', DR.byCashier)}{tb('حسب السبب', DR.byReason)}{tb('حسب المعتمِد', DR.byApprover)}</div></div>; })()}
       <BrArView org={org} me={me} brs={brs} />   {/* v56.65 قرار المالك: ذمم الكاشير لمدير الفرع (اطلاع فقط، مفتاح معطّل افتراضيًا) */}
       {rc && <Modal title={'إنهاء وردية — ' + bOf(rc.sh.branchId).name + ' · ' + (rc.sh.devName || '')} icon={Lock} onClose={() => setRc(null)} foot={<><button className="btn gh" onClick={() => setRc(null)}>إلغاء</button><button className="btn pri" onClick={remoteClose}><Lock size={14} />إنهاء وطباعة Z</button></>}>
         <div className="mono-b" style={{ marginBottom: 8 }}><span>النقد المتوقع في الدرج</span><span className="num">{money(expOf(rc.sh))}</span></div>

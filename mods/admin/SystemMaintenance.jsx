@@ -22,6 +22,7 @@ import { depBrRanges, depBrFrom, depBrToggle } from '../../App.jsx';   // v56.48
 import { lrUnpaidOn } from '../../App.jsx';   // v56.44 الدفعة 9   // v56.40 الدفعة 7 (E6)   // v56.37 فصل أسماء عملاء الولاء
 import { grrOn, mkcCompare, lytCompare, grrLoad, grrSeed, grrState, mkmOn, mkmCompare, mkmViolations, mkmSeed, mkmSrcOn } from '../../App.jsx';
 import { posGlOpen, posGlRanges, posGlCheck } from '../../App.jsx';
+import { posRetDiscRanges, posRetDiscFrom } from '../../pos-disc.js';   // v56.374 (الموجة 0) حصة المرتجع من الخصم في 4104
 import { loyMonthAdj, posLoyOpening, posMisLoyRanges, posMisLoyFrom, posGlNote, jeOwner, jePoster, posGlFrom } from '../../App.jsx';   // v56.33 (الدفعة 2 — P1/P2)
 import { ctlBarOn } from '../../App.jsx';
 import { shellOn } from '../../ui-shell.js';   // v56.87 «واجهة العمل v2» (shell-proto-87)
@@ -882,6 +883,16 @@ export function PosGlCard({ org, ops, me, commit, commitOrg, say, isAdm }) {
       if (misFrom) { const x = rs.find(r => !r.to); if (x) { x.to = today(); x.offAt = nowISO(); } } else rs.push({ from: mFrom, at: nowISO() });
       const g = { ...(o.posGl || {}), misLoyRanges: rs }; delete g.misLoy; return { ...o, posGl: g }; }, { actionType: 'settings', targetType: 'system_settings', targetId: 'posGl.misLoy', title: misFrom ? 'أوقف قيد الولاء للإغلاق غير المطابق' : 'فعّل قيد الولاء للإغلاق غير المطابق', details: misFrom ? '' : 'من ' + mFrom });
     if (ok) say(misFrom ? 'أُوقف' : 'فُعّل من ' + mFrom + ' ✓'); };
+  // v56.374 (الموجة 0، قرار المالك «موافق»): المرتجع يعكس حصته من الخصم في 4104 — من تاريخ يختاره المالك، والماضي كما هو
+  const rdFrom = posRetDiscFrom(org); const [rdF, setRdF] = useState(today());
+  const setRetDisc = async () => { if (!isAdm) return;
+    if (!rdFrom) { const lastTo = posRetDiscRanges(org).reduce((a, r) => (r.to && r.to > a ? r.to : a), ''); if (lastTo && rdF <= lastTo) return say('تاريخ البدء بعد نهاية التفعيل السابق (' + lastTo + ')', 'no'); if (rdF < today()) return say('تاريخ البدء لا يسبق اليوم', 'no'); if (lk && rdF <= lk) return say('تاريخ البدء داخل فترة مقفلة', 'no');
+      if (!window.confirm('من ' + rdF + ': مرتجع فاتورة عليها خصم يعكس حصته من الخصم (يقل رصيد 4104 بها، ويقل عكس 4101 بالمقدار نفسه). صافي المبيعات لا يتغيّر، والإغلاقات قبل هذا التاريخ كما هي.')) return; }
+    else if (!window.confirm('إيقاف من اليوم؟ الإغلاقات حتى اليوم تبقى كما قُيّدت.')) return;
+    const ok = await commitOrg(o => { const rs = posRetDiscRanges(o).map(r => ({ ...r }));
+      if (rdFrom) { const x = rs.find(r => !r.to); if (x) { x.to = today(); x.offAt = nowISO(); } } else rs.push({ from: rdF, at: nowISO() });
+      return { ...o, posGl: { ...(o.posGl || {}), retDiscRanges: rs } }; }, { actionType: 'settings', targetType: 'system_settings', targetId: 'posGl.retDisc', title: rdFrom ? 'أوقف عكس خصم المرتجع في 4104' : 'فعّل عكس خصم المرتجع في 4104', details: rdFrom ? 'حتى ' + today() : 'من ' + rdF });
+    if (ok) say(rdFrom ? 'أُوقف' : 'فُعّل من ' + rdF + ' ✓'); };
   // v56.33 P1: رصيد النقاط القائم قبل التفعيل — معاينة ثم قيد تسوية بموافقة المالك
   const [op, setOp] = useState(null); const [opDr, setOpDr] = useState('');
   // (التحقق المستقل) القطع = بداية أول نطاق لقيد نقطة البيع (لا الأخير) — فلا تُحتسب نقاط نطاق سابق مرتين
@@ -964,6 +975,12 @@ export function PosGlCard({ org, ops, me, commit, commitOrg, say, isAdm }) {
         <span className={'badge ' + (misFrom ? 'b-sky' : 'b-dim')}>{misFrom ? 'قيد الولاء مفعّل من ' + misFrom : 'قيد الولاء غير مفعّل'}</span>
         {isAdm && !misFrom && <input className="inp" type="date" aria-label="بدء قيد الولاء للإغلاق غير المطابق" value={mFrom} min={today()} onChange={e => setMFrom(e.target.value)} />}
         {isAdm && <button className={'btn sm ' + (misFrom ? 'gh' : '')} onClick={setMis} data-posgl-mistoggle>{misFrom ? 'إيقاف' : 'تفعيل'}</button>}</div></div>
+    <div data-posgl-retdisc style={{ marginTop: 10, borderTop: '1px solid var(--line)', paddingTop: 8, fontSize: 12 }}>
+      <b>خصم المرتجع (دراسة الخصومات — الموجة 0):</b> عند إرجاع صنف من فاتورة عليها خصم يُعكس نصيبه من الخصم في 4104 بدل أن يبقى فيه، فلا تتضخم المبيعات والخصومات معًا. الصافي لا يتغيّر.
+      <div className="row" style={{ gap: 8, marginTop: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+        <span className={'badge ' + (rdFrom ? 'b-sky' : 'b-dim')}>{rdFrom ? 'مفعّل من ' + rdFrom : 'غير مفعّل'}</span>
+        {isAdm && !rdFrom && <input className="inp" type="date" aria-label="بدء عكس خصم المرتجع" value={rdF} min={today()} onChange={e => setRdF(e.target.value)} />}
+        {isAdm && <button className={'btn sm ' + (rdFrom ? 'gh' : '')} onClick={setRetDisc} data-posgl-retdisctoggle>{rdFrom ? 'إيقاف' : 'تفعيل'}</button>}</div></div>
     <div data-posgl-open style={{ marginTop: 10, borderTop: '1px solid var(--line)', paddingTop: 8, fontSize: 12 }}>
       <b>رصيد النقاط القائم قبل {cutoff} (قرار المجلس P1):</b> يُحسب آليًا = النقاط × قيمة النقطة بعد استبعاد الضريبة، ويُسجَّل بقيد تسوية واحد بتاريخ اليوم بعد موافقتك — لا يُفتح شهر مقفل ولا يُعدَّل قيد سابق. الجوهرية يقدّرها المحاسب المختص.
       <div className="row" style={{ gap: 8, marginTop: 6, flexWrap: 'wrap', alignItems: 'center' }}>
