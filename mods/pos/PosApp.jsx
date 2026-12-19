@@ -24,7 +24,7 @@ import { PosTileArt, tileArt, POS_ART_CSS } from './PosCatIcon.jsx';   // v56.84
 import { posOffOn, POS_OB_USED, posObItem, posObSort, posStoreOpen, posLegacyQ, posObMigrate, posObRestore, posSyncRun, posSyncLogList, posSyncDelay, posSyncErr, posOffRetCheck, posOffRetPending, posOffRetReview, posLockRun, posOnMark, posOnFresh, posOnClear, posRetHashSrc, posOffRetAudit, posChainGaps } from '../../App.jsx';   // v56.53 العمل دون اتصال (مُطفأ افتراضيًا)
 import { posBarcodeOn, posBarcodeFind, posBcLike } from '../../pos-barcode.js';
 import { discCtlOf, discCheck, floorRows, posLineAlloc, DISC_WHY_AR } from '../../pos-disc.js';   // v56.374 صلاحيات الخصم (معطّلة افتراضيًا)
-import { pinCheck, pinLockLeft, pinFail, pinOk, pinLockMsg, itemAvgCosts, recipeCost } from '../../App.jsx';   // v56.270 المعارض م1: الباركود (معطّل افتراضيًا)
+import { pinCheck, pinLockLeft, pinFail, pinOk, pinLockMsg, itemAvgCosts, recipeCost, posDiscApproveApi } from '../../App.jsx';   // v56.270 المعارض م1: الباركود (معطّل افتراضيًا)
 import { normScan, uomOf } from '../../App.jsx';
 import { posTermOn, posBranchTerms, posTermApply, posTermProvName } from '../../pos-terminals.js';   // v56.279 (المعارض م3): جهاز الشبكة على كل دفعة (org.posCfg.terminals، معطّل افتراضيًا)
 import { posUnitsOn, posLineUnits, posUnitFrac, posUnitQty, posBaseQty, posShownQty, posLineUnitFields } from '../../pos-units.js';   // v56.275 المعارض م2: وحدات القياس (معطّل افتراضيًا)
@@ -189,11 +189,21 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
   const dcSig = JSON.stringify([cart.map(l => [l.productId, Number(l.qty), Number(l.price)]), manual, priced.orderDisc, T.total]);
   const [dcAppr, setDcAppr] = useState(null); const [apprF, setApprF] = useState(null);
   const dcOkNow = !dcChk || !dcChk.needAdmin || dcSelf || (!!dcAppr && dcAppr.sig === dcSig);
-  const dcApprovers = (org.users || []).filter(u => u && u.isActive !== false && u.pinHash && (ROLES[u.role] || {}).admin && (!dcChk || !dcChk.needOwner || u.role === 'system_admin'));
+  // (المراجعة الأمنية) أجهزة الفروع لا تقرأ تجزئات الرموز — يتحقق الخادم من الرمز ويكتب سجلًا دائمًا؛ وعلى جهاز مركزي بلا خادم يُتحقق محليًا
+  const dcApprovers = (org.users || []).filter(u => u && u.isActive !== false && (ROLES[u.role] || {}).admin && (!dcChk || !dcChk.needOwner || u.role === 'system_admin'));
   const dcApprove = async () => { const f = apprF || {}; const u = dcApprovers.find(x => x.id === f.uid); if (!u) return say('اختر المعتمِد', 'no');
-    const lk = 'disc:' + u.id; const left = pinLockLeft(lk); if (left) return say(pinLockMsg(left), 'no');
-    if (!(await pinCheck(String(f.pin || ''), u.pinHash, 'pin:'))) { const m = pinFail(lk); setApprF(x => ({ ...x, pin: '' })); return say(m ? pinLockMsg(m) : 'الرمز غير صحيح', 'no'); }
-    pinOk(lk); setDcAppr({ sig: dcSig, by: u.name || '', byId: u.id, role: u.role, at: nowISO() }); setApprF(null); say('اعتُمد الخصم — ' + (u.name || '')); };
+    if (apprF.busy) return; setApprF(x => ({ ...x, busy: true }));
+    const done = (by, extra) => { setDcAppr({ sig: dcSig, by: by || u.name || '', byId: u.id, role: u.role, at: nowISO(), ...extra }); setApprF(null); say('اعتُمد الخصم — ' + (by || u.name || '')); };
+    const r = await posDiscApproveApi({ branchId: br.id, approverId: u.id, pin: String(f.pin || ''), sig: sha256Hex(dcSig), owner: !!(dcChk && dcChk.needOwner) });
+    if (r && r.ok) return done(r.name, { apprId: r.apprId });
+    // الرمز على الجهاز (المحاولات مشتركة مع الدخول السريع لنفس المستخدم) — فقط إن تعذّر الخادم وكانت تجزئة الرمز متاحة هنا (جهاز مركزي)
+    if (r && r.net && u.pinHash) { const left = pinLockLeft(u.id); if (left) { setApprF(x => ({ ...x, busy: false })); return say(pinLockMsg(left), 'no'); }
+      if (await pinCheck(String(f.pin || ''), u.pinHash, 'pin:')) { pinOk(u.id); return done(u.name, { local: true }); }
+      const m = pinFail(u.id); setApprF(x => ({ ...x, pin: '', busy: false })); return say(m ? pinLockMsg(m) : 'الرمز غير صحيح', 'no'); }
+    setApprF(x => ({ ...x, pin: '', busy: false })); return say((r && r.why) || 'تعذّر الاعتماد', 'no'); };
+  // (المراجعة الأمنية) الاعتماد لسلة واحدة: يسقط بتفريغ السلة أو بعد 5 دقائق
+  useEffect(() => { if (!cart.length) setDcAppr(null); }, [cart.length]);
+  const dcOkNow2 = dcOkNow && !(dcAppr && dcChk && dcChk.needAdmin && !dcSelf && Date.now() - Date.parse(dcAppr.at) > 5 * 60000);
   const tierNow = phoneOk && loy ? loyTier(org, loy, phoneN, today) : null;
   const earnPts = phoneOk && loyCfg.enabled ? loyEarnX(org, loyCfg, T.total, { tierMult: tierNow ? Number(tierNow.mult) || 1 : 1, branchId: (br || {}).id, lines: priced.lines }) : 0;   // v48.1 المستوى والفرع ونقاط المنتج
   const custName = phoneOk && loy ? (((loy.members || {})[phoneN] || {}).name || '') : '';
@@ -392,7 +402,7 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
     if (dc.on) {   // v56.374: صلاحيات الخصم — سبب من القائمة، وما فوق حد الكاشير برمز الإدارة (والمالك فوق السقف الكلي)
       if (manual > 0 && !dc.reasons.includes(disc.reason)) return say('اختر سبب الخصم من القائمة', 'no');
       if (manual > 0 && disc.reason === 'أخرى' && !String(disc.note || '').trim()) return say('اكتب توضيح السبب «أخرى»', 'no');
-      if (!dcOkNow) { setApprF({ uid: '', pin: '' }); return say('الخصم يحتاج رمز ' + (dcChk.needOwner ? 'المالك' : 'الإدارة') + ': ' + dcChk.why.map(w => DISC_WHY_AR[w]).join('، '), 'no'); }
+      if (!dcOkNow2) { setDcAppr(null); setApprF({ uid: '', pin: '' }); return say('الخصم يحتاج رمز ' + (dcChk.needOwner ? 'المالك' : 'الإدارة') + ': ' + dcChk.why.map(w => DISC_WHY_AR[w]).join('، '), 'no'); }
     } else {
     if (manual > 0 && !disc.reason.trim()) return say('اكتب سبب الخصم', 'no');
     const maxPct = Number(cfg.maxDiscPct) || 0;
@@ -441,7 +451,7 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
     const o = { id: oid, no: 'ف' + bi + '-' + yy + '-' + devTag + '-' + String(seq).padStart(4, '0'), branchId: br.id, dev: devTag, shiftId: shift.id, date: today, at: nowISO(), by: me.name,
       channel, ...(plId ? { priceList: plId } : {}), lines: priced.lines.map(l => ({ productId: l.productId, name: l.name, qty: l.qty, price: l.price, ...(l.note ? { note: l.note } : {}), ...(((cart.find(c => c.key === l.key) || {}).rec) ? { rec: (cart.find(c => c.key === l.key) || {}).rec } : {}), ...(unitsOn ? posLineUnitFields((cart.find(c => c.key === l.key) || {}).u) : {}), ...(l.disc ? { disc: l.disc, promoId: l.promoId, promoName: l.promoName } : {}) })),
       gross: T.gross, disc: T.disc, ...(priced.orderDisc ? { orderDisc: priced.orderDisc, orderPromo: priced.orderPromo } : {}), manualDisc: manual, ...(manual ? { discReason: dc.on && disc.reason === 'أخرى' ? 'أخرى: ' + String(disc.note || '').trim().slice(0, 80) : disc.reason.trim() } : {}),
-      ...(dc.on && dcChk && (manual > 0 || dcChk.needAdmin) ? { dctl: { why: dcChk.why, pct: dcChk.pct, ...(dcPreset ? { preset: dc.pct } : {}), ...(dcChk.needAdmin ? (dcSelf ? { apprBy: me.name || '', apprById: me.id || '', apprAt: nowISO(), self: true } : { apprBy: dcAppr.by, apprById: dcAppr.byId, apprAt: dcAppr.at }) : {}) } } : {}),
+      ...(dc.on && dcChk && (manual > 0 || dcChk.needAdmin) ? { dctl: { why: dcChk.why, pct: dcChk.pct, ...(dcPreset ? { preset: dc.pct } : {}), ...(dcChk.needAdmin ? (dcSelf ? { apprBy: me.name || '', apprById: me.id || '', apprAt: nowISO(), self: true } : { apprBy: dcAppr.by, apprById: dcAppr.byId, apprAt: dcAppr.at, ...(dcAppr.apprId ? { apprId: dcAppr.apprId } : {}), ...(dcAppr.local ? { local: true } : {}) }) : {}) } } : {}),
       ...(dc.on ? { alloc: posLineAlloc(priced.lines, posR2(priced.orderDisc + manual), redeemAmt, T.total, T.vat) } : {}),   // v56.374 (الموجة 0): حصة كل سطر من الخصومات والضريبة
       ...(cpCode.trim() && priced.codeOk ? { coupon: cpCode.trim(), ...(priced.coupon ? { couponId: priced.coupon.id, ...(priced.coupon.limited ? { couponLtd: true } : {}) } : {}), ...(cpHeld ? { couponUse: cpHeld } : {}) } : {}),
       ...(prt && prt.eqItems ? { eqItems: prt.eqItems } : {}),   // v56.56 (A): تفصيل أصناف الجزء المتساوي — داخلي للمخزون والتقارير، لا يُطبع
@@ -770,6 +780,7 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
             <span style={{ color: 'var(--faint)' }}>المسموح للكاشير: {dc.amt > 0 ? 'حتى ' + money(dc.amt) + ' للفاتورة' : 'لا خصم حر'}{dc.pct > 0 ? ' · أو النسبة الجاهزة ' + dc.pct + '%' : ''} — وما فوقه برمز الإدارة</span>
             {dcChk && dcChk.needAdmin && <div data-discneed style={{ color: dcOkNow ? 'var(--mint)' : 'var(--amber)', fontWeight: 600 }}>{dcOkNow ? '✓ ' + (dcSelf ? 'معتمد بصلاحيتك' : 'اعتمده ' + dcAppr.by) : 'يحتاج رمز ' + (dcChk.needOwner ? 'المالك' : 'الإدارة') + ': ' + dcChk.why.map(w => DISC_WHY_AR[w]).join('، ')}
               {!dcOkNow && <button className="btn sm gh" data-discappr style={{ marginInlineStart: 6 }} onClick={() => setApprF({ uid: '', pin: '' })}><Lock size={13} />رمز الإدارة</button>}</div>}
+            {(manual > 0 || T.disc > 0) && dcFloor.unknown.length > 0 && <div data-discfloorunk style={{ color: 'var(--faint)' }}>لم يُفحص الحد الأدنى لـ {dcFloor.unknown.length} صنف — تكلفته غير متاحة على هذا الجهاز</div>}
             {dcFloor.low.length > 0 && <div data-discfloor style={{ color: 'var(--rose)' }}>{dcFloor.low.map(x => x.name + ': الصافي ' + money(x.net) + ' أقل من الحد ' + money(x.min) + ' قبل الضريبة').join(' · ')}</div>}
           </div>}
         </div>}
@@ -835,12 +846,12 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
       {canVoid && offRevs.length > 0 && <div className="note" data-offrevs style={{ borderColor: 'rgba(224,164,88,.6)' }}><b>مرتجعات دون اتصال للمراجعة بعد الاتصال ({offRevs.length})</b>
         {offRevs.map(r => <div key={r.id} className="row" style={{ gap: 8, alignItems: 'center', marginTop: 6, flexWrap: 'wrap' }} data-offrev={r.no}><span className="num">{r.no}</span><span>عن {r.refNo}</span><b className="num">{money(Math.abs(r.total))}</b><small>{r.by || ''} · {String(r.at || '').slice(0, 16).replace('T', ' ')}</small>
           <button className="btn sm" onClick={() => reviewOff(r)}><Check size={13} />اعتماد المراجعة</button></div>)}</div>}
-      {apprF && dcChk && <Modal title={'اعتماد الخصم — رمز ' + (dcChk.needOwner ? 'المالك' : 'الإدارة')} icon={Lock} onClose={() => setApprF(null)} foot={<><button className="btn pri" data-discapprok disabled={!apprF.uid || String(apprF.pin || '').length < 4} onClick={dcApprove}><Check size={14} />اعتماد</button><button className="btn gh" onClick={() => setApprF(null)}>إلغاء</button></>}>
+      {apprF && dcChk && <Modal title={'اعتماد الخصم — رمز ' + (dcChk.needOwner ? 'المالك' : 'الإدارة')} icon={Lock} onClose={() => setApprF(null)} foot={<><button className="btn pri" data-discapprok disabled={!apprF.uid || String(apprF.pin || '').length < 4 || !!apprF.busy} onClick={dcApprove}><Check size={14} />اعتماد</button><button className="btn gh" onClick={() => setApprF(null)}>إلغاء</button></>}>
         <div className="note" style={{ fontSize: 12.5, marginBottom: 8, lineHeight: 1.8 }}>{dcChk.why.map(w => DISC_WHY_AR[w]).join('، ')} — الخصم الكلي <b className="num">{dcChk.pct}%</b> من {money(dcGross)}. يُختم اسم المعتمِد على الفاتورة، وأي تعديل على السلة بعده يلغي الاعتماد.</div>
         {dcApprovers.length ? <>
           <Field label="المعتمِد"><select className="inp" data-discappruser value={apprF.uid} onChange={e => setApprF(x => ({ ...x, uid: e.target.value }))}><option value="">— اختر —</option>{dcApprovers.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></Field>
           <Field label="الرمز السري"><input className="inp n" data-discapprpin type="password" inputMode="numeric" autoComplete="off" maxLength={8} value={apprF.pin} onChange={e => setApprF(x => ({ ...x, pin: e.target.value.replace(/\D/g, '') }))} /></Field>
-        </> : <div className="note" style={{ color: 'var(--rose)' }}>لا يوجد {dcChk.needOwner ? 'مسؤول نظام (المالك)' : 'مستخدم من الإدارة'} له رمز سري — يضبطه من «المستخدمون» أولًا.</div>}
+        </> : <div className="note" style={{ color: 'var(--rose)' }}>لا يوجد {dcChk.needOwner ? 'مسؤول نظام (المالك)' : 'مستخدم من الإدارة'} نشط في المنشأة.</div>}
       </Modal>}
       {obLog && <Modal title="سجل المزامنة" icon={RefreshCw} onClose={() => setObLog(null)}>
         <div className="note" style={{ fontSize: 12, marginBottom: 8 }}>التخزين على الجهاز: <b>{OB.info.mode === 'idb' ? 'IndexedDB' : OB.info.mode === 'ls' ? 'التخزين المحلي (IndexedDB غير متاح)' : OB.info.mode || '—'}</b> · لم يُرسل بعد: <b className="num">{OB.count()}</b> · آخر مزامنة ناجحة: <b className="num">{hhmm(OB.info.lastOk) || '—'}</b></div>

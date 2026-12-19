@@ -26,7 +26,8 @@ export const posRetDiscAt = (org, d) => posRetDiscRanges(org).some(r => String(d
  * وهي النسبة نفسها التي يوزّع بها posReturnCalc إجمالي الفاتورة على أسطرها، فيتطابق القيد مع المبلغ المردود.
  * الفاتورة المقسّمة بالتساوي (eqItems/tabEq) أو مرتجع بلا retLines: بنسبة المبلغ وحدها.
  */
-export function posRetDiscShare(ret, ref) {
+export function posRetDiscShare(ret, ref) { return r2(posRetDiscRaw(ret, ref)); }
+function posRetDiscRaw(ret, ref) {
   if (!ret || !ref) return 0;
   const T = Number(ref.total) || 0, refund = -(Number(ret.total) || 0);
   if (!(T > 0) || !(refund > 0)) return 0;
@@ -40,7 +41,21 @@ export function posRetDiscShare(ret, ref) {
   const lineAll = L.reduce((a, l) => a + (Number(l.disc) || 0), 0);
   const lineRet = ret.retLines.reduce((a, rl) => { const l = L[rl.i]; const n = l ? Number(l.qty) || 0 : 0; return a + (n > 0 ? (Number(l.disc) || 0) * Math.min(1, (Number(rl.qty) || 0) / n) : 0); }, 0);
   const orderLvl = Math.max(0, nonLoy - lineAll);
-  return r2(Math.min(nonLoy, lineRet + orderLvl * k));
+  return Math.min(nonLoy, lineRet + orderLvl * k);
+}
+/** الخصم غير الولائي للفاتورة الأصلية (شامل الضريبة) — كما يُقيَّد في البيع */
+const nonLoyOf = (ref) => { const R = Number(((ref || {}).loyalty || {}).redeemAmt) || 0; const eq = Array.isArray(ref.eqItems) && ref.tabEq;
+  const D = eq ? (ref.eqItems.reduce((a, l) => a + (Number(l.disc) || 0), 0) + (Number(ref.tabEq.od) || 0)) : (Number(ref.disc) || 0); return Math.max(0, D - R); };
+/**
+ * (المراجعة المحاسبية) حصة المرتجع من 4104 بعد الضريبة — تراكميًا مثل posReturnCalc: الفرق بين المتراكم المقرّب بعد هذا المرتجع وقبله،
+ * بسقف ما قُيِّد في البيع (r2(الخصم × نسبة الصافي في الفاتورة الأصلية)). prior = مرتجعات الفاتورة نفسها السابقة (غير الملغاة).
+ * فمجموع مرتجعات فاتورة كاملة = ما قُيِّد في البيع بالهللة، ولا رصيد دائن متبقٍّ في 4104.
+ */
+export function posRetDiscEx(ret, ref, prior, k) {
+  if (!ret || !ref) return 0; const cap = nonLoyOf(ref); if (!(cap > 0)) return 0;
+  const before = Math.min(cap, (prior || []).reduce((a, x) => a + posRetDiscRaw(x, ref), 0));
+  const after = Math.min(cap, before + posRetDiscRaw(ret, ref));
+  return r2(r2(after * k) - r2(before * k));
 }
 
 /* ===== الموجة 0 (ب): توزيع خصومات الفاتورة والضريبة على الأسطر ===== */

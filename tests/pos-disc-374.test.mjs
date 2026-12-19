@@ -35,7 +35,8 @@ test('الموجة 0: posGlDay — بلا تفعيل كما كان، ومع ال
   const b = E.posGlDay(O, 'b1', '2026-12-20', 0, 15, null, { retDisc: true });
   const k0 = (252 - 32.87) / 252;
   near(a.disc, 48 * k0, 'السلوك القديم: المرتجع لا يمس 4104');
-  const kr = (81 - 10.57) / 81; near(b.disc, Math.round(48 * k0 * 100) / 100 - Math.round(19 * kr * 100) / 100);
+  near(b.disc, Math.round(48 * k0 * 100) / 100 - Math.round(19 * k0 * 100) / 100, 'بنسبة صافي الفاتورة الأصلية');
+  const c = E.posGlDay(O, 'b1', '2026-12-20', 0, 15, null, { retDisc: true, refOk: () => false }); near(c.disc, a.disc, 'فاتورة لم يُقيَّد خصمها في 4104 ⇒ لا عكس');
   near(a.net, b.net, 'الصافي ثابت'); near(a.vat, b.vat);
   const sum = (L, acc, side) => L.filter(x => x[0] === acc).reduce((s, x) => s + x[side], 0);
   const La = E.posGlLines(a), Lb = E.posGlLines(b);
@@ -103,4 +104,19 @@ test('الموجة 1: تقرير الخصومات اليدوية حسب الكا
     { by: 'خالد', kind: 'return', manualDisc: 5 }, { by: 'خالد', manualDisc: 0 }]);
   assert.equal(R.n, 2); near(R.amt, 100); assert.equal(R.nAppr, 1);
   assert.equal(R.byCashier[0].k, 'سارة'); assert.equal(R.byReason[0].k, 'قطعة عرض'); assert.equal(R.byApprover[0].k, 'المدير');
+});
+
+test('المراجعة المحاسبية: مرتجعات الوحدة واحدة واحدة تعكس بالضبط ما قُيِّد في البيع، ويوم المرتجعات الغالبة دائن في 4104 لا سالب', () => {
+  // 3 أسطر وخصم فاتورة 7.77 — كل وحدة في مرتجع مستقل
+  const ref = { id: 'o9', branchId: 'b1', date: '2026-12-20', rate: 15, disc: 7.77, total: 0, vat: 0, lines: [{ qty: 3, price: 13.33 }, { qty: 2, price: 7.1 }, { qty: 1, price: 19.99 }] };
+  const gross = 3 * 13.33 + 2 * 7.1 + 19.99; ref.total = Math.round((gross - 7.77) * 100) / 100; ref.vat = Math.round(ref.total * 15 / 115 * 100) / 100;
+  const nets = [39.99, 14.2, 19.99]; const per = nets.map((n, i) => n / ref.lines[i].qty * ref.total / gross);
+  const R = []; let n = 0; ref.lines.forEach((l, i) => { for (let q = 0; q < l.qty; q++) R.push({ id: 'r' + (++n), kind: 'return', refId: 'o9', branchId: 'b1', date: '2026-12-21', at: '2026-12-21T10:0' + n + ':00Z', rate: 15, total: -Math.round(per[i] * 100) / 100, vat: 0, retLines: [{ i, qty: 1 }] }); });
+  const k = (ref.total - ref.vat) / ref.total;
+  const sold = E.posGlDay([ref], 'b1', '2026-12-20', 0, 15).disc;
+  const back = E.posGlDay([ref, ...R], 'b1', '2026-12-21', 0, 15, null, { retDisc: true }).disc;
+  near(sold, Math.round(7.77 * k * 100) / 100); assert.equal(Math.round((sold + back) * 100), 0, 'لا هللة متبقية في 4104: ' + sold + ' / ' + back);
+  // يوم فيه مرتجع خصم أكبر من خصومات مبيعاته ⇒ سطر 4104 دائن موجب
+  const L = E.posGlLines({ net: 10, disc: -5, redeem: 0, vat: 0, earn: 0 });
+  const l4104 = L.find(x => x[0] === '4104'); assert.deepEqual([l4104[1], l4104[2]], [0, 5]); assert.ok(L.every(x => x[1] >= 0 && x[2] >= 0));
 });

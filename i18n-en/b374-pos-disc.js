@@ -74,6 +74,13 @@ const EN_ = {
 "الكاشير مسموح له بالنسبة الجاهزة فقط": "The cashier is allowed the preset percentage only",
 "سعر صنف تحت الحد الأدنى (التكلفة + الهامش)": "An item price is below the floor (cost + margin)",
 "الخصم الكلي فوق السقف الكلي للفاتورة": "Total discount above the invoice cap",
+"تعذّر الاعتماد (": "Approval failed (",
+"انتهت مهلة الاعتماد — أعد المحاولة": "Approval timed out — try again",
+"اعتماد الخصم يتطلب اتصالًا — تعذّر الوصول للخادم": "Discount approval needs a connection — the server could not be reached",
+"تعذّر الاعتماد": "Approval failed",
+"لم يُفحص الحد الأدنى لـ": "Floor not checked for",
+"صنف — تكلفته غير متاحة على هذا الجهاز": "item(s) — cost not available on this device",
+"نشط في المنشأة.": "active in the company.",
 };
 export default EN_;
 export const RX = [

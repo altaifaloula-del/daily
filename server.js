@@ -29,6 +29,7 @@ import { mountZatcaIssueDefault } from './server-zatca-issue.js';
 import { mountComms } from './server-comms.js';   // v56.50 إرسال الرسائل للعملاء (المحوّل التجريبي وحده)
 import { mountHrSign, firestoreHrStore } from './server-hrsign.js';
 import { mountAtt, firestoreAttStore, attPinMatchStore, attKeysOf } from './server-att.js';   // v56.341 (R1 م2) الحضور المتحقق منه في الخادم — مطفأ (platform/attmode + ATT_SRV_KEY)   // v56.252 (H3a) توقيع القسائم عبر الخادم — مطفأ (platform/hrmode + HR_SIGN_KEY)
+import { mountPosDisc } from './server-posdisc.js';
 import { mountPosCredit } from './server-poscredit.js';   // v56.46 تفويض البيع الآجل من نقطة البيع   // v56.15 D5 الترحيل إلى الدفتر المخزّن من الخادم
 import { mountPosDevices } from './server-posdev.js';
 import { mountAppSettings } from './server-appsettings.js';   // v56.72 تفويض تعديل إعدادات التطبيق (مفاتيح بعينها عبر الخادم)   // v56.54 سجل أجهزة نقطة البيع بأرقام فريدة
@@ -274,6 +275,7 @@ mountZatcaChain(app, { requireMember, rateLimit, T: TENANTS });
 // v56.329 (فاتورة م2 G3): إصدار الفواتير على الخادم — بيئة المطورين والمحاكاة فقط، مطفأ ما لم يُضبط ZATCA_ISSUE=1 مع ZATCA_CHAIN=1
 mountZatcaIssueDefault(app, { express, requireMember, requireFeature, rateLimit, T: TENANTS, vaultOf: (t) => ({ secret: t.zatcaKey, tenant: t.id }) });
 mountPosCredit(app, { express, requireMember, rateLimit, T: TENANTS });
+mountPosDisc(app, { express, requireMember, rateLimit, T: TENANTS });   // v56.374 اعتماد خصم نقطة البيع برمز الإدارة (مع صلاحيات الخصم فقط)
 // v56.252 (H3a): مفتاح التوقيع لكل منشأة مشتق من HR_SIGN_KEY ومعرّفها (لا يُفك توقيع منشأة بمفتاح أخرى)؛ بلا مفتاح أو حساب خدمة ⇒ 409
 // v56.341 (R1 المرحلة 2): مفتاح الحضور لكل منشأة من ATT_SRV_KEY (أو HR_SIGN_KEY احتياطًا للتشغيل فقط — التفعيل يشترط ATT_SRV_KEY نفسه ش8) ومعرّفها
 // ش4/M1: رقم التوقيع ≠ رقم الحضور — يُفحص عند تسجيل رقم التوقيع وحده (يقرأ رقم الحضور بمفاتيحه بعد استهلاك الرمز)؛ ضبط رقم الحضور لا يقرأ رقم التوقيع
