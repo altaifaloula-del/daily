@@ -852,7 +852,7 @@ service cloud.firestore {
     /* v56.376 قرار المجلس 10 (QRF-07): فرع «تقييم ما بعد التسليم» — mode 'dlv' وبنوده items (1–8 نصوص ≤ 40)؛ بلا mode ⇒ تقييم المطعم كما كان */
     function qrDlvItemsOk(d) {
       return !('mode' in d) ? !('items' in d)
-        : d.mode == 'dlv' && d.items is list && d.items.size() >= 1 && d.items.size() <= 8
+        : d.mode == 'dlv' && d.items is list && d.items.size() >= 1 && d.items.size() <= 8 && d.items.toSet().size() == d.items.size()
           && qrLbl(d.items, 0) && qrLbl(d.items, 1) && qrLbl(d.items, 2) && qrLbl(d.items, 3)
           && qrLbl(d.items, 4) && qrLbl(d.items, 5) && qrLbl(d.items, 6) && qrLbl(d.items, 7);
     }

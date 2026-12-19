@@ -21,5 +21,6 @@ const EN_ = {
   "بنود تقييم ما بعد التسليم —": "Post-delivery rating items —",
   "قيّم تجربة التسليم": "Rate your delivery experience",
   "تقييم ما بعد التسليم (لمعارض الأثاث والسجاد بدل بنود المطعم)": "Post-delivery rating (for furniture and carpet showrooms instead of restaurant items)",
+  "فعّل استقبال التقييمات لكل فرع أولًا (ينشر للعامة اسم الفرع وبنود التقييم فقط)، ثم اطبع الرمز وضعه على الطاولات. الإيقاف يمنع الإرسال فورًا دون حذف أي تقييم.": "Enable feedback for each branch first (only the branch name and rating items are published), then print the code and place it on tables. Disabling stops submissions immediately without deleting any rating.",
 };
 export default EN_;

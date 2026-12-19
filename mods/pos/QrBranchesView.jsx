@@ -14,6 +14,8 @@ export function QrBranchesView({ org, brs, fb, pub, canPublish, canAddBranch, co
   const company = String((org.company || {}).name || '').slice(0, 80);
   // v56.376 قرار المجلس 10: «تقييم ما بعد التسليم» (مطفأ افتراضيًا) — مفتاح المنشأة لمسؤول النظام، ونوع كل فرع وبنوده من المركز
   const dlvOn = qrDlvOn(org);
+  // المراجعة: فرع منشور بتقييم التسليم يبقى ظاهرًا بنوعه وزر الرجوع حتى لو أُطفئ المفتاح (الصفحة العامة تتبع مستند الفرع لا المفتاح)
+  const dlvAny = dlvOn || Object.values(pub || {}).some(x => x && x.mode === 'dlv');
   const [dlvEd, setDlvEd] = useState(null);   // { b, text }
   const [dlvBusy, setDlvBusy] = useState(false);
   const flipDlv = async () => {
@@ -98,12 +100,12 @@ export function QrBranchesView({ org, brs, fb, pub, canPublish, canAddBranch, co
         </label>}
         <div className="note" style={{ marginBottom: 10, fontSize: 11.5 }}>
           {canPublish
-            ? 'فعّل استقبال التقييمات لكل فرع أولًا (ينشر اسم الفرع فقط للعامة)، ثم اطبع الرمز وضعه على الطاولات. الإيقاف يمنع الإرسال فورًا دون حذف أي تقييم.'
+            ? 'فعّل استقبال التقييمات لكل فرع أولًا (ينشر للعامة اسم الفرع وبنود التقييم فقط)، ثم اطبع الرمز وضعه على الطاولات. الإيقاف يمنع الإرسال فورًا دون حذف أي تقييم.'
             : 'يفعّل حساب المركز استقبال التقييمات للفروع — يمكنك عرض رمز فرعك وطباعته بعد التفعيل.'}
         </div>
         <div className="tw">
           <table className="tb">
-            <thead><tr><th>الفرع</th><th>الاستقبال</th>{dlvOn && <th>نوع التقييم</th>}<th>المتوسط</th><th>التقييمات</th><th>إجراءات</th></tr></thead>
+            <thead><tr><th>الفرع</th><th>الاستقبال</th>{dlvAny && <th>نوع التقييم</th>}<th>المتوسط</th><th>التقييمات</th><th>إجراءات</th></tr></thead>
             <tbody>
               {brs.map(b => {
                 const p = pub[b.id];
@@ -118,7 +120,7 @@ export function QrBranchesView({ org, brs, fb, pub, canPublish, canAddBranch, co
                           : p.active ? <span className="badge b-mint">يستقبل</span> : <span className="badge b-amber">موقوف</span>}
                       {stale && <span className="badge b-amber" style={{ marginInlineStart: 4 }}>الاسم يحتاج تحديث</span>}
                     </td>
-                    {dlvOn && <td data-qrdlv-mode={b.id}>{p && p.mode === 'dlv' ? <span className="badge b-mint">ما بعد التسليم · {(p.items || []).length}</span> : <span className="badge b-dim">المطعم</span>}</td>}
+                    {dlvAny && <td data-qrdlv-mode={b.id}>{p && p.mode === 'dlv' ? <span className="badge b-mint">ما بعد التسليم · {(p.items || []).length}</span> : <span className="badge b-dim">المطعم</span>}</td>}
                     <td><span className="num">{mine.length ? qrF1(qrAvg(mine.map(qrOverall))) + ' ★' : '—'}</span></td>
                     <td><span className="num">{mine.length}</span></td>
                     <td>
@@ -127,13 +129,13 @@ export function QrBranchesView({ org, brs, fb, pub, canPublish, canAddBranch, co
                         {canPublish && p && p.active && <button className="btn sm gh" disabled={busyId === b.id} onClick={() => publish(b, false)}><X size={13} />إيقاف</button>}
                         {canPublish && stale && <button className="btn sm gh" disabled={busyId === b.id} onClick={() => publish(b, !!p.active)}><RefreshCw size={13} />تحديث الاسم</button>}
                         {p && <button className="btn sm" onClick={() => setShow(b.id)}><QrCode size={13} />رمز QR</button>}
-                        {dlvOn && canPublish && <button className="btn sm gh" disabled={busyId === b.id} onClick={() => setDlvEd({ b, text: ((p && p.mode === 'dlv' && p.items) || QR_DLV_TPL).join('\n') })} data-qrdlv-edit={b.id}>بنود التسليم</button>}
+                        {canPublish && (dlvOn || (p && p.mode === 'dlv')) && <button className="btn sm gh" disabled={busyId === b.id} onClick={() => setDlvEd({ b, text: ((p && p.mode === 'dlv' && p.items) || QR_DLV_TPL).join('\n') })} data-qrdlv-edit={b.id}>بنود التسليم</button>}
                       </div>
                     </td>
                   </tr>
                 );
               })}
-              {!brs.length && <tr><td colSpan={dlvOn ? 6 : 5}><div className="empty">لا توجد فروع ضمن صلاحيتك.</div></td></tr>}
+              {!brs.length && <tr><td colSpan={dlvAny ? 6 : 5}><div className="empty">لا توجد فروع ضمن صلاحيتك.</div></td></tr>}
             </tbody>
           </table>
         </div>
@@ -142,7 +144,7 @@ export function QrBranchesView({ org, brs, fb, pub, canPublish, canAddBranch, co
       {dlvEd && (() => { const err = qrDlvErr(dlvEd.text), p = pub[dlvEd.b.id];
         return <Modal title={'بنود تقييم ما بعد التسليم — ' + dlvEd.b.name} icon={QrCode} onClose={() => setDlvEd(null)}
           foot={<>
-            <button className="btn pri" disabled={!!err || busyId === dlvEd.b.id} onClick={async () => { await publish(dlvEd.b, p ? !!p.active : true, qrDlvClean(dlvEd.text)); setDlvEd(null); }} data-qrdlv-save>حفظ كتقييم ما بعد التسليم</button>
+            {dlvOn && <button className="btn pri" disabled={!!err || busyId === dlvEd.b.id} onClick={async () => { await publish(dlvEd.b, p ? !!p.active : true, qrDlvClean(dlvEd.text)); setDlvEd(null); }} data-qrdlv-save>حفظ كتقييم ما بعد التسليم</button>}
             {p && p.mode === 'dlv' && <button className="btn gh" disabled={busyId === dlvEd.b.id} onClick={async () => { await publish(dlvEd.b, !!p.active, null); setDlvEd(null); }} data-qrdlv-food>رجوع لتقييم المطعم</button>}
             <button className="btn gh" onClick={() => setDlvEd(null)}>إغلاق</button>
           </>}>

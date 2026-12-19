@@ -71,3 +71,7 @@ test('QRD-4 مستند الفرع: المركز يكتب النوع والبنو
   await assertFails(setDoc(doc(as(CENTRAL), 'qr_branches', 'b-X6'), { name: 'م', company: 'ت', active: true, items: ITEMS }), 'بنود بلا نوع');
   await assertFails(setDoc(doc(as(CENTRAL), 'qr_branches', 'b-X7'), { ...ok, items: [1, 2] }));
 });
+
+test('QRD-5 بنود مكررة في مستند الفرع تُرفض (التقييم يُطابق البند بالاسم)', async () => {
+  await assertFails(setDoc(doc(as(CENTRAL), 'qr_branches', 'b-X8'), { name: 'معرض', company: 'ت', active: true, mode: 'dlv', items: ['بند أ', 'بند أ'] }));
+});
