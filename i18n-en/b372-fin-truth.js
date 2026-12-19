@@ -1,0 +1,26 @@
+/* دفعة الترجمة b372 — v56.372: «السجل المحمي مصدر الحقيقة» (قرار المجلس 2، finRecords.truth مطفأ افتراضيًا). */
+const EN_ = {
+  "مستند مختلف عن سجله (المعروض السجل المحمي — للمراجعة)": "documents differ from their record (showing the protected record — for review)",
+  "مستعاد من السجل بعد حذفه من المستند (للمراجعة)": "restored from the record after deletion from the document (for review)",
+  "المطابقة ليست نظيفة —": "Reconciliation is not clean —",
+  "إيقاف «السجل المحمي مصدر الحقيقة»؟ يعود المعروض إلى المستند مع العلامات فقط.": "Turn off “protected record is the source of truth”? The display goes back to the document with flags only.",
+  "أوقف «السجل المحمي مصدر الحقيقة»": "Turned off “protected record is the source of truth”",
+  "جعل السجل المحمي مصدر الحقيقة للقيود والفواتير والسندات": "Made the protected record the source of truth for entries, invoices and vouchers",
+  "عاد المعروض إلى المستندات مع العلامات": "Display returned to the documents with flags",
+  "أصبح السجل المحمي مصدر الحقيقة ✓": "The protected record is now the source of truth ✓",
+  "مصدر الحقيقة: السجلات المحمية": "Source of truth: protected records",
+  "إيقاف «السجل مصدر الحقيقة»": "Turn off “record is the source of truth”",
+  "السجل المحمي مصدر الحقيقة": "Protected record is the source of truth",
+  "منها يُعرض من السجل المحمي بدل المستند": "of which shown from the protected record instead of the document",
+  "منها إعادة تصنيف موثّقة (يُعرض المستند)": "of which documented reclassification (document shown)",
+  "منها مستعاد إلى الدفاتر من السجل المحمي": "of which restored to the books from the protected record",
+  "محتوى يختلف عن السجل (للمراجعة)": "content differs from the record (for review)",
+  "سجل بلا مستند (للمراجعة)": "record without a document (for review)",
+  "هذا المستند مستعاد من السجل المحمي للعرض والتقارير فقط (حُذف من المستند). لا يُعدَّل ولا يُسدَّد ولا يُحذف — راجعه من «صيانة النظام ← حماية السجلات».": "This document is restored from the protected record for display and reports only (it was deleted from the document). It cannot be edited, paid or deleted — review it in “System maintenance → Record protection”.",
+  "— تاريخ المستند غير صالح — المعروض السجل المحمي": " — document date invalid — protected record shown",
+  "— المحتوى يختلف عن السجل المحمي — المعروض السجل المحمي": " — content differs from the protected record — protected record shown",
+  "— سجل محمي بلا مستند — مستعاد إلى الدفاتر للعرض فقط": " — protected record without a document — restored to the books for display only",
+  "هذا المستند يختلف عن سجله المحمي، والمعروض هو السجل المحمي. لا يُعدَّل ولا يُسدَّد حتى يُراجَع الاختلاف من «صيانة النظام ← حماية السجلات».": "This document differs from its protected record, and the protected record is shown. It cannot be edited or paid until the difference is reviewed in “System maintenance → Record protection”.",
+  "السجل المحمي مصدر الحقيقة: مختلف المحتوى يُعرض من السجل، والمحذوف المحمي يُستعاد للعرض فقط؛ مختلف البصمة يُعرض من المستند — حتى يقرر المالك": "Protected record is the source of truth: differing content is shown from the record, and protected deleted items are restored for display only; a digest mismatch is shown from the document — until the owner decides",
+};
+export default EN_;

@@ -7,6 +7,7 @@ import { posTables, kdsOn, openTab, tabSum, tableStates, KDS_NEXT, KDS_ST, kdsLi
 import { couponWhy, cpnReserve, cpnRelease, loyEarnX, loyTier, loyGet } from '../../App.jsx';
 import { domFilter, domOk, userBrIds, DomainChips, ROLES as ROLES_D, isRetailBr } from '../../App.jsx';   // v53.0 مجالات النشاط   // v48.1 الكوبونات المحدودة والولاء المتقدم
 import { posReturnRecheck, posReturnable, posReturnCalc, posRefundOptions, posReturnHtml, posReturnLoyDed, WASTE_REASONS } from '../../App.jsx';   // v46.8 المرتجع
+import { posRetStockOn, POS_RET_COND, posRetCondDefault, saleDeductOn, actOn } from '../../App.jsx';   // v56.368 (POS-01) المرتجع يعود للمخزون — org.posCfg.retStock، مطفأ افتراضيًا
 import { posDocView, APPS, CloudHealth, Field, Modal, Num, POS_SH_KEY, PosLoyalty, PosPromos, PosQuickProducts, PosSettings, PosShifts, QUOTA_MSG, ROLES, businessDay, isoD, logClientError, loyBal, loyEarn, loyPost, loyQ, loyQSet, loyRedeemMax, makeXlsx, money, normPhone, nowISO, pendShiftsGet, pendShiftsSet, posCashNet, posDaySummary, posDev, posOrdersStats, posPriceCart, posPrint, posQueue, posQueueSet, posR2, posReceiptHtml, posTotals, posZHtml, promoActive, promoHits, sha256Hex, uid, recCfgOf, recIndex, recFor } from '../../App.jsx';
 
 import { posAppPricesOn, posAppHasPrices, posPriceListErr } from '../../App.jsx';
@@ -138,6 +139,7 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
   const apps = org.deliveryApps || APPS;
   const apOn = posAppPricesOn(org); const plApps = apOn ? apps.filter(a => posAppHasPrices(org.products, a.id)) : []; const plId = apOn && !payTab && plApps.some(a => a.id === priceList) ? priceList : '';   // v56.47 (P4)
   const today = businessDay();
+  const retStockLive = posRetStockOn(org) && saleDeductOn(org, today);   // v56.368 (POS-01): بلا خصم المبيعات من المخزون لا أثر للحالة فلا تُسأل
   // الطلبات = المتزامنة + المعلّقة على الجهاز
   const allOrders = useMemo(() => { const m = {}; (ops.posOrders || []).forEach(o => { m[o.id] = o; }); queue.forEach(o => { if (!m[o.id]) m[o.id] = { ...o, pending: true }; }); return Object.values(m); }, [ops.posOrders, queue]);
   // v33.3: الوردية تُفتح على الجهاز فورًا حتى لو تعذّر الحفظ السحابي، وتُرسل مع الطلبات عند عودة الاتصال
@@ -533,7 +535,7 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
     if (o.pending) return say('انتظر إرسال الفاتورة أولًا', 'no');
     if (o.status === 'void') return say('الفاتورة ملغاة — لا مرتجع عليها', 'no');   // v56.2
     const left = posReturnable(opsR, o); if (!left.some(x => x > 0)) return say('أُرجعت كل أصناف هذه الفاتورة سابقًا', 'no');
-    setRet({ o, q: {}, reason: 'returned', note: '', k: (posRefundOptions(o)[0] || {}).k || 'cash' });
+    setRet({ o, q: {}, reason: 'returned', note: '', cond: posRetCondDefault(!(br && actOn(org) && !isRetailBr(org, br.id))), k: (posRefundOptions(o)[0] || {}).k || 'cash' });
   };
   // v56.253 (OP-2): قفل الحفظ — النقرة الثانية لا تبدأ مرتجعًا ثانيًا، والزرّان معطّلان حتى ينتهي الحفظ
   const saveReturn = async (printNow) => { if (retBusy.current) return; retBusy.current = true; setRetSaving(true); try { await saveReturnRun(printNow); } finally { retBusy.current = false; setRetSaving(false); } };
@@ -561,7 +563,7 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
     let ls = 0, lp = null; try { ls = Number(localStorage.getItem(sk)) || 0; lp = JSON.parse(localStorage.getItem(hk) || 'null'); } catch { }
     const { seq, prev } = posNextNo(ls, lp, [...(ops.posOrders || []), ...qNow()], br.id, devTag, today, 'م');   // v56.2 (B4): لا رقم مكرر بعد مسح التخزين المحلي
     const bi = (org.branches || []).findIndex(b => b.id === br.id) + 1;
-    const r = { id: uid('pr'), kind: 'return', refId: o.id, refNo: o.no, no: 'م' + bi + '-' + yy + '-' + devTag + '-' + String(seq).padStart(4, '0'), branchId: br.id, dev: devTag, ...(shift ? { shiftId: shift.id } : {}),
+    const r = { id: uid('pr'), kind: 'return', refId: o.id, refNo: o.no, ...(retStockLive ? { cond: ret.cond === 'stock' ? 'stock' : 'damaged' } : {}), no: 'م' + bi + '-' + yy + '-' + devTag + '-' + String(seq).padStart(4, '0'), branchId: br.id, dev: devTag, ...(shift ? { shiftId: shift.id } : {}),
       date: today, at: nowISO(), by: me.name, channel: o.channel, lines: [], retLines: C.lines, ...posRetEqItems(o, C), gross: -C.total, disc: 0, manualDisc: 0, total: -C.total, vat: -C.vat, net: -C.net, rate: o.rate,
       payments: [{ m: opt.m, amount: -C.total, ...(opt.appId ? { appId: opt.appId, appName: opt.appName } : {}), ...(opt.pm ? { pm: opt.pm, pmName: opt.pmName } : {}), ...(opt.m === 'credit' ? { custKey: opt.custKey, custName: opt.custName } : {}) }], change: 0, status: 'paid',
       ...(opt.m === 'credit' ? { ar: { key: opt.custKey, name: opt.custName || '' } } : {}),
@@ -575,7 +577,7 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
       if (opt.m === 'credit') { const mx = posArRefundMax(D, o); if (C.total > mx + 0.004) return 'سُجّل في هذه الأثناء ما خفّض ذمة العميل على هذه الفاتورة — المرتجع إلى حسابه لا يتجاوز ' + money(mx) + ' الآن'; }   // وسقف ذمة العميل على أحدث نسخة
       return ''; };
     if (offRet) blocked = recheck(opsR);
-    const ok = blocked ? false : offRet ? (await OB.add('order', [r]), true) : await commit(d => { blocked = recheck(d); if (blocked) return d; const d2 = { ...d, posOrders: [...(d.posOrders || []), r] }; eqCp = o.tabId ? tabEqCpAllVoid((d2.posTabs || []).find(t => t.id === o.tabId), d2) : null; return d2; }, () => blocked ? null : ({ actionType: 'create', targetType: 'pos_order', targetId: r.id, branchName: br.name, title: 'مرتجع ' + r.no + ' عن الفاتورة ' + o.no, details: C.lines.map(l => l.name + ' ×' + l.qty).join('، ') + ' · ' + money(C.total) + ' · ' + WASTE_REASONS[ret.reason] }));
+    const ok = blocked ? false : offRet ? (await OB.add('order', [r]), true) : await commit(d => { blocked = recheck(d); if (blocked) return d; const d2 = { ...d, posOrders: [...(d.posOrders || []), r] }; eqCp = o.tabId ? tabEqCpAllVoid((d2.posTabs || []).find(t => t.id === o.tabId), d2) : null; return d2; }, () => blocked ? null : ({ actionType: 'create', targetType: 'pos_order', targetId: r.id, branchName: br.name, title: 'مرتجع ' + r.no + ' عن الفاتورة ' + o.no, details: C.lines.map(l => l.name + ' ×' + l.qty).join('، ') + ' · ' + money(C.total) + ' · ' + WASTE_REASONS[ret.reason] + (retStockLive ? ' · ' + POS_RET_COND[ret.cond === 'stock' ? 'stock' : 'damaged'] : '') }));
     if (blocked) return say(blocked, 'no');
     if (!ok) return say('تعذّر حفظ المرتجع', 'no');
     if (o.tabId && !offRet) eqCpFree(o.tabId, eqCp);   // v56.56 (D)
@@ -1095,13 +1097,15 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
         const optAr = (x) => x.pmName || (x.m === 'cash' ? 'نقدي' : x.m === 'card' ? 'شبكة' : x.m === 'transfer' ? 'تحويل' : x.m === 'credit' ? 'إلى حساب العميل' + (x.custName ? ' — ' + x.custName : '') + ' (حتى ' + money(posArRefundMax({ ...ops, posOrders: allOrders }, o)) + ')' : (x.appName || 'تطبيق'));
         return <Modal title={'مرتجع عن الفاتورة ' + o.no} icon={FileText} onClose={() => setRet(null)}
           foot={<><button className="btn pri" data-ret-save disabled={!(C.total > 0) || retSaving} onClick={() => saveReturn(true)}><Printer size={14} />حفظ وطباعة الإشعار</button><button className="btn" data-ret-save disabled={!(C.total > 0) || retSaving} onClick={() => saveReturn(false)}>حفظ</button><button className="btn gh" onClick={() => setRet(null)}>إلغاء</button></>}>
-          <div className="note" style={{ marginBottom: 8 }}>الأطباق المرتجعة تُسجَّل <b>هدرًا</b> ولا ترجع للمخزون. يُصدر «إشعار دائن» ويُخصم المبلغ والضريبة من مبيعات اليوم.</div>
+          {retStockLive ? <div className="note" style={{ marginBottom: 8 }} data-ret-stock-note>{ret.cond !== 'stock' ? <>المرتجع التالف يُسجَّل <b>هدرًا</b> ولا يرجع للمخزون.</> : <>المرتجع السليم <b>يعود للمخزون</b> بتكلفته.</>} يُصدر «إشعار دائن» ويُخصم المبلغ والضريبة من مبيعات اليوم.</div>
+            : <div className="note" style={{ marginBottom: 8 }}>الأطباق المرتجعة تُسجَّل <b>هدرًا</b> ولا ترجع للمخزون. يُصدر «إشعار دائن» ويُخصم المبلغ والضريبة من مبيعات اليوم.</div>}
           <div className="tw"><table className="tb"><thead><tr><th>الصنف</th><th>المباع</th><th>المتبقي</th><th>المرتجع</th></tr></thead><tbody>
             {(o.lines || []).map((l, i) => <tr key={i}><td>{l.name}</td><td className="num">{l.qty}</td><td className="num">{left[i]}</td>
               <td>{left[i] > 0 ? <input className="inp n" style={{ width: 80 }} inputMode={unitsOn ? 'decimal' : 'numeric'} aria-label={'كمية مرتجع ' + l.name} value={ret.q[i] || ''} onChange={e => { const v = unitsOn ? normDigits(e.target.value).replace(/[^0-9.]/g, '').replace(/^(\d*\.\d{0,3}).*$/, '$1') : e.target.value.replace(/[^0-9]/g, ''); setRet(x => ({ ...x, q: { ...x.q, [i]: v } })); }} /> : '—'}</td></tr>)}
           </tbody></table></div>
           <div className="grid g2" style={{ gap: 8, marginTop: 8 }}>
-            <Field label="سبب المرتجع (قائمة الهدر)"><select className="sel" value={ret.reason} onChange={e => setRet(x => ({ ...x, reason: e.target.value }))}>{Object.entries(WASTE_REASONS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></Field>
+            {retStockLive && <Field label="حالة المرتجع"><select className="sel" aria-label="حالة المرتجع" data-ret-cond value={ret.cond === 'stock' ? 'stock' : 'damaged'} onChange={e => setRet(x => ({ ...x, cond: e.target.value }))}>{Object.entries(POS_RET_COND).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></Field>}
+            <Field label={retStockLive ? 'سبب المرتجع' : 'سبب المرتجع (قائمة الهدر)'}><select className="sel" value={ret.reason} onChange={e => setRet(x => ({ ...x, reason: e.target.value }))}>{Object.entries(WASTE_REASONS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></Field>
             <Field label="رد المبلغ"><select className="sel" value={ret.k} onChange={e => setRet(x => ({ ...x, k: e.target.value }))}>{opts.map(x => <option key={x.k} value={x.k}>{optAr(x)}{x.k === opts[0].k ? ' (طريقة الدفع الأصلية)' : ''}</option>)}</select></Field>
           </div>
           <Field label={ret.reason === 'other' ? 'وصف السبب (إلزامي)' : 'ملاحظة'}><input className="inp" value={ret.note} onChange={e => setRet(x => ({ ...x, note: e.target.value }))} /></Field>

@@ -201,6 +201,12 @@ import * as entTpl from './b365-ent-template.js';   // v56.365 قالب منشأ
 parts.push(entTpl);
 import * as entReady from './b366-ent-ready.js';   // v56.366 جاهزية المنشأة (b366)
 parts.push(entReady);
+import * as finTruth from './b372-fin-truth.js';   // v56.372 السجل المحمي مصدر الحقيقة (b372)
+parts.push(finTruth);
+import * as ctlPkg from './b369-ctl-pkg.js';   // v56.369 حزمة الضوابط الموصى بها (b369)
+parts.push(ctlPkg);
+import * as councilW1 from './b368-council-w1.js';   // v56.368 قرارات المجلس م1 (b368)
+parts.push(councilW1);
 import * as P374 from './b374-pos-disc.js';   // v56.374 خصومات نقطة البيع: الموجتان 0 و1 (b374)
 parts.push(P374);
 const D = {};
