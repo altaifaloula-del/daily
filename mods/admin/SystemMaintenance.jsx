@@ -28,6 +28,7 @@ import { shellOn } from '../../ui-shell.js';   // v56.87 «واجهة العمل
 import { isEn } from '../../i18n.js';
 import { DS_BLOCKED, dsRanges, dsRouteOpen, dsLive, dsMapOf, dsAccOk } from '../../App.jsx';
 import { cvApprRanges } from '../../App.jsx';
+import CtlPkgCard, { ctlPkgBadge } from './CtlPkgCard.jsx';   // v56.369 قرار المجلس 1: حزمة الضوابط الموصى بها (org.ctlPkg، مطفأة)
 import { jeMemoOf } from '../../App.jsx';   // v56.98 البيان ومركز التكلفة لكل سطر (org.jeMemo، معطّل افتراضيًا)
 import { mktCtlOn } from '../../App.jsx';   // v56.35 ضوابط التسويق   // v56.32 اعتماد سندات الصرف   // v56.29 أوامر الصرف   // v56.23 (G2) شريط التحكم   // v56.18 (POS 6a) أثر فواتير نقطة البيع في قيد الإغلاق   // v56.17 (GROWTH 2) سجلات الموافقة والولاء المحمية   // v56.12 (GROWTH G1) سجلات التسويق في الفروع
 import { DsPreCard, DsDupCard } from '../acct/DsBatch11.jsx';   // v56.45 الدفعة 11
@@ -391,6 +392,9 @@ export function SystemMaintenance({ org, ops, me, commit, commitOrg, say }) {
     ) },
     { id: 'keeptab', dup: true, sec: 'ui', seq: 7, title: 'البقاء في التطبيق بعد تحديث الصفحة', badge: keepTabOn(org) ? { k: 'on', t: 'مفعّل' } : { k: 'off', t: 'غير مفعّل' }, node: () => (
       <KeepTabSwitch card org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+    ) },
+    { id: 'ctlpkg', sec: 'prot', seq: 7.5, title: 'حزمة الضوابط الموصى بها', badge: ctlPkgBadge(org), node: () => (
+      <CtlPkgCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} me={me} />
     ) },
     { id: 'opsrec', sec: 'prot', seq: 8, title: 'سجلات العمليات — المرحلة 3', node: () => (
       <OpsRecordsCard org={org} ops={ops} />
