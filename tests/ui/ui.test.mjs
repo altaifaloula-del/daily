@@ -13740,7 +13740,7 @@ test('v56.362 الإعدادات (ب): لوحة المالية أوسع بتبو
   assert.equal(await pn.locator('[data-aps-sec]').count(), 1, 'تبويب واحد ظاهر');
   assert.equal(await pn.locator('[data-aps-platform]').count(), 0, 'المنصة لا تتكرر أسفل كل تطبيق');
   await pn.locator('[data-aps-tab="platform"]').click(); assert.equal(await pn.locator('[data-aps-platform]').count(), 1); assert.equal(await pn.locator('[data-sethub-item]').count(), 1);
-  await pn.locator('[data-aps-tab="general:hrx"]').click(); assert.match(await pn.innerText(), /فترة التجربة/);
+  await pn.locator('[data-aps-tab="general:fa"]').click(); assert.match(await pn.innerText(), /مراجعة تقدير الأصول/);   // v56.373: بنود الموظفين نُقلت إلى الموارد البشرية
   await shShot(p, 'acct-desktop-1440-ar');
   await pn.locator('[data-aps-f="changed"]').click(); await p.waitForTimeout(150);
   assert.equal(await pn.locator('[data-aps-none]').count(), 1, 'لا متغيّر بعد');
@@ -13777,7 +13777,7 @@ test('v56.370 إعدادات التطبيق (1): قائمة أقسام جانب�
   const nav = pn.locator('.aps-nav'); const nb = await nav.boundingBox(); const mb = await pn.locator('.aps-main').boundingBox();
   assert.ok(nb.x > mb.x, 'القائمة يمين المحتوى'); assert.ok(Math.abs(nb.y - mb.y) < 4, 'جنبًا إلى جنب');
   const ids = await nav.locator('[data-aps-tab]').evaluateAll(e => e.map(x => x.dataset.apsTab));
-  assert.equal(ids[0], 'general:tax'); assert.ok(ids.includes('general:hrx') && ids.includes('platform') && ids.includes('editors'), ids.join(','));
+  assert.equal(ids[0], 'general:tax'); assert.ok(!ids.includes('general:hrx') && ids.includes('platform') && ids.includes('editors'), ids.join(','));
   assert.equal(await nav.locator('[aria-current="page"]').count(), 1, 'قسم واحد محدد');
   assert.equal(await pn.locator('[data-aps-sec]').count(), 1);
   await nav.locator('[data-aps-tab="general:bank"]').click(); await p.waitForTimeout(150);
@@ -13786,7 +13786,6 @@ test('v56.370 إعدادات التطبيق (1): قائمة أقسام جانب�
   await pn.locator('[data-aps-toggle="chequeV"]').click(); await p.waitForTimeout(250);
   const lg = await p.evaluate(() => window.__orgLog.at(-1)); assert.equal(lg.targetType, 'app_settings:acct'); assert.equal(lg.targetId, 'chequeV');
   assert.match(await nav.locator('[data-aps-tab="general:bank"]').innerText(), /1 متغيّر/, 'عدد المتغيّر في القائمة');
-  await nav.locator('[data-aps-tab="general:hrx"]').click(); assert.equal(await pn.locator('[data-aps-mv]').count(), 1);
   await shShot(p, 'nav-acct-desktop-1440-ar');
   await pn.locator('[data-aps-q]').fill('الموازنة'); await p.waitForTimeout(150);
   assert.ok(await pn.locator('[data-aps-item="budgetV"]').count() === 1 && await pn.locator('[data-aps-sec]').count() >= 1);
@@ -13811,6 +13810,23 @@ test('v56.370 إعدادات التطبيق (1): الجوال 390 — القائ
   assert.ok(await pn.locator('.aps-v3b').evaluate(el => el.scrollWidth - el.clientWidth) <= 1);
   await shShot(p, 'nav-acct-mobile-390-sec-ar');
   await pn.locator('[data-aps-back]').click(); await p.waitForTimeout(100); assert.ok(await pn.locator('.aps-nav').isVisible());
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.373 بنود الموظفين الخمسة في إعدادات الموارد البشرية (قرار المالك)، بوسم تدقيق الموارد البشرية والمفتاح نفسه', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Hub/admin/hr:payroll');
+  await navOnOrg(p); await p.waitForTimeout(300);
+  await p.locator('[data-aps-btn="hr"]').click(); await p.waitForSelector('[data-aps-panel="hr"][data-aps-v3]');
+  const pn = p.locator('[data-aps-panel="hr"]');
+  const ids = await pn.locator('.aps-nav [data-aps-tab]').evaluateAll(e => e.map(x => x.dataset.apsTab));
+  assert.deepEqual(ids.slice(0, 3), ['general:pay', 'general:comp', 'general'], ids.join(','));
+  await pn.locator('[data-aps-tab="general:comp"]').click(); await p.waitForTimeout(150);
+  for (const k of ['hrHealth', 'hrProb', 'hrSaudi', 'hrHours']) assert.equal(await pn.locator('[data-aps-item="' + k + '"]').count(), 1, k);
+  await pn.locator('[data-aps-toggle="hrProb"]').click(); await p.waitForTimeout(250);
+  assert.equal(await p.evaluate(() => window.curOrg.hrProb.on), true, 'المفتاح نفسه');
+  const lg = await p.evaluate(() => window.__orgLog.at(-1)); assert.equal(lg.targetType, 'app_settings:hr'); assert.equal(lg.targetId, 'hrProb');
+  await pn.locator('[data-aps-tab="general:pay"]').click(); assert.equal(await pn.locator('[data-aps-item="ticketsV"]').count(), 1);
+  await shShot(p, 'nav-hr-desktop-1440-ar');
+  await pn.locator('[data-aps-close]').click(); await p.waitForTimeout(150);
   assert.deepEqual(errs, []); await ctx.close();
 });
 test('v56.363 نشاط لكل فرع: مطفأ ⇒ كما كان؛ مفعّل وفرع «معرض تجزئة» ⇒ نقطة البيع والإغلاق والمخزون والمصطلحات حسب النشاط، والإعداد من الفروع', { timeout: 180000 }, async () => {

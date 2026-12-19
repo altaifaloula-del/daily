@@ -10,6 +10,9 @@ const EN_ = {
 "الأقسام": "Sections",
 "مسجّلة هنا ومقترح نقلها": "Registered here, proposed to move",
 "عام": "General",
+"المنصة والصلاحيات": "Platform & permissions",
+"الرواتب والتأمينات": "Payroll & GOSI",
+"الامتثال والحضور": "Compliance & attendance",
 "بند": "items",
 "هذه البنود تخص الموظفين ومكانها الطبيعي إعدادات الموارد البشرية. تعمل هنا كما هي حتى يُقرَّر نقلها، ونقلها لا يغيّر قيمها.": "These items concern employees and belong in HR settings. They keep working here until a move is decided, and moving them won't change their values.",
 };
