@@ -6138,7 +6138,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.370';
+const APP_VER = 'v56.372';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -6341,7 +6341,7 @@ function PlatformApp() {
   const [netOn, setNetOn] = useState(() => typeof navigator === 'undefined' || navigator.onLine !== false);
   useEffect(() => { if (typeof window === 'undefined') return; const up = () => setNetOn(true), dn = () => setNetOn(false);
     window.addEventListener('online', up); window.addEventListener('offline', dn); return () => { window.removeEventListener('online', up); window.removeEventListener('offline', dn); }; }, []);
-  const finOnRead = finReadOn(org), posOnRead = posrReadOn(org), fdVoidedRef = org && org.fdVoided;
+  const finOnRead = finReadOn(org), posOnRead = posrReadOn(org), fdVoidedRef = org && org.fdVoided, finTruthNow = finTruthOn(org);   // v56.372
   // v56.77 (المرحلة 3): سجلات المخزون المحمية للفترة المفتوحة (opsRecords.inv.read) — مطفأ ⇒ لا قراءة ولا دمج إطلاقًا
   const [opsW, setOpsW] = useState(null);
   const opsOnRead = opsrReadOn(org), opsLt = org ? fpLockedTo(org) : '0000-00-00';
@@ -6349,12 +6349,12 @@ function PlatformApp() {
     let o = opsRaw;
     if (clrOnRead && Array.isArray(clRecs)) { const M = clrMerge(opsRaw.closings || [], clRecs); _clrView = { at: Date.now(), ...M.stats }; o = { ...opsRaw, closings: M.list }; }
     const fin = finOnRead ? finRecs : null, pos = posOnRead && netOn ? posRecs : null;   // دون اتصال: المستند وحده
-    if (fin || pos) { const R = p3ReadOps({ finRecords: { on: true, read: !!fin }, posRecords: { on: true, read: !!pos }, fdVoided: fdVoidedRef }, o, fin, pos, businessDay());
+    if (fin || pos) { const R = p3ReadOps({ finRecords: { on: true, read: !!fin, truth: !!fin && finTruthNow }, posRecords: { on: true, read: !!pos }, fdVoided: fdVoidedRef }, o, fin, pos, businessDay());
       p3SetView(o, R.view, { fin: fin && fin.reads, pos: pos && pos.reads }); o = R.ops; }
     const ow = opsOnRead && netOn ? opsW : null;   // v56.77: دون اتصال أو خطأ أو تاريخ إقفال تغيّر ⇒ الملف وحده
     if (ow) { const R = opsrReadOps({ opsRecords: { inv: { on: true, read: true } } }, o, ow, opsLt); opsrSetView(o, R.view, ow); o = R.ops; } else if (opsOnRead) opsrSetView(null, null, null);   // لا ملف خام قديم للمطابقة
     return fiLive(o);   // v56.79 (O1): الملغى خارج كل الشاشات والتقارير (يبقى في الملف) — بلا ملغى المرجع نفسه
-  }, [opsRaw, clRecs, clrOnRead, finOnRead, finRecs, posOnRead, posRecs, netOn, fdVoidedRef, opsOnRead, opsW, opsLt]);
+  }, [opsRaw, clRecs, clrOnRead, finOnRead, finRecs, posOnRead, posRecs, netOn, fdVoidedRef, opsOnRead, opsW, opsLt, finTruthNow]);
   const opsNow = useRef(null); opsNow.current = ops;   // v29.5: للحارس المركزي للإقفال داخل commitOrg
   const [pulse, setPulse] = useState({ presence: {}, audit: [] });
   const [me, setMe] = useState(null);
@@ -7289,6 +7289,8 @@ function PlatformApp() {
       let probe = null; try { const d0 = JSON.parse(JSON.stringify(opsNow.current)); probe = hrpPayAdds(d0, mutator(d0)); } catch { probe = true; }   // فشل الفحص ⇒ رفض (لا مرور عند الشك)
       if (probe) { say(HRP_PAY_MSG, 'no'); return false; }
     }
+    // v56.372 (finRecords.truth): المستعاد من السجل المحمي للعرض فقط (ليس في المستند) ⇒ لا يُعدَّل ولا يُسدَّد ولا يُحذف، وإلا ضاع التعديل بصمت
+    if (finTruthOn(orgNow.current)) { const t = p3RestoredTouch(opsNow.current, mutator); if (t) { say(t === 'restored' ? P3_RESTORED_MSG : P3_DOCDIFF_MSG, 'no'); return false; } }
     // v41.9: نلتقط قائمة الإغلاقات قبل/بعد آخر تطبيق للتعديل لنسخ الفرق إلى السجلات المستقلة (إن فُعّلت)
     let hsB = null, hsA = null, hsFull = null;   // v56.258 (H3b)؛ v56.262 (H3d): hsFull = المستندات الكاملة قبل تجريد نسخة الفرع
     let clBefore = null, clAfter = null, jmBefore = null, jmAfter = null, fdB = {}, fdA = {}, poBefore = null, poAfter = null, mcBefore = null, mcAfter = null, mmBefore = null, mmAfter = null, opB = {}, opA = {}, otB = {}, otA = {}, ohB = {}, ohA = {};
@@ -22839,6 +22841,10 @@ export { invPaidSum, fdDiffFields, fdDiagRows, fdDiagSummary, fdFieldAr, fdMirro
    قراءة كاملة أسبوعيًا أو إن نقصت النسخة المحلية عن آخر عدد؛ والشذوذ (ناقص/مختلف/زائد) يُتحقق منه سجلًا سجلًا من الخادم مرة لكل حالة.
    المفتاحان مطفآن افتراضيًا، والتفعيل من «صيانة النظام» بعد مطابقة نظيفة فقط. */
 const finReadOn = (org) => fjOn(org) && !!(org.finRecords && org.finRecords.read);
+/* v56.372 — قرار المجلس 2 (FIN-01/SEC-03): «السجل المحمي مصدر الحقيقة» (org.finRecords.truth، مطفأ، يشترط القراءة من السجلات).
+   مع المفتاح: محتوى القيد/الفاتورة/السند المعروض وفي الدفاتر من سجله المحمي (الذي تحرسه قواعد الخادم)، لا من المستند المركزي.
+   اختلاف المستند يُعلَّم «المستند مختلف» للمراجعة، والسجل بلا مستند (حُذف من المستند) يُستعاد ويُعلَّم «مستعاد». بلا المفتاح: السلوك السابق حرفيًا. */
+const finTruthOn = (org) => finReadOn(org) && !!(org.finRecords && org.finRecords.truth === true);
 const posrReadOn = (org) => posrOn(org) && !!(org.posRecords && org.posRecords.read);
 const p3Obj = (t) => { if (typeof t !== 'string') return null; try { const v = JSON.parse(t); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; } catch { return null; } };
 /** يبني الناتج بترتيب حقول المستند (فلا يتغير شيء حين يتطابق الطرفان)، ثم أي حقل لا يعرفه المستند */
@@ -22853,18 +22859,40 @@ function fdReadItem(kind, r, b) {
   p3KeepUnder(m, b); m.id = b ? b.id : String((r && r.id) || '').slice(kind.length + 1);
   return p3Order(b, m);
 }
-const P3_ST0 = () => ({ fromRec: 0, fixed: 0, unrec: 0, extra: 0, voided: 0, badDigest: 0, bad: 0, statusDiff: 0, contentDiff: 0, progDiff: 0 });
+const P3_ST0 = () => ({ fromRec: 0, fixed: 0, unrec: 0, extra: 0, voided: 0, badDigest: 0, bad: 0, statusDiff: 0, contentDiff: 0, progDiff: 0 });   // v56.372: fromTruth/restored تُضاف عند استعمالها فقط (finRecords.truth) فيبقى شكل الإحصاء القديم كما هو
 /** صف مراجعة لسجل زائد (بلا مستند) — لا يدخل القوائم ولا المحرك */
 const p3RevRow = (kind, y, r) => ({ kind, id: String((y && y.id) || (r && r.id) || ''), no: String((y && (y.no || y.invoiceNo || y.title)) || ''), date: String((y && y.date) || (r && r.date) || '').slice(0, 10),
   amount: Math.round((Number(y && (y.total != null ? y.total : y.amount)) || 0) * 100) / 100 });
 const p3Same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-function fdReadMerge(kind, list, recs, org) {
+/* v56.372 (المراجعة المستقلة): إعادة تصنيف موثّقة داخل التطبيق (mcpApplyReclass) تغيّر رمز حساب فاتورة المورد بعد إنشاء سجلها، والقواعد
+   تمنع تحديث محتوى السجل ⇒ لا تُعدّ عبثًا. تُقبل فقط إن كان الفرق الوحيد رمز الحساب في expLines وقائمة reclass، وسلسلة reclass الجديدة
+   تبدأ من حساب السجل وتنتهي بحساب المستند. أي فرق آخر (مبلغ، مورد، تاريخ، ضريبة) يبقى من السجل المحمي. */
+function fdReclassOk(kind, rData, x) {
+  if (kind !== 'pi') return false;
+  const o = p3Obj(rData), d = p3Obj(fdData(kind, x)); if (!o || !d) return false;
+  const eo = Array.isArray(o.expLines) ? o.expLines : [], ed = Array.isArray(d.expLines) ? d.expLines : [];
+  if (eo.length !== ed.length || !eo.length) return false;
+  const ro = Array.isArray(o.reclass) ? o.reclass : [], rd = Array.isArray(d.reclass) ? d.reclass : [];
+  if (rd.length <= ro.length || JSON.stringify(rd.slice(0, ro.length)) !== JSON.stringify(ro)) return false;
+  if (!rd.slice(ro.length).every(e => e && String(e.by || '').trim() && String(e.at || '').trim())) return false;   // المراجعة (ج2): القيد الموثّق يحمل من ومتى
+  const strip = (v) => { const c = { ...v, expLines: (v.expLines || []).map(l => { const { accCode, ...rest } = l || {}; return rest; }) }; delete c.reclass; (FD_REF[kind] || []).forEach(k => { delete c[k]; }); return JSON.stringify(c); };
+  if (strip(o) !== strip(d)) return false;
+  for (let i = 0; i < eo.length; i++) { const a = String((eo[i] || {}).accCode), b = String((ed[i] || {}).accCode); if (a === b) continue;
+    let cur = a; rd.slice(ro.length).forEach(e => { if (e && String(e.from) === cur) cur = String(e.to); }); if (cur !== b) return false; }
+  return true;
+}
+function fdReadMerge(kind, list, recs, org, truth) {
   const st = P3_ST0(), out = [], seen = new Set(), V = fdVoidKeys(org), review = [];   // الزائد ومختلف المحتوى والبصمة: للمراجعة فقط
   const R = new Map((recs || []).filter(r => r && r.kind === kind).map(r => [String(r.id), r]));
   (list || []).forEach(x => {
     if (!x || typeof x !== 'object') { out.push(x); return; }
     const k = fdKey(kind, x.id), r = fdOk(x) ? R.get(k) : null;
-    if (!r) { if (kind === 'cv' && !cvLive(x)) { out.push(x); return; }   // السند المعلّق/المرفوض لا يُنسخ أصلًا (fdLive) — ليس «بلا سجل»
+    if (!r) { if (R.has(k)) { seen.add(k);   // v56.372: تاريخ المستند غير صالح ⇒ سجله لا يُعدّ زائدًا ولا يُستعاد مرة ثانية
+        // المراجعة المستقلة (ج2): مع truth لا يكفي إفساد التاريخ لتجاوز السجل — المحتوى من السجل المحمي إن سلمت بصمته
+        const q = R.get(k); const z = truth && p3Obj(q.data) && q.digest === sha256Hex(String(q.data)) ? fdReadItem(kind, q, x) : null;
+        if (z) { if (kind !== 'cv') FD_KINDS[kind].prog.forEach(f => { delete z[f]; if (f in x) z[f] = x[f]; });
+          st.fromTruth = (st.fromTruth || 0) + 1; review.push({ ...p3RevRow(kind, x, q), why: 'date', src: 'rec' }); out.push(p3Order(x, { ...z, _fdDocDiff: true })); return; } }
+      if (kind === 'cv' && !cvLive(x)) { out.push(x); return; }   // السند المعلّق/المرفوض لا يُنسخ أصلًا (fdLive) — ليس «بلا سجل»
       st.unrec++; out.push({ ...x, _fdUnrec: true }); return; }
     seen.add(k);
     if (!p3Obj(r.data)) { st.bad++; st.unrec++; out.push({ ...x, _fdUnrec: true }); return; }
@@ -22875,10 +22903,21 @@ function fdReadMerge(kind, list, recs, org) {
     const y = { ...x };
     if (kind !== 'cv' && r.prog !== fdProg(kind, x)) { st.progDiff++; y._fdProgDiff = true; review.push({ ...p3RevRow(kind, x, r), why: 'prog' }); }
     if (!fdSame(kind, r.data, fdData(kind, x))) { st.contentDiff++; y._fdContentDiff = true; review.push({ ...p3RevRow(kind, x, r), why: 'content' }); }
+    // v56.372 (truth): المحتوى من السجل المحمي، والمستند المختلف يبقى للمراجعة فقط. السداد (prog) يبقى من المستند دائمًا لأن دفعة
+    //   حديثة قد لم تُنسخ بعد (الخلاف مُعلَّم)، وإعادة التصنيف الموثّقة داخل التطبيق (fdReclassOk) تبقى من المستند
+    if (truth && y._fdContentDiff && fdReclassOk(kind, r.data, x)) st.reclassKeep = (st.reclassKeep || 0) + 1;
+    else if (truth && y._fdContentDiff) { const z = fdReadItem(kind, r, x); if (z) {
+      if (kind !== 'cv') FD_KINDS[kind].prog.forEach(k => { delete z[k]; if (k in x) z[k] = x[k]; });
+      if (review.length) review[review.length - 1].src = 'rec';
+      st.fromTruth = (st.fromTruth || 0) + 1; out.push(p3Order(x, { ...z, _fdDocDiff: true, ...(y._fdProgDiff ? { _fdProgDiff: true } : {}) })); return; } }
     st.fromRec++; out.push(y);
   });
   R.forEach((r, k) => { if (seen.has(k)) return; if (V.has(k)) { st.voided++; return; }
-    const y = fdReadItem(kind, r, null); st.extra++; if (!y) st.bad++; review.push(p3RevRow(kind, y, r)); });
+    const y = fdReadItem(kind, r, null); st.extra++; if (!y) st.bad++; review.push(p3RevRow(kind, y, r));
+    // v56.372: يُستعاد بشرط سلامة البصمة، وفاتورة المورد فقط إن كان الخادم سيرفض حذفها (مسددة أو حُدِّث سدادها أو فترتها مقفلة)؛
+    //   غير ذلك حذفٌ مشروع لم يصل إلى السجل فيبقى للمراجعة فقط
+    const canDel = kind === 'pi' && !(Number(r.paid) > 0) && !('updBy' in r) && !periodLocked(org || {}, r.date);
+    if (truth && y && !canDel && r.digest === sha256Hex(String(r.data))) { st.restored = (st.restored || 0) + 1; out.push({ ...y, _fdRestored: true }); review[review.length - 1].src = 'restored'; } });
   return { list: out, stats: st, review };
 }
 /** قيد يدوي من سجله: المحتوى والحالة من السجل؛ تفاصيل القرار (من اعتمد ومتى) من المستند */
@@ -22892,12 +22931,12 @@ function fjReadItem(r, b) {
   m.id = b ? b.id : String(r.id || '');
   return p3Order(b, m);
 }
-function fjReadMerge(list, recs) {
+function fjReadMerge(list, recs, truth) {
   const st = P3_ST0(), out = [], seen = new Set(), review = [], R = new Map((recs || []).filter(Boolean).map(r => [String(r.id), r]));
   (list || []).forEach(x => {
     if (!x || typeof x !== 'object') { out.push(x); return; }
     const r = fjOkId(x.id) ? R.get(String(x.id)) : null;
-    if (!r) { st.unrec++; out.push({ ...x, _fjUnrec: true }); return; }
+    if (!r) { if (R.has(String(x.id))) seen.add(String(x.id)); st.unrec++; out.push({ ...x, _fjUnrec: true }); return; }
     seen.add(String(x.id));
     if (!p3Obj(r.data)) { st.bad++; st.unrec++; out.push({ ...x, _fjUnrec: true }); return; }
     if (r.digest !== sha256Hex(String(r.data))) { st.badDigest++; out.push({ ...x, _fjDigestBad: true }); review.push({ ...p3RevRow('je', x, r), why: 'digest' }); return; }
@@ -22907,9 +22946,13 @@ function fjReadMerge(list, recs) {
       review.push({ ...p3RevRow('je', x, r), why: 'status', doc: fjStatus(x), rec: s, docBy: String(x.approvedBy || x.rejectedBy || x.decidedBy || ''), recBy: String(r.decidedBy || '—') }); }
     if (!p3Same(y, x)) st.fixed++;
     if (r.data !== fjData(x)) { st.contentDiff++; y._fjContentDiff = true; review.push({ ...p3RevRow('je', x, r), why: 'content' }); }
+    // v56.372 (truth): سطور القيد ومحتواه من السجل المحمي
+    if (truth && y._fjContentDiff) { const z = fjReadItem(r, x); if (z) { if (review.length) review[review.length - 1].src = 'rec'; st.fromTruth = (st.fromTruth || 0) + 1; out.push({ ...z, _fjDocDiff: true }); return; } }
     st.fromRec++; out.push(p3Order(x, y));
   });
-  R.forEach((r, k) => { if (seen.has(k)) return; const y = fjReadItem(r, null); st.extra++; if (!y) st.bad++; review.push(p3RevRow('je', y, r)); });
+  // v56.372 (truth): القيد المرحّل لا يُحذف على الخادم (fjDelete للمعلّق فقط) ⇒ سجل مرحّل بلا مستند يُستعاد. المعلّق والمرفوض للمراجعة فقط
+  R.forEach((r, k) => { if (seen.has(k)) return; const y = fjReadItem(r, null); st.extra++; if (!y) st.bad++; review.push(p3RevRow('je', y, r));
+    if (truth && y && r.status === 'posted' && r.digest === sha256Hex(String(r.data))) { st.restored = (st.restored || 0) + 1; out.push({ ...y, _fjRestored: true }); review[review.length - 1].src = 'restored'; } });
   return { list: out, stats: st, review };
 }
 /** فاتورة نقطة بيع من سجلها — للسجل الزائد وحده (قائمة المراجعة): المحتوى من data والإلغاء من status/voidData */
@@ -22949,8 +22992,8 @@ function p3ReadOps(org, raw, fin, pos, day) {
   if (finReadOn(org) && fin && Array.isArray(fin.docs) && Array.isArray(fin.journal)) {
     o = { ...o }; const s = {};
     const rv = [];
-    Object.keys(FD_KINDS).forEach(k => { const col = FD_KINDS[k].col; if (!Array.isArray(raw[col])) return; const M = fdReadMerge(k, raw[col], fin.docs, org); o[col] = M.list; s[k] = M.stats; rv.push(...M.review); });
-    if (Array.isArray(raw.journalManual)) { const M = fjReadMerge(raw.journalManual, fin.journal); o.journalManual = M.list; s.je = M.stats; rv.push(...M.review); }
+    Object.keys(FD_KINDS).forEach(k => { const col = FD_KINDS[k].col; if (!Array.isArray(raw[col])) return; const M = fdReadMerge(k, raw[col], fin.docs, org, finTruthOn(org)); o[col] = M.list; s[k] = M.stats; rv.push(...M.review); });
+    if (Array.isArray(raw.journalManual)) { const M = fjReadMerge(raw.journalManual, fin.journal, finTruthOn(org)); o.journalManual = M.list; s.je = M.stats; rv.push(...M.review); }
     view.fin = s; view.finReview = rv;
   }
   if (posrReadOn(org) && pos && Array.isArray(pos.list) && pos.day === day && Array.isArray(raw.posOrders)) {
@@ -22960,8 +23003,22 @@ function p3ReadOps(org, raw, fin, pos, day) {
   return { ops: o, view };
 }
 /** علامات العرض (_fd* / _fj* / _posr* / v56.77: _opsr*) لا تُحفظ أبدًا — المصفوفة نفسها إن خلت منها */
-const P3_FLAG = /^_(fd|fj|posr|opsr)[A-Z]/;
+const P3_FLAG = /^_(fd|fj|posr|opsr)[A-Z]/;   // v56.372: يشمل _fdDocDiff/_fdRestored/_fjDocDiff/_fjRestored
 const P3_COLS = ['invoices', 'salesInvoices', 'cashVouchers', 'journalManual', 'posOrders'];
+/** v56.372: هل يمسّ التعديل مستندًا مستعادًا من السجل المحمي (_fdRestored/_fjRestored)؟ يُجرَّب على نسخة من المعروض؛ لا مستعاد ⇒ لا فحص */
+const P3_DOCDIFF_MSG = 'هذا المستند يختلف عن سجله المحمي، والمعروض هو السجل المحمي. لا يُعدَّل ولا يُسدَّد حتى يُراجَع الاختلاف من «صيانة النظام ← حماية السجلات».';
+const P3_RESTORED_MSG = 'هذا المستند مستعاد من السجل المحمي للعرض والتقارير فقط (حُذف من المستند). لا يُعدَّل ولا يُسدَّد ولا يُحذف — راجعه من «صيانة النظام ← حماية السجلات».';
+//   المراجعة (ج2): ويشمل المعروض من السجل بدل مستند مختلف (_fdDocDiff/_fjDocDiff) لأن التعديل يقع على المستند الخام لا على المعروض.
+//   يرجع 'restored' أو 'diff' أو false. فشل التجربة ⇒ رفض (آمن): يُذكر في الرسالة أن المراجعة أولًا
+function p3RestoredTouch(ops, mutator) {
+  const R = []; P3_COLS.forEach(c => (Array.isArray(ops && ops[c]) ? ops[c] : []).forEach(x => { if (x && (x._fdRestored || x._fjRestored || x._fdDocDiff || x._fjDocDiff)) R.push([c, x]); }));
+  if (!R.length) return false;
+  const kindOf = (x) => (x._fdRestored || x._fjRestored) ? 'restored' : 'diff';
+  let r; try { r = mutator(JSON.parse(JSON.stringify(ops))); } catch { return kindOf(R[0][1]); }
+  if (!r) return false;
+  const hit = R.find(([c, x]) => { const L = Array.isArray(r[c]) ? r[c] : []; const y = L.find(z => z && String(z.id) === String(x.id)); return !y || JSON.stringify(y) !== JSON.stringify(x); });
+  return hit ? kindOf(hit[1]) : false;
+}
 function p3Unflag(list) {
   if (!Array.isArray(list) || !list.some(x => x && typeof x === 'object' && Object.keys(x).some(k => P3_FLAG.test(k)))) return list;
   return list.map(x => { if (!x || typeof x !== 'object' || !Object.keys(x).some(k => P3_FLAG.test(k))) return x; const o = {}; Object.keys(x).forEach(k => { if (!P3_FLAG.test(k)) o[k] = x[k]; }); return o; });
@@ -23122,7 +23179,8 @@ async function posrWinVerify(orders, W) {
 const p3Idle = (which) => Promise.race([(which === 'pos' ? _posrChain : _fjChain).catch(() => null), new Promise(r => setTimeout(r, 15000))]);
 /** بصمة رخيصة لتغيّر المصفوفات المعنية (لإطلاق المزامنة التزايدية فقط عند تغيّرها فعلًا) */
 const p3Sig = (arrs) => { let h = 2166136261; const s = JSON.stringify(arrs || []); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return s.length + ':' + (h >>> 0).toString(36); };
-export { finReadOn, posrReadOn, fdReadItem, fdReadMerge, fjReadItem, fjReadMerge, posrReadItem, posrReadMerge, p3ReadOps, p3Unflag, P3_COLS, finReadGate, posrReadGate,
+export { finTruthOn };
+export { finReadOn, posrReadOn, fdReadItem, fdReadMerge, fdReclassOk, p3RestoredTouch, fjReadItem, fjReadMerge, posrReadItem, posrReadMerge, p3ReadOps, p3Unflag, P3_COLS, finReadGate, posrReadGate,
   p3AtMs, p3IncPlan, p3IncMerge, p3Marker, p3VerifyPick, finReadAnomalies, posrReadAnomalies, finViewStats, posrViewStats, p3RawOps, p3SetView, p3Sig, p3Idle, p3LoadErr,
   p3IncLoad, finRecLoad, finRecVerify, posrWinLoad, posrWinVerify, P3_DEBOUNCE_MS, P3_MIN_GAP_MS, P3_VERIFY_MAX };
 /* ══════ v56.73 — المرحلة 3 الخطوة 1: أوصاف الأنواع القائمة لمكتبة السجلات العامة (rec-core.js) ══════

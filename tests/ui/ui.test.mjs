@@ -13966,6 +13966,30 @@ test('v56.366 جاهزية المنشأة: مطفأة افتراضيًا، وت�
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+/* ——— v56.372 قرار المجلس 2: «السجل المحمي مصدر الحقيقة» (finRecords.truth، مطفأ، بعد القراءة من السجلات) ——— */
+test('v56.372 السجل المحمي مصدر الحقيقة: الزر يظهر بعد القراءة من السجلات فقط، ويُفعَّل بمطابقة نظيفة وتأكيد ويُوقف', async () => {
+  const { p, errs, ctx } = await p3Open('admin'); const dlg = []; p.on('dialog', d => dlg.push(d.message()));
+  const card = p.locator('[data-fjrec]');
+  await card.locator('[data-fjtoggle]').click(); await p.waitForTimeout(300);
+  assert.equal(await card.locator('[data-fjtruth]').count(), 0, 'لا زر قبل القراءة من السجلات');
+  await p375Recs(p, false); await card.locator('[data-fjcheck]').click(); await p.waitForTimeout(400);
+  await card.locator('[data-fjread]').click(); await p.waitForTimeout(500);
+  assert.equal(await p.evaluate(() => window.curOrg.finRecords.read), true);
+  const tb = card.locator('[data-fjtruth]'); assert.equal(await tb.innerText(), 'السجل المحمي مصدر الحقيقة');
+  // مطابقة غير نظيفة لحظة التفعيل ⇒ رفض
+  await p375Recs(p, true); await tb.click(); await p.waitForTimeout(500);
+  assert.equal(await p.evaluate(() => !!window.curOrg.finRecords.truth), false, 'لا تفعيل والمطابقة فيها نقص');
+  await p375Recs(p, false); await tb.click(); await p.waitForTimeout(500);
+  assert.match(dlg.at(-1), /جعل السجل المحمي مصدر الحقيقة[\s\S]*الإيقاف فوري/);
+  assert.equal(await p.evaluate(() => window.curOrg.finRecords.truth), true);
+  assert.match(await card.locator('[data-fj-state]').innerText(), /مصدر الحقيقة/);
+  await card.scrollIntoViewIfNeeded(); await p.waitForTimeout(200); await p375Shot(card, 'journal-records-truth-desktop-1440-ar');
+  await tb.click(); await p.waitForTimeout(400);
+  assert.equal(await p.evaluate(() => window.curOrg.finRecords.truth), false, 'الإيقاف فوري');
+  // المراجعة المستقلة: إيقاف القراءة يوقف «مصدر الحقيقة» أيضًا فلا يعود وحده عند إعادة القراءة
+  await tb.click(); await p.waitForTimeout(500); assert.equal(await p.evaluate(() => window.curOrg.finRecords.truth), true);
+  await card.locator('[data-fjread]').click(); await p.waitForTimeout(500);
+  assert.deepEqual(await p.evaluate(() => [window.curOrg.finRecords.read, window.curOrg.finRecords.truth]), [false, false]);
 /* ——— v56.369 قرار المجلس 1: حزمة الضوابط الموصى بها (org.ctlPkg، مطفأة) ——— */
 test('v56.369 حزمة الضوابط: الجدولة لا تغيّر شيئًا والتطبيق معطّل قبل التاريخ، ومن التاريخ تُفعَّل الضوابط بضغطة', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Admin/admin');
