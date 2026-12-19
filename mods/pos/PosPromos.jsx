@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { Sparkles, Plus, Trash2, Lightbulb, Check } from 'lucide-react';
 import { DAYS_AR, Field, Modal, PROMO_IDEAS, PROMO_T, money, nowISO, promoActive, promoDesc, uid, normPhone, promoMarginCheck, mktCanApprove, mktCfg } from '../../App.jsx';
+import { discCtlOn } from '../../pos-disc.js';   // v56.374 (الموجة 1): علامة «قابل للتراكب» مع ضوابط الخصم
 
 export function PosPromos({ org, ops, me, commitOrg, say }) {
   const canApp = mktCanApprove(me); const appPct = Number(mktCfg(org).approveDiscPct) || 0;   // v48.1 الضوابط المالية
@@ -27,7 +28,7 @@ export function PosPromos({ org, ops, me, commitOrg, say }) {
     if (Number(f.maxUses) > 0 && !f.code) return say('حد الاستخدام الكلي يتطلب رمز كوبون', 'no');
     const needApp = appPct > 0 && MC.maxPct != null && MC.maxPct > appPct + 0.001 && !canApp;
     const { q: _q, ...f0 } = f;
-    const ctl = { maxUses: Number(f.maxUses) || 0, perCust: Number(f.perCust) || 0, maxDisc: Number(f.maxDisc) || 0, custPhone: f.custPhone ? normPhone(f.custPhone) : '', firstOnly: !!f.firstOnly, loyOnly: !!f.loyOnly, exclude: f.exclude || [],
+    const ctl = { stack: !!f.stack, maxUses: Number(f.maxUses) || 0, perCust: Number(f.perCust) || 0, maxDisc: Number(f.maxDisc) || 0, custPhone: f.custPhone ? normPhone(f.custPhone) : '', firstOnly: !!f.firstOnly, loyOnly: !!f.loyOnly, exclude: f.exclude || [],
       ...(needApp ? { pending: true, pendBy: (me || {}).name || '', pendPct: Math.round(MC.maxPct * 10) / 10 } : { pending: false }), ...(MC.incomplete.length ? { marginIncomplete: MC.incomplete.length } : {}) };
     const rec = { ...f0, ...ctl, id: f.id || uid('pm'), name: f.name.trim(), value: v, x: Number(f.x) || 0, y: Number(f.y) || 0, minTotal: Number(f.minTotal) || 0, code: (f.code || '').trim(), scope: f.type === 'order' ? 'all' : f.scope, by: f.by || '', at: f.at || nowISO() };
     const ok = await commitOrg(d => ({ ...d, posPromos: f.id ? (d.posPromos || []).map(x => x.id === f.id ? rec : x) : [...(d.posPromos || []), rec] }), { actionType: f.id ? 'update' : 'create', targetType: 'settings', targetId: rec.id, need: 'edit', title: f.id ? 'عدّل عرضًا ترويجيًا' : 'أضاف عرضًا ترويجيًا', details: rec.name + ' · ' + promoDesc(rec) });
@@ -93,6 +94,7 @@ export function PosPromos({ org, ops, me, commitOrg, say }) {
         <div className="row" style={{ gap: 14, flexWrap: 'wrap', margin: '2px 0 8px', fontSize: 12.5 }}>
           <label className="row" style={{ gap: 5 }}><input type="checkbox" aria-label="لأول شراء فقط" checked={!!f.firstOnly} onChange={e => setF(x => ({ ...x, firstOnly: e.target.checked }))} />لأول شراء فقط</label>
           <label className="row" style={{ gap: 5 }}><input type="checkbox" aria-label="لأعضاء الولاء فقط" checked={!!f.loyOnly} onChange={e => setF(x => ({ ...x, loyOnly: e.target.checked }))} />لأعضاء الولاء فقط</label>
+          {discCtlOn(org) && <label className="row" style={{ gap: 5 }} title="بلا هذه العلامة لا يُجمع عرض الفاتورة مع عروض الأسطر"><input type="checkbox" aria-label="قابل للتراكب" data-promostack checked={!!f.stack} onChange={e => setF(x => ({ ...x, stack: e.target.checked }))} />قابل للتراكب مع العروض الأخرى</label>}
           {f.type !== 'order' && f.scope !== 'items' && prods.length > 0 && <details><summary style={{ cursor: 'pointer' }}>استثناء أصناف ({(f.exclude || []).length})</summary><div className="row" style={{ gap: 8, flexWrap: 'wrap', maxHeight: 160, overflow: 'auto', marginTop: 6 }}>{prods.map(p => <label key={p.id} className="row" style={{ gap: 4 }}><input type="checkbox" checked={(f.exclude || []).includes(p.id)} onChange={() => tog('exclude', p.id)} />{p.name}</label>)}</div></details>}
         </div>
         {(() => { const v = Number(f.value) || 0; if (!(f.type === 'bxgy' ? Number(f.x) >= 1 && Number(f.y) >= 1 : v > 0)) return null;

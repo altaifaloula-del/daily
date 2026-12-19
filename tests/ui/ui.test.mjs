@@ -14128,3 +14128,43 @@ test('v56.372 السجل المحمي مصدر الحقيقة: الزر يظهر
   assert.deepEqual(await p.evaluate(() => [window.curOrg.finRecords.read, window.curOrg.finRecords.truth]), [false, false]);
   assert.deepEqual(errs, []); await ctx.close();
 });
+
+test('v56.374 صلاحيات الخصم: فوق حد الكاشير برمز الإدارة ويُختم المعتمِد، والنسبة الجاهزة بلا رمز، ومطفأ = السلوك القديم', async () => {
+  const H = 'f39ba36f8dc77ecdbfc7de732ab1360e317af1d5f24e8dc68cbe2060e090e693';   // تجزئة قديمة وهمية للرمز 123456
+  const setup = async (p, on) => { await p.evaluate(({ H, on }) => {
+    window.setOrg(g => ({ ...g, taxCfg: { enabled: false }, posCfg: { branches: ['b1'], autoPrint: false, ...(on ? { discCtl: { on: true, amt: 50, pct: 5, cap: 30, floor: 10 } } : {}) },
+      products: [{ id: 'k', name: 'كنبة', sellPrice: 2000, cat: 'أثاث' }], users: [...(g.users || []).filter(u => u.id !== 'u1'), { id: 'u1', name: 'ماهر', role: 'system_admin', isActive: true, pinHash: H }] }));
+    window.setOps(o => ({ ...o, posOrders: [] })); }, { H, on }); await p.waitForTimeout(400);
+    const ob = p.locator('button:has-text("فتح الوردية")'); if (await ob.count()) { await ob.click(); await p.waitForTimeout(400); } };
+  const pay = async (p) => { await p.click('.pos-cart button:has-text("نقدي")'); await p.waitForTimeout(200); await p.locator('.modal button:has-text("تأكيد")').last().click(); await p.waitForTimeout(500); };
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/PosApp/cs'); await setup(p, true);
+  await p.locator('.pos-tile:has-text("كنبة")').click(); await p.click('button:has-text("+ خصم")');
+  await p.locator('.pos-cart input.inp.n').first().fill('60'); await p.locator('[data-discreason]').selectOption('عميل مميز');
+  assert.match(await p.locator('[data-discneed]').innerText(), /يحتاج رمز الإدارة: الخصم اليدوي فوق المبلغ المسموح للكاشير/);
+  await shot(p, 'disc-374-need');
+  await pay(p);
+  assert.match(await p.evaluate(() => window.lastSay || ''), /الخصم يحتاج رمز الإدارة/); assert.equal(await p.evaluate(() => window.cur.posOrders.length), 0, 'لم تُسجَّل');
+  await p.locator('[data-discappruser]').selectOption('u1'); await p.locator('[data-discapprpin]').fill('111111'); await p.locator('[data-discapprok]').click(); await p.waitForTimeout(400);
+  assert.match(await p.evaluate(() => window.lastSay || ''), /الرمز غير صحيح/);
+  await p.locator('[data-discapprpin]').fill('123456'); await shot(p, 'disc-374-pin'); await p.locator('[data-discapprok]').click(); await p.waitForTimeout(600);
+  assert.match(await p.evaluate(() => window.lastSay || ''), /اعتُمد الخصم — ماهر/);
+  await p.locator('.modal button:has-text("تأكيد")').last().click(); await p.waitForTimeout(500);
+  const o1 = await p.evaluate(() => window.cur.posOrders[0]);
+  assert.deepEqual([o1.total, o1.manualDisc, o1.discReason, o1.dctl.apprBy, o1.dctl.why], [1940, 60, 'عميل مميز', 'ماهر', ['amt']]);
+  assert.equal(o1.alloc.amt.reduce((a, x) => a + x, 0), 1940);
+  // النسبة الجاهزة 5% = 100 ر.س (فوق المبلغ 50) — بلا رمز
+  if (await p.locator('.modal').count()) { await p.keyboard.press('Escape'); await p.waitForTimeout(200); }
+  await p.locator('.pos-tile:has-text("كنبة")').click(); if (!(await p.locator('[data-discpreset]').count())) await p.click('button:has-text("+ خصم")');
+  await p.locator('[data-discpreset]').click(); await p.locator('[data-discreason]').selectOption('قطعة عرض'); await shot(p, 'disc-374-preset');
+  await pay(p);
+  const o2 = await p.evaluate(() => window.cur.posOrders.find(o => o.manualDisc !== 60) || {}); assert.equal(await p.evaluate(() => window.cur.posOrders.length), 2);
+  assert.deepEqual([o2.total, o2.manualDisc, o2.dctl.preset, o2.dctl.apprBy], [1900, 100, 5, undefined]);
+  assert.deepEqual(errs, []); await ctx.close();
+  // مطفأ: حقل السبب النصي القديم، ولا ختم ولا توزيع
+  { const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/PosApp/cs'); await setup(p, false);
+    await p.locator('.pos-tile:has-text("كنبة")').click(); await p.click('button:has-text("+ خصم")');
+    assert.equal(await p.locator('[data-discreason]').count(), 0); await p.locator('.pos-cart input.inp.n').first().fill('60'); await p.fill('.pos-cart input[placeholder="إلزامي"]', 'عميل دائم');
+    await pay(p); const o = await p.evaluate(() => window.cur.posOrders[0]);
+    assert.deepEqual([o.total, o.manualDisc, o.dctl, o.alloc], [1940, 60, undefined, undefined]);
+    assert.deepEqual(errs, []); await ctx.close(); }
+});

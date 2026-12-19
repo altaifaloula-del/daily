@@ -209,6 +209,8 @@ import * as ctlPkg from './b369-ctl-pkg.js';   // v56.369 حزمة الضواب�
 parts.push(ctlPkg);
 import * as councilW1 from './b368-council-w1.js';   // v56.368 قرارات المجلس م1 (b368)
 parts.push(councilW1);
+import * as P374 from './b374-pos-disc.js';   // v56.374 خصومات نقطة البيع: الموجتان 0 و1 (b374)
+parts.push(P374);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;

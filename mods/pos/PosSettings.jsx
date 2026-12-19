@@ -6,6 +6,8 @@ import { isEn } from '../../i18n.js';
 import { catIconLabel, CAT_ICON_KEYS, CAT_ICON_NONE, catIconSuggest, catIconMapClean, tileInitial, tileTone } from '../../pos-caticons.js';   // v56.84
 import { Field, POS_DEV_KEY, posPaperDev, setPosPaperDev, uid, areasErr, ROLES, restCfg, kdsStationsErr } from '../../App.jsx';
 import { InfoNote } from '../ui/InfoTip.jsx';
+import { PosDiscCtl } from './PosDiscCtl.jsx';   // v56.374 صلاحيات الخصم للإدارة (معطّلة افتراضيًا)
+import { discCtlOn } from '../../pos-disc.js';
 import { POS_TERM_PROVIDERS, posTermsErr, posTermTid } from '../../pos-terminals.js';   // v56.279 (المعارض م3): أجهزة الشبكة لكل فرع من أكثر من مزوّد   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
 export function PosSettings({ org, commitOrg, say, dev, me }) {
@@ -73,14 +75,15 @@ export function PosSettings({ org, commitOrg, say, dev, me }) {
     const ok = await commitOrg(d => ({ ...d, posCfg: { ...(d.posCfg || {}), areas, drivers, paper: f.paper === '58' ? '58' : '80', noImg: !!f.noImg, tables, kds: !!f.kds, returns: !!f.returns, ...(f.retStock || c.retStock != null ? { retStock: !!f.retStock } : {}), ...(canCredit ? { credit, ...(brAr || c.brArView != null ? { brArView: credit && brAr } : {}), ...(appPr || c.appPrices != null ? { appPrices: appPr } : {}), ...(offl || c.offline != null ? { offline: offl } : {}), ...(offSh || c.offShell != null ? { offShell: offl && offSh } : {}), ...(devReg || c.devReg != null ? { devReg } : {}) } : {}), ...(offW ? { offRetLimit } : {}), ...(ormW ? { offRetMode } : {}), ...(orpW ? { offRetPeriod } : {}), ...(bc || c.barcode != null ? { barcode: bc } : {}), ...(un || c.units != null ? { units: un } : {}), ...(qi || c.qImg != null ? { qImg: qi } : {}), ...(canCredit && (tm || c.terminals != null) ? { terminals: tm } : {}), ...(termsOut ? { cardTerms: termsOut } : {}), ...(ci || c.catIcons != null ? { catIcons: ci } : {}), ...(Object.keys(catIconMapClean(imap)).length || c.catIconMap != null ? { catIconMap: catIconMapClean(imap) } : {}), ...(restW ? { rest: restOut } : {}), ...(stW ? { stations } : {}), branches: f.branches, footer: f.footer.trim(), autoPrint: !!f.autoPrint, maxDiscPct: Number(f.maxDiscPct) || 0, payMethods: f.payMethods.filter(x => (x.n || '').trim()).map(x => ({ id: x.id, n: x.n.trim(), kind: x.kind || 'card', active: x.active !== false })) } }), { actionType: 'update', targetType: 'settings', targetId: 'posCfg', need: 'edit', title: 'إعدادات نقطة البيع', details: 'الفروع: ' + f.branches.map(id => ((org.branches || []).find(b => b.id === id) || {}).name).join('، ') });
     if (ok) say('حُفظت إعدادات نقطة البيع ✓');
   };
-  return (
+  return (<div className="grid" style={{ gap: 12 }}>
+    <PosDiscCtl org={org} commitOrg={commitOrg} say={say} me={me} />
     <div className="card">
       <div className="card-t" style={{ marginBottom: 8 }}><Settings size={15} color="var(--brass)" />إعدادات نقطة البيع</div>
       <div className="lbl">الفروع المفعّلة (التجربة)</div>
       <div className="row" style={{ gap: 10, flexWrap: 'wrap', margin: '4px 0 10px' }}>{(org.branches || []).filter(b => b.isActive !== false).map(b => <label key={b.id} className="row" style={{ gap: 6, fontSize: 12.5, cursor: 'pointer' }}><input type="checkbox" checked={f.branches.includes(b.id)} onChange={e => setF(x => ({ ...x, branches: e.target.checked ? [...x.branches, b.id] : x.branches.filter(i => i !== b.id) }))} />{b.name}</label>)}</div>
       <div className="grid g2">
         <Field label="عبارة أسفل الفاتورة"><input className="inp" value={f.footer} placeholder="رقم خدمة العملاء، رابط التقييم…" onChange={e => setF(x => ({ ...x, footer: e.target.value }))} /></Field>
-        <Field label="أقصى خصم يدوي للكاشير % (فارغ = بلا حد)"><input className="inp n" inputMode="decimal" value={f.maxDiscPct} placeholder="مثال: 10" onChange={e => setF(x => ({ ...x, maxDiscPct: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
+        <Field label={discCtlOn(org) ? 'أقصى خصم يدوي % (موقوف — تحكمه «صلاحيات الخصم» أعلاه)' : 'أقصى خصم يدوي للكاشير % (فارغ = بلا حد)'}><input className="inp n" inputMode="decimal" value={f.maxDiscPct} placeholder="مثال: 10" onChange={e => setF(x => ({ ...x, maxDiscPct: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
         {/* v44.7 — عرض ورق الإيصال (طابعة الكاشير الحرارية) */}
         <Field label="عرض ورق الإيصال (الإعداد العام)"><select className="sel" aria-label="عرض ورق الإيصال" value={f.paper} onChange={e => setF(x => ({ ...x, paper: e.target.value }))}><option value="80">80 مم (الافتراضي)</option><option value="58">58 مم</option></select></Field>
         <Field label="عرض الورق لهذا الجهاز"><select className="sel" aria-label="عرض الورق لهذا الجهاز" value={f.devPaper} onChange={e => setF(x => ({ ...x, devPaper: e.target.value }))}><option value="">مثل الإعداد العام</option><option value="80">80 مم</option><option value="58">58 مم</option></select>
@@ -196,5 +199,5 @@ export function PosSettings({ org, commitOrg, say, dev, me }) {
       <div />
       <button className="btn pri" onClick={save}><Check size={14} />حفظ</button>
       <div className="note" style={{ marginTop: 8 }}>المنتجات وأسعارها وتصنيفاتها من «المخزون ← الوصفات والتكلفة». الرقم الضريبي واسم المنشأة من الإعدادات. الطابعة: اختر الطابعة الحرارية من نافذة الطباعة (على الآيباد عبر AirPrint).</div>
-    </div>);
+    </div></div>);
 }
