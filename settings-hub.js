@@ -102,3 +102,19 @@ export const navSet = (org, on) => {
 };
 /** أقسام لها عنوان فرعي في القائمة الجانبية: بنود مسجّلة في التطبيق ومقترح نقلها (تبقى تعمل كما هي حتى يقرر المالك) */
 export const APS_NAV_MOVE = new Set();   // v56.373: لا بنود معلّقة النقل بعد نقل بنود الموظفين إلى الموارد البشرية
+
+/* v56.379 — شريط «يحتاج انتباهك» أعلى صفحة الإعدادات: ملخص لفحوص «صيانة النظام» (integrityChecks نفسها، بلا كتابة)
+   يُظهر الخلل (bad) ثم التنبيه (warn) بعنوان الفحص وتفصيله وطريقة علاجه، وزرًا يفتح «صيانة النظام».
+   يعمل مع تصميم الإعدادات الجديد (setHub)؛ org.uiCfg.shAttn=false يخفيه. */
+export const attnOn = (org) => shOn(org) && !(org && org.uiCfg && typeof org.uiCfg === 'object' && org.uiCfg.shAttn === false);
+export const attnSet = (org, on) => {
+  const u = (org && org.uiCfg && typeof org.uiCfg === 'object') ? org.uiCfg : {};
+  const n = { ...u }; if (on) delete n.shAttn; else n.shAttn = false;
+  return { ...org, uiCfg: n };
+};
+/** من نتائج الفحوص إلى ما يحتاج انتباهًا: الخلل أولًا ثم التنبيه، بترتيب الفحوص نفسه */
+export function attnOf(checks) {
+  const L = (checks || []).filter(c => c && (c.st === 'bad' || c.st === 'warn'));
+  const items = [...L.filter(c => c.st === 'bad'), ...L.filter(c => c.st === 'warn')];
+  return { bad: L.filter(c => c.st === 'bad').length, warn: L.filter(c => c.st === 'warn').length, total: (checks || []).length, items };
+}

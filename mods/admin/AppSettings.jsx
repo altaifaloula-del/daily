@@ -22,7 +22,7 @@ import { jeMemoOf } from '../../App.jsx';
 import { CloseAlertsCard } from './CloseAlertsCard.jsx';
 import { InfoTipsSwitch, KeepTabSwitch, MotionSwitch, BrandPreviewSwitch, UiV3Switch, AcctPickSwitch, PartyPickSwitch, AttGeoSwitch, BdayConsentSwitch, LoyGuardSwitch, LoyMemSwitch, ActLogSwitch, CurSymSwitch, ProdBrowseSwitch } from './InfoTipsSetting.jsx';   // v56.86 شرح الأقسام خلف «i» — مفتاح واحد للمنصة
 import './AppSettingsB2.jsx';
-import { shOn, shSet, apsTabs, apsPass, apsChanged, APS_FILTERS, navOn, navSet, apsSummary, APS_NAV_MOVE } from '../../settings-hub.js';   // v56.362 النموذج «ب»   // v56.74 الدفعة الثانية: المشتريات · المخزون والمنتجات · الخزينة · الموارد البشرية · التسويق
+import { shOn, shSet, apsTabs, apsPass, apsChanged, APS_FILTERS, navOn, navSet, attnOn, attnSet, apsSummary, APS_NAV_MOVE } from '../../settings-hub.js';   // v56.362 النموذج «ب»   // v56.74 الدفعة الثانية: المشتريات · المخزون والمنتجات · الخزينة · الموارد البشرية · التسويق
 
 const openNow = (rs) => (rs || []).some(r => r && !r.to);
 const isAdmR = (R) => !!R.admin;
@@ -272,7 +272,8 @@ export function AppSettingsPanel({ appId: appId0, onClose, org, ops, me, commit,
           <LoyMemSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'loyMem', log)} />
           <UiV3Switch isAdm={canEdit} say={say} />
           {v2 && <SetHubSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'setHub', log)} />}
-          {v2 && <ApsNavSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'apsNav', log)} />}</section> : null;   // v56.86 + v56.122 + v56.132 + v56.213
+          {v2 && <ApsNavSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'apsNav', log)} />}
+          {v2 && <ShAttnSwitch org={org} commitOrg={commitOrg} say={say} isAdm={canEdit} audit={(log) => apsAudit(appId, 'shAttn', log)} />}</section> : null;   // v56.86 + v56.122 + v56.132 + v56.213
   if (v2 && navOn(org)) return <ApsPanelNav app={app} appId={appId} groups={groups} ctx={ctx} R={R} canEdit={canEdit} isDel={isDel} closeRef={closeRef} onClose={onClose} plat={plat} q0={q0} />;   // v56.370 النموذج «1»
   if (v2) return <ApsPanelV2 app={app} appId={appId} groups={groups} ctx={ctx} R={R} canEdit={canEdit} isDel={isDel} closeRef={closeRef} onClose={onClose} plat={plat} q0={q0} />;
   const host = (typeof document !== 'undefined' && (document.querySelector('.rms') || document.body)) || null;
@@ -461,4 +462,24 @@ function ApsPanelNav({ app, appId, groups, ctx, R, canEdit, isDel, closeRef, onC
     </div>
   </>);
   return host ? createPortal(ui, host) : ui;
+}
+
+/* v56.379 — مفتاح شريط «يحتاج انتباهك» أعلى صفحة الإعدادات (عرض فقط؛ الافتراضي مُفعّل مع تصميم الإعدادات الجديد) */
+export function ShAttnSwitch({ org, commitOrg, say, isAdm, audit }) {
+  const on = attnOn(org); const [busy, setBusy] = useState(false);
+  const AR = 'شريط «يحتاج انتباهك» في صفحة الإعدادات';
+  const flip = async () => {
+    if (!isAdm || busy) return; setBusy(true);
+    try {
+      const log = { actionType: 'settings', targetType: 'system_settings', targetId: 'uiCfg.shAttn', title: AR + ': ' + (on ? 'مُفعّل ← مُطفأ' : 'مُطفأ ← مُفعّل') };
+      const ok = await commitOrg(o => attnSet(o, !on), audit ? audit(log) : log);
+      if (ok && say) say(on ? 'أُخفي الشريط' : 'فُعّل الشريط ✓');
+    } catch (e) { if (say) say(String((e && e.message) || 'تعذّر الحفظ'), 'no'); } finally { setBusy(false); }
+  };
+  return (<div className="aps-it" data-shattn-item><div className="aps-row">
+    <div className="aps-tx"><b id="shattn-t">{TX(AR)}</b><small>{TX('ملخص فحوص «صيانة النظام» أعلى صفحة الإعدادات: ما فيه خلل أو تنبيه، وطريقة علاجه. عرض فقط، ولا يغيّر أي بيانات.')}</small>
+      <span className="aps-def">{TX('الافتراضي:')} {TX('مُفعّل')}</span></div>
+    <span className="aps-st" aria-hidden="true">{on ? TX('مُفعّل') : TX('مُطفأ')}</span>
+    <label className="aps-sw" title={TX(AR)}><input type="checkbox" role="switch" aria-labelledby="shattn-t" checked={on} disabled={!isAdm || busy} onChange={flip} data-shattn-toggle /></label>
+  </div></div>);
 }

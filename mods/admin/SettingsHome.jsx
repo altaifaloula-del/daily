@@ -2,13 +2,14 @@
    • بطاقة لكل مجال: المنشأة والأشخاص (تبويبات «الإدارة» القائمة نفسها)، والتطبيقات (لوحة إعدادات التطبيق نفسها)، والنظام.
    • بحث واحد في كل بنود إعدادات التطبيقات؛ النتيجة تفتح لوحة تطبيقها على البند نفسه.
    • عرض وتنقل فقط: لا كتابة من هذه الصفحة، والصلاحيات كما هي في كل شاشة ولوحة. org.uiCfg.setHub=false يعيد «الإدارة» كما كانت. */
-import React, { useState, useMemo } from 'react';
-import { Building2, Users, Receipt, Truck, ShieldCheck, Grid3x3, Settings, Activity, Link2, Search, Monitor, ClipboardCheck, Scale, ShoppingCart, Package, Wallet, UserRound, Megaphone, ChevronLeft } from 'lucide-react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { Building2, Users, Receipt, Truck, ShieldCheck, Grid3x3, Settings, Activity, Link2, Search, Monitor, ClipboardCheck, Scale, ShoppingCart, Package, Wallet, UserRound, Megaphone, ChevronLeft, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { TX, isEn } from '../../i18n';
 import { ROLES } from '../../App.jsx';
 import { APS_APPS, appSettingsOf } from '../../settings-registry.js';
 import { AppSettingsPanel } from './AppSettings.jsx';
-import { apsSummary, apsMatch } from '../../settings-hub.js';
+import { apsSummary, apsMatch, attnOn, attnOf } from '../../settings-hub.js';
+import { integrityChecks } from './SystemMaintenance.jsx';   // v56.379 فحوص «صيانة النظام» نفسها (قراءة فقط)
 
 const T = (ar, en) => (isEn() ? en : ar);
 const APP_IC = { pos: Monitor, closing: ClipboardCheck, acct: Scale, purchases: ShoppingCart, inventory: Package, treasury: Wallet, hr: UserRound, mkt: Megaphone };
@@ -24,7 +25,7 @@ const APP_DESC = {
 };
 
 export function SettingsHome({ tabs, setAdminTab, ...ctx }) {
-  const { org, me } = ctx;
+  const { org, me, ops } = ctx;
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(null);   // { appId, q0 }
   const R = ROLES[me && me.role] || {};
@@ -45,6 +46,14 @@ export function SettingsHome({ tabs, setAdminTab, ...ctx }) {
     { id: 'claude', ic: Link2, ar: 'ربط Claude', d: 'ربط المساعد بقراءة بيانات المنشأة.' },
     { id: 'provider', ic: Settings, ar: 'لوحة مُكتسَب', d: 'لمزوّد المنصة.' },
   ].filter(t => has(t.id));
+  // v56.379 — «يحتاج انتباهك»: الفحوص تُحسب بعد ظهور الصفحة كي لا تؤخرها، وتُعاد عند تغيّر البيانات
+  const showAttn = attnOn(org) && has('maint');
+  const [attn, setAttn] = useState(null);
+  useEffect(() => {
+    if (!showAttn) { setAttn(null); return undefined; }
+    let dead = false; const t = setTimeout(() => { let r; try { r = attnOf(integrityChecks(org, ops || {}, null)); } catch { r = { err: true, bad: 0, warn: 0, total: 0, items: [] }; } if (!dead) setAttn(r); }, 30);
+    return () => { dead = true; clearTimeout(t); };
+  }, [showAttn, org, ops]);   // eslint-disable-line react-hooks/exhaustive-deps
   const hits = useMemo(() => {
     if (!q.trim()) return [];
     const L = [];
@@ -70,6 +79,7 @@ export function SettingsHome({ tabs, setAdminTab, ...ctx }) {
             <b>{T(h.it.ar, h.it.en)}</b><span>{T(APS_APPS[h.appId].ar, APS_APPS[h.appId].en)}</span></button>
         : <button key={i} type="button" className="shb-hit" onClick={() => setAdminTab(h.tab)} data-sh-hit={'tab:' + h.tab}><b>{TX(h.t.ar)}</b><span>{TX('المنشأة والنظام')}</span></button>)}
     </section> : <>
+      {showAttn && <AttnBar a={attn} onOpen={() => setAdminTab('maint')} />}
       {!!ORG.length && <section><h3 className="shb-sec">{TX('المنشأة والأشخاص')}</h3><div className="shb-grid">
         {ORG.map(t => <Tile key={t.id} ic={t.ic} title={TX(t.ar)} desc={t.d.includes('·') ? t.d : TX(t.d)} onClick={() => setAdminTab(t.id)} attr={{ 'data-sh-tab': t.id }} />)}
       </div></section>}
@@ -84,4 +94,27 @@ export function SettingsHome({ tabs, setAdminTab, ...ctx }) {
     </>}
     {open && <AppSettingsPanel key={open.appId + (open.q0 || '')} appId={open.appId} q0={open.q0} {...ctx} onClose={() => setOpen(null)} />}
   </div>);
+}
+
+/* v56.379 — شريط «يحتاج انتباهك»: عرض فقط؛ العلاج من «صيانة النظام» أو الشاشة التي يذكرها الفحص */
+function AttnBar({ a, onOpen }) {
+  const [all, setAll] = useState(false);
+  if (!a) return (<section className="sha sha-wait" data-sh-attn="wait" aria-busy="true"><span className="sha-ic"><Activity size={18} aria-hidden="true" /></span><b>{TX('جارٍ فحص البيانات…')}</b></section>);
+  const n = a.bad + a.warn;
+  if (a.err || !n) return (<section className="sha sha-ok" data-sh-attn="ok"><span className="sha-ic"><CheckCircle2 size={18} aria-hidden="true" /></span>
+    <b>{a.err ? TX('تعذّر تشغيل الفحوص هنا — افتح «صيانة النظام»') : TX('لا شيء يحتاج انتباهك الآن')}</b>
+    {!a.err && <span className="sha-sub"><span className="num">{a.total}</span> {TX('فحصًا سليمًا')}</span>}
+    <button type="button" className="sha-go" onClick={onOpen} data-sh-attn-open>{TX('صيانة النظام')}<ChevronLeft size={15} aria-hidden="true" /></button></section>);
+  const L = all ? a.items : a.items.slice(0, 4);
+  return (<section className={'sha ' + (a.bad ? 'sha-bad' : 'sha-warn')} data-sh-attn="list" aria-labelledby="sha-t">
+    <div className="sha-hd"><span className="sha-ic"><AlertTriangle size={18} aria-hidden="true" /></span>
+      <h3 id="sha-t">{TX('يحتاج انتباهك')}</h3>
+      {!!a.bad && <span className="sha-pill sha-pb"><span className="num">{a.bad}</span> {TX('خلل')}</span>}
+      {!!a.warn && <span className="sha-pill sha-pw"><span className="num">{a.warn}</span> {TX('تنبيه')}</span>}
+      <button type="button" className="sha-go" onClick={onOpen} data-sh-attn-open>{TX('افتح صيانة النظام')}<ChevronLeft size={15} aria-hidden="true" /></button></div>
+    <ul className="sha-ls">{L.map((c, i) => <li key={c.id + i} className={'sha-it sha-' + c.st} data-sh-attn-item={c.id}>
+      <span className="sha-dot" aria-hidden="true" /><span className="sr-only">{c.st === 'bad' ? TX('خلل') : TX('تنبيه')}: </span>
+      <span className="sha-tx"><b>{TX(c.title)}</b><span>{TX(c.detail)}</span>{c.fix && <small>{TX(c.fix)}</small>}</span></li>)}</ul>
+    {a.items.length > 4 && <button type="button" className="sha-more" onClick={() => setAll(v => !v)} aria-expanded={all} data-sh-attn-more>{all ? TX('عرض أقل') : TX('عرض الكل') + ' (' + a.items.length + ')'}</button>}
+  </section>);
 }

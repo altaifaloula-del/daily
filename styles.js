@@ -2347,6 +2347,25 @@ table.tb.tb-fp{min-width:520px}
 .shb-res{display:grid;gap:8px}.shb-res h3{margin:0;font-size:14px;color:var(--dim)}
 .shb-hit{display:flex;justify-content:space-between;gap:12px;align-items:center;text-align:start;min-height:48px;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--ink2);color:var(--txt);font:inherit;cursor:pointer}
 .shb-hit span{font-size:12.5px;color:var(--dim);flex:none}
+.sha{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;padding:14px 16px;border-radius:14px;border:1px solid var(--line);background:var(--ink2);color:var(--txt)}
+.sha-ic{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;flex:none;background:var(--acc-soft);color:var(--brass)}
+.sha-ok .sha-ic{background:color-mix(in srgb,var(--mint) 16%,transparent);color:var(--mint)}
+.sha-ok b,.sha-wait b{flex:1 1 auto;font-size:14.5px}.sha-sub{font-size:12.5px;color:var(--dim)}.sha-wait b{color:var(--dim);font-weight:600}
+.sha-bad{border-color:color-mix(in srgb,var(--rose) 45%,var(--line))}.sha-bad .sha-ic{background:color-mix(in srgb,var(--rose) 14%,transparent);color:var(--rose)}
+.sha-warn{border-color:color-mix(in srgb,var(--amber) 45%,var(--line))}.sha-warn .sha-ic{background:color-mix(in srgb,var(--amber) 16%,transparent);color:var(--amber)}
+.sha-hd{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;flex:1 1 100%}.sha-hd h3{margin:0;font-size:16px;flex:0 1 auto}
+.sha-pill{font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px}.sha-pill .num{font-variant-numeric:tabular-nums}
+.sha-pb{background:color-mix(in srgb,var(--rose) 14%,transparent);color:var(--rose)}.sha-pw{background:color-mix(in srgb,var(--amber) 16%,transparent);color:var(--amber)}
+.sha-go{margin-inline-start:auto;display:inline-flex;align-items:center;gap:4px;min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--txt);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.sha-go:hover{border-color:var(--brass)}[dir=ltr] .sha-go svg{transform:scaleX(-1)}
+.sha-ls{list-style:none;margin:0;padding:0;display:grid;gap:0;flex:1 1 100%}
+.sha-it{display:flex;gap:10px;align-items:flex-start;padding:10px 2px;border-top:1px solid var(--line)}
+.sha-dot{width:8px;height:8px;border-radius:50%;margin-top:7px;flex:none;background:var(--amber)}.sha-it.sha-bad{border-color:var(--line)}.sha-it.sha-bad .sha-dot{background:var(--rose)}
+.sha-tx{display:grid;gap:2px;min-width:0}.sha-tx b{font-size:14px}.sha-tx span{font-size:13px;color:var(--dim)}.sha-tx small{font-size:12.5px;color:var(--faint);line-height:1.7}
+.sha-more{border:0;background:transparent;color:var(--brass);font:inherit;font-size:13px;font-weight:700;cursor:pointer;min-height:40px;padding:0 4px}
+.sha-go:focus-visible,.sha-more:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+.shb>*{min-width:0}.sha-tx>*{overflow-wrap:anywhere}
+@media(max-width:640px){.shb-q{flex-basis:100%}.sha{padding:12px}.sha-go{margin-inline-start:0}}
 @media(max-width:640px){.aps-dr.aps-v2{width:100vw}.shb-ttl h2{font-size:22px}.shb-grid{grid-template-columns:minmax(0,1fr)}.aps-chips{flex-wrap:nowrap;overflow-x:auto}.aps-chip{flex:none}}
 @media (prefers-reduced-motion:reduce){.aps-v2 .aps-sw input,.aps-v2 .aps-sw input:after{transition:none}}
 /* v56.370 — النموذج «1» (settings-hub.js navOn): قائمة أقسام جانبية + صفحة القسم؛ الجوال: القائمة ثم القسم بزر رجوع — رموز الثيم فقط */
