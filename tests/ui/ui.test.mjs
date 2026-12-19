@@ -13766,6 +13766,53 @@ test('v56.362 الإعدادات (ب): الجوال 390 بلا تجاوز أفق
   await shShot(p, 'acct-mobile-390-ar');
   assert.deepEqual(errs, []); await ctx.close();
 });
+/* v56.370 — إعدادات التطبيق بالنموذج «1» (اختيار المالك): قائمة أقسام جانبية + صفحة القسم؛ الجوال القائمة ثم القسم. الفكسشر يطفئ apsNav هنا يُفعَّل. */
+const navOnOrg = (p) => p.evaluate(() => window.setOrg(g => { const u = { ...(g.uiCfg || {}), setHub: true }; delete u.apsNav; return { ...g, uiCfg: u }; }));
+test('v56.370 إعدادات التطبيق (1): قائمة أقسام جانبية وصفحة قسم، والبحث عبر الأقسام، والمفتاح يعيد «ب»', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Hub/admin/finhub:acct');
+  await navOnOrg(p); await p.waitForTimeout(300);
+  await p.locator('[data-aps-btn="acct"]').click(); await p.waitForSelector('[data-aps-panel="acct"][data-aps-v3]');
+  const pn = p.locator('[data-aps-panel="acct"]');
+  const db = await pn.boundingBox(); assert.ok(db.width > 1000, 'أعرض: ' + db.width);
+  const nav = pn.locator('.aps-nav'); const nb = await nav.boundingBox(); const mb = await pn.locator('.aps-main').boundingBox();
+  assert.ok(nb.x > mb.x, 'القائمة يمين المحتوى'); assert.ok(Math.abs(nb.y - mb.y) < 4, 'جنبًا إلى جنب');
+  const ids = await nav.locator('[data-aps-tab]').evaluateAll(e => e.map(x => x.dataset.apsTab));
+  assert.equal(ids[0], 'general:tax'); assert.ok(ids.includes('general:hrx') && ids.includes('platform') && ids.includes('editors'), ids.join(','));
+  assert.equal(await nav.locator('[aria-current="page"]').count(), 1, 'قسم واحد محدد');
+  assert.equal(await pn.locator('[data-aps-sec]').count(), 1);
+  await nav.locator('[data-aps-tab="general:bank"]').click(); await p.waitForTimeout(150);
+  assert.match(await pn.locator('[data-aps-sh="general:bank"] h3').innerText(), /البنك والسندات/);
+  assert.match(await pn.locator('[data-aps-sh="general:bank"]').innerText(), /\d+ بند/);
+  await pn.locator('[data-aps-toggle="chequeV"]').click(); await p.waitForTimeout(250);
+  const lg = await p.evaluate(() => window.__orgLog.at(-1)); assert.equal(lg.targetType, 'app_settings:acct'); assert.equal(lg.targetId, 'chequeV');
+  assert.match(await nav.locator('[data-aps-tab="general:bank"]').innerText(), /1 متغيّر/, 'عدد المتغيّر في القائمة');
+  await nav.locator('[data-aps-tab="general:hrx"]').click(); assert.equal(await pn.locator('[data-aps-mv]').count(), 1);
+  await shShot(p, 'nav-acct-desktop-1440-ar');
+  await pn.locator('[data-aps-q]').fill('الموازنة'); await p.waitForTimeout(150);
+  assert.ok(await pn.locator('[data-aps-item="budgetV"]').count() === 1 && await pn.locator('[data-aps-sec]').count() >= 1);
+  assert.equal(await nav.locator('[aria-current="page"]').count(), 0, 'البحث عبر كل الأقسام');
+  await pn.locator('[data-aps-q]').fill(''); await nav.locator('[data-aps-tab="platform"]').click();
+  await pn.locator('[data-apsnav-toggle]').click(); await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => window.curOrg.uiCfg.apsNav), false);
+  const lg2 = await p.evaluate(() => window.__orgLog.at(-1)); assert.equal(lg2.targetId, 'uiCfg.apsNav');
+  assert.equal(await p.locator('[data-aps-v3]').count(), 0); assert.equal(await p.locator('[data-aps-panel="acct"][data-aps-v2] [role="tablist"]').count(), 1, 'عادت تبويبات «ب»');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.370 إعدادات التطبيق (1): الجوال 390 — القائمة ثم القسم بزر رجوع، بلا تجاوز أفقي', async () => {
+  const { p, errs, ctx } = await open({ ...devices['iPhone 13'], viewport: { width: 390, height: 844 } }, 'live/Hub/admin/finhub:acct');
+  await navOnOrg(p); await p.waitForTimeout(300);
+  await p.locator('[data-aps-btn="acct"]').click(); await p.waitForSelector('[data-aps-panel="acct"][data-aps-v3]');
+  const pn = p.locator('[data-aps-panel="acct"]');
+  assert.ok(await pn.locator('.aps-nav').isVisible()); assert.equal(await pn.locator('.aps-main').isVisible(), false, 'القائمة أولًا');
+  assert.ok(await pn.locator('.aps-v3b').evaluate(el => el.scrollWidth - el.clientWidth) <= 1);
+  await p.waitForTimeout(400); await shShot(p, 'nav-acct-mobile-390-list-ar');
+  await pn.locator('[data-aps-tab="general:ap"]').click(); await p.waitForTimeout(150);
+  assert.equal(await pn.locator('.aps-nav').isVisible(), false); assert.ok(await pn.locator('[data-aps-sh="general:ap"]').isVisible());
+  assert.ok(await pn.locator('.aps-v3b').evaluate(el => el.scrollWidth - el.clientWidth) <= 1);
+  await shShot(p, 'nav-acct-mobile-390-sec-ar');
+  await pn.locator('[data-aps-back]').click(); await p.waitForTimeout(100); assert.ok(await pn.locator('.aps-nav').isVisible());
+  assert.deepEqual(errs, []); await ctx.close();
+});
 test('v56.363 نشاط لكل فرع: مطفأ ⇒ كما كان؛ مفعّل وفرع «معرض تجزئة» ⇒ نقطة البيع والإغلاق والمخزون والمصطلحات حسب النشاط، والإعداد من الفروع', { timeout: 180000 }, async () => {
   const dir = process.env.SHOT363 || ''; const shot = (p, n) => dir ? p.screenshot({ path: dir + '/' + n + '.png' }) : null;
   const ALL_RETAIL = () => window.setOrg(g => ({ ...g, actCfg: { on: true }, branches: g.branches.map(b => ({ ...b, act: 'retail' })) }));
