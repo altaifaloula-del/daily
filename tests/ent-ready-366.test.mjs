@@ -8,7 +8,7 @@ const sellerProblems = (x) => [!x.name && 'الاسم', !/^3\d{13}3$/.test(x.vat
 const gosiSysAssumed = (e) => e.nationality === 'saudi' && !!e.gosiSubject && !e.gosiSystem;
 const OPTS = { vatNoOk, naMissing, sellerProblems, gosiSysAssumed };
 const ids = (r) => r.items.map(x => x.id + ':' + x.st);
-const FULL = { company: { name: 'منشأة', taxNumber: '300000000000003', commercialReg: '1010000000', na: { bldg: '1234', street: 'ش', district: 'ح', city: 'م', zip: '12345' } },
+const FULL = { company: { name: 'منشأة', taxNumber: '300000000000003', commercialReg: '1010000000', gosiEstNo: '123456789', molEstNo: '1-1234567', iban: 'SA0380000000608010167519', na: { bldg: '1234', street: 'ش', district: 'ح', city: 'م', zip: '12345' } },
   taxCfg: { enabled: true }, cashflowCfg: { vatFreq: 'monthly' }, gosiCfg: { enabled: true }, branches: [{ id: 'b1' }],
   employees: [{ id: 'e1', name: 'سالم', branchId: 'b1', hireDate: '2024-01-01', baseSalary: 5000, nationality: 'saudi', gosiSubject: true, gosiSystem: 'new', iban: 'SA4420000001234567891234', idNumber: '1000000000' }] };
 
@@ -79,3 +79,13 @@ test('منشآت فرعية داخل النسخة: رقم ضريبي فارغ ل
   assert.equal(entReadiness({ ...o, coEnt: { on: false } }, {}, OPTS).items.find(i => i.id === 'I2e'), undefined);
 });
 
+
+test('v56.367 بيانات «مدد» والبنك: رقم التأمينات والوزارة وآيبان المنشأة — متى وُجد موظفون', async () => {
+  const { ibanSaOk } = await import('../ent-ready.js');
+  assert.equal(ibanSaOk('SA0380000000608010167519'), true); assert.equal(ibanSaOk('sa03 8000 0000 6080 1016 7519'), true);
+  assert.equal(ibanSaOk('SA0380000000608010167518'), false, 'رقم التحقق'); assert.equal(ibanSaOk('SA123'), false); assert.equal(ibanSaOk(''), false);
+  const full = { ...FULL, company: { ...FULL.company, gosiEstNo: '123456789', molEstNo: '1-1234567', iban: 'SA0380000000608010167519' } };
+  assert.deepEqual(ids(entReadiness(full, {}, OPTS)), []);
+  assert.deepEqual(ids(entReadiness({ ...full, company: { ...full.company, gosiEstNo: '', molEstNo: '', iban: 'SA00' } }, {}, OPTS)), ['E1:warn', 'E2:warn', 'E3:warn']);
+  assert.deepEqual(ids(entReadiness({ ...full, employees: [], company: { ...full.company, gosiEstNo: '' } }, {}, OPTS)), [], 'بلا موظفين لا يلزم');
+});

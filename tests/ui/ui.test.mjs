@@ -13918,3 +13918,25 @@ test('v56.366 جاهزية المنشأة: مطفأة افتراضيًا، وت�
   await p.locator('[data-entready]').scrollIntoViewIfNeeded(); await shot(p, 'ready-card');
   assert.deepEqual(errs, []); await ctx.close();
 });
+
+test('v56.367 بيانات «مدد» والبنك: خانات الشركة، ورفض آيبان خاطئ، وظهورها في الجاهزية', { timeout: 180000 }, async () => {
+  const dir = process.env.SHOT367 || ''; const shot = (p, n) => dir ? p.screenshot({ path: dir + '/' + n + '.png', fullPage: false }) : null;
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Admin/admin');
+  await p.locator('button', { hasText: 'بيانات الشركة والنسخ الاحتياطي' }).first().click(); await p.waitForSelector('[data-co-iban]');
+  await p.evaluate(() => window.setOrg(g => ({ ...g, grpCfg: { on: true, list: [{ id: 'north-co', name: 'الشركة الشمالية' }] }, entReady: { on: true },
+    employees: [...(g.employees || []), { id: 'e-ready', name: 'موظف', branchId: '', isActive: true }] })));
+  await p.waitForSelector('[data-entready-list]');
+  for (const id of ['E1', 'E2', 'E3']) assert.equal(await p.locator(`[data-entready-item="${id}"]`).count(), 1, id + ' ناقص');
+  await p.locator('[data-co-iban]').fill('SA0380000000608010167518');
+  await p.locator('button', { hasText: 'حفظ بيانات المنشأة' }).click();
+  assert.match(await say(p), /آيبان المنشأة/); assert.ok(!(await p.evaluate(() => (window.curOrg.company || {}).iban)), 'لم يُحفظ الآيبان الخاطئ');
+  await p.locator('[data-co-gosi]').fill('12a3456789'); await p.locator('[data-co-mol]').fill('1-1234567');
+  await p.locator('[data-co-iban]').fill('sa03 8000 0000 6080 1016 7519');
+  await p.locator('button', { hasText: 'حفظ بيانات المنشأة' }).click();
+  await p.waitForFunction(() => (window.curOrg.company || {}).iban === 'SA0380000000608010167519');
+  const co = await p.evaluate(() => window.curOrg.company); assert.equal(co.gosiEstNo, '123456789'); assert.equal(co.molEstNo, '1-1234567');
+  await p.waitForFunction(() => !document.querySelector('[data-entready-item="E3"]'));
+  for (const id of ['E1', 'E2']) assert.equal(await p.locator(`[data-entready-item="${id}"]`).count(), 0, id + ' اكتمل');
+  await p.locator('[data-co-iban]').scrollIntoViewIfNeeded(); await shot(p, 'co-ids');
+  assert.deepEqual(errs, []); await ctx.close();
+});

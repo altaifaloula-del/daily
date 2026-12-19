@@ -15,6 +15,8 @@ import { DocNoCard } from './DocNoCard.jsx';   // v56.144
 import { finImmutOn, pinBranchesOf } from '../../App.jsx';   // v56.79 قرار المالك O1
 import { trReceivedOf, trDeleteBlock, TR_DEL_MSG } from '../../App.jsx';   // v56.78 (قرار المالك «ممنوع على الجميع»): لا حذف ولا أرشفة لإغلاق استُلم توريده
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
+import { ibanSaOk } from '../../ent-ready.js';
+import { ibanMask } from '../../App.jsx';   // v56.367 آيبان المنشأة (SA + 22 رقمًا + رقم التحقق)
 
 export function SystemPanel({ org, ops, me, commit, commitOrg, say }) {
   const [hist, setHist] = useState({ closings: [] });
@@ -208,10 +210,12 @@ export function SystemPanel({ org, ops, me, commit, commitOrg, say }) {
 
   const saveCompany = async () => {
     if (naErr(c.na)) return say('العنوان الوطني: ' + naErr(c.na), 'no');
+    const iban = String(c.iban || '').replace(/\s/g, '').toUpperCase();   // v56.367
+    if (iban && !ibanSaOk(iban)) return say('آيبان المنشأة: SA متبوعًا بـ 22 رقمًا، ورقم التحقق صحيح', 'no');
     const na = naClean(c.na);
-    if (await commitOrg(d => ({ ...d, company: { ...c, na, ...(naHas(na) ? { address: fmtNA(na) } : {}) } }), {
+    if (await commitOrg(d => ({ ...d, company: { ...c, iban, na, ...(naHas(na) ? { address: fmtNA(na) } : {}) } }), {
       actionType: 'update', targetType: 'system_settings', targetId: 'company',
-      title: 'حدّث بيانات الشركة', details: c.name
+      title: 'حدّث بيانات الشركة', details: c.name + (iban !== String((org.company || {}).iban || '') ? ' · آيبان المنشأة ' + ibanMask((org.company || {}).iban) + ' ← ' + ibanMask(iban) : '')
     }) === false) return;
     say('تم حفظ بيانات الشركة');
   };
@@ -350,6 +354,12 @@ export function SystemPanel({ org, ops, me, commit, commitOrg, say }) {
           <Field label="الرقم الضريبي"><input className="inp n" value={c.taxNumber} onChange={e => set('taxNumber', e.target.value)} /></Field>
           <Field label="السجل التجاري"><input className="inp n" value={c.commercialReg} onChange={e => set('commercialReg', e.target.value)} /></Field>
         </div>
+        {/* v56.367 — بيانات ملف «مدد» والبنك (طلب المالك): رقم المنشأة في التأمينات والوزارة، وآيبان المنشأة */}
+        <div className="grid g2">
+          <Field label="رقم المنشأة في التأمينات الاجتماعية"><input className="inp n" dir="ltr" value={c.gosiEstNo || ''} onChange={e => set('gosiEstNo', e.target.value.replace(/[^0-9]/g, '').slice(0, 15))} data-co-gosi /></Field>
+          <Field label="رقم المنشأة في وزارة الموارد البشرية"><input className="inp n" dir="ltr" value={c.molEstNo || ''} onChange={e => set('molEstNo', e.target.value.replace(/[^0-9-]/g, '').slice(0, 20))} placeholder="1-1234567" data-co-mol /></Field>
+        </div>
+        <Field label="آيبان المنشأة (حساب صرف الرواتب)"><input className="inp n" dir="ltr" value={c.iban || ''} onChange={e => set('iban', e.target.value.toUpperCase().replace(/[^0-9A-Z ]/g, '').slice(0, 34))} placeholder="SA0000000000000000000000" data-co-iban /></Field>
         <div className="grid g2">
           <Field label="الهاتف"><input className="inp n" value={c.phone} onChange={e => set('phone', e.target.value)} /></Field>
           <Field label="البريد الإلكتروني"><input className="inp" type="email" style={{ direction: 'ltr', textAlign: 'right' }} value={c.email || ''} onChange={e => set('email', e.target.value)} /></Field>
