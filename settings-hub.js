@@ -58,9 +58,13 @@ export const APS_SUB = {
     { id: 'ap', ar: 'الموردون والمدفوعات', en: 'Suppliers & payments', keys: ['apAgeDue', 'payVoid', 'payRun', 'apAdvV', 'apApprV', 'apDraftV', 'budAlert'] },
     { id: 'ar', ar: 'المبيعات والعملاء', en: 'Sales & customers', keys: ['arAdvV', 'siItems', 'siItemsNeg', 'soFlow', 'soAdv', 'loyV2'] },
     { id: 'bud', ar: 'الموازنات', en: 'Budgets', keys: ['budgetV', 'budPlus', 'budFlex', 'budXl'] },
-    { id: 'fa', ar: 'الأصول والمخصصات', en: 'Assets & provisions', keys: ['faRev', 'faCat', 'faTrade', 'faCwip', 'invNrv', 'ticketsV', 'leasePp', 'prepaid', 'reserveV'] },
+    { id: 'fa', ar: 'الأصول والمخصصات', en: 'Assets & provisions', keys: ['faRev', 'faCat', 'faTrade', 'faCwip', 'invNrv', 'leasePp', 'prepaid', 'reserveV'] },
     { id: 'fs', ar: 'القوائم والرقابة', en: 'Statements & control', keys: ['fsNotesV', 'relParty', 'ndPack', 'mrBooks', 'coEnt', 'icCtl'] },
-    { id: 'hrx', ar: 'شؤون العاملين', en: 'Staff matters', keys: ['hrHealth', 'hrProb', 'hrSaudi', 'hrHours'] },
+  ] },
+  // v56.373: بنود الموظفين الخمسة نُقلت من المالية إلى الموارد البشرية (قرار المالك) — وتُجمع هنا بالموضوع
+  hr: { general: [
+    { id: 'pay', ar: 'الرواتب والتأمينات', en: 'Payroll & GOSI', keys: ['gosiCfg', 'payrollCfg', 'payrollNeg', 'ticketsV'] },
+    { id: 'comp', ar: 'الامتثال والحضور', en: 'Compliance & attendance', keys: ['hrHealth', 'hrProb', 'hrSaudi', 'hrHours', 'lateRet'] },
   ] },
 };
 const own = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
@@ -97,4 +101,4 @@ export const navSet = (org, on) => {
   return { ...org, uiCfg: n };
 };
 /** أقسام لها عنوان فرعي في القائمة الجانبية: بنود مسجّلة في التطبيق ومقترح نقلها (تبقى تعمل كما هي حتى يقرر المالك) */
-export const APS_NAV_MOVE = new Set(['general:hrx']);
+export const APS_NAV_MOVE = new Set();   // v56.373: لا بنود معلّقة النقل بعد نقل بنود الموظفين إلى الموارد البشرية
