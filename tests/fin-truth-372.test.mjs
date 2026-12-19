@@ -95,13 +95,15 @@ test('مراجعة مستقلة: إعادة التصنيف الموثّقة تب
   const raw = raw0(); raw.invoices[1].expLines = [{ accCode: '5901', amount: 200 }];
   const R = recsOf(raw);
   const rc = clone(raw); rc.invoices[1].expLines = [{ accCode: '5902', amount: 200 }]; rc.invoices[1].reclass = [{ from: '5901', to: '5902', at: 't', by: 'm', via: 'claude' }];
+  const anon = clone(rc); anon.invoices[1].reclass = [{ from: '5901', to: '5902' }];
+  assert.equal(E.fdReclassOk('pi', R.docs.find(r => r.id === 'pi_i2').data, anon.invoices[1]), false, 'بلا من/متى ليست موثّقة');
   assert.equal(E.fdReclassOk('pi', R.docs.find(r => r.id === 'pi_i2').data, rc.invoices[1]), true);
   const b = E.p3ReadOps(TRUTH(org0()), rc, R, null, DAY);
   assert.equal(b.ops.invoices[1].expLines[0].accCode, '5902', 'التصنيف من المستند'); assert.ok(!b.ops.invoices[1]._fdDocDiff);
   assert.equal(b.view.fin.pi.reclassKeep, 1);
   const bad = clone(rc); bad.invoices[1].amount = 23;   // تصنيف + تغيير مبلغ ⇒ ليس تصنيفًا فقط
   assert.equal(E.fdReclassOk('pi', R.docs.find(r => r.id === 'pi_i2').data, bad.invoices[1]), false);
-  const nochain = clone(rc); nochain.invoices[1].reclass = [{ from: '5100', to: '5902' }];
+  const nochain = clone(rc); nochain.invoices[1].reclass = [{ from: '5100', to: '5902', at: 't', by: 'm' }];
   assert.equal(E.fdReclassOk('pi', R.docs.find(r => r.id === 'pi_i2').data, nochain.invoices[1]), false, 'السلسلة لا تبدأ من حساب السجل');
   // دفعة جديدة لم تُنسخ بعد + تعديل مبلغ: المبلغ من السجل والسداد من المستند
   const pay = clone(raw); pay.invoices[1].amount = 23; pay.invoices[1].paidAmount = 100; pay.invoices[1].payments = [{ id: 'p9', date: '2026-11-21', amount: 100, fund: '1101' }];
@@ -111,8 +113,20 @@ test('مراجعة مستقلة: إعادة التصنيف الموثّقة تب
 
 test('مراجعة مستقلة: التعديل على مستعاد يُرفض (p3RestoredTouch)، وغيره يمر', () => {
   const ops = { invoices: [{ id: 'a', amount: 1 }, { id: 'b', amount: 2, _fdRestored: true }], journalManual: [] };
-  assert.equal(E.p3RestoredTouch(ops, d => ({ ...d, invoices: d.invoices.map(x => x.id === 'b' ? { ...x, paidAmount: 2 } : x) })), true);
-  assert.equal(E.p3RestoredTouch(ops, d => ({ ...d, invoices: d.invoices.filter(x => x.id !== 'b') })), true);
+  assert.equal(E.p3RestoredTouch(ops, d => ({ ...d, invoices: d.invoices.map(x => x.id === 'b' ? { ...x, paidAmount: 2 } : x) })), 'restored');
+  assert.equal(E.p3RestoredTouch(ops, d => ({ ...d, invoices: d.invoices.filter(x => x.id !== 'b') })), 'restored');
+  const dd = { invoices: [{ id: 'c', amount: 230, _fdDocDiff: true }] };
+  assert.equal(E.p3RestoredTouch(dd, d => ({ ...d, invoices: d.invoices.map(x => ({ ...x, paidAmount: 230 })) })), 'diff', 'المعروض من السجل بدل مستند مختلف لا يُعدَّل أيضًا');
   assert.equal(E.p3RestoredTouch(ops, d => ({ ...d, invoices: d.invoices.map(x => x.id === 'a' ? { ...x, amount: 5 } : x) })), false);
   assert.equal(E.p3RestoredTouch({ invoices: [{ id: 'a' }] }, () => { throw new Error('x'); }), false, 'لا مستعاد ⇒ لا تجربة');
+});
+
+test('مراجعة (ج2): إفساد تاريخ المستند مع تعديل محتواه لا يتجاوز السجل المحمي', () => {
+  const raw = raw0(), R = recsOf(raw);
+  const bad = clone(raw); bad.invoices[1].amount = 23; bad.invoices[1].date = 'x';
+  const b = E.p3ReadOps(TRUTH(org0()), bad, R, null, DAY);
+  const v = b.ops.invoices.filter(x => x.id === 'i2');
+  assert.equal(v.length, 1, 'مرة واحدة'); assert.equal(v[0].amount, 230); assert.equal(v[0]._fdDocDiff, true);
+  assert.ok(b.view.finReview.some(r => r.why === 'date'));
+  const a = E.p3ReadOps(READ(org0()), bad, R, null, DAY); assert.equal(a.ops.invoices.filter(x => x.id === 'i2')[0]._fdUnrec, true, 'بلا المفتاح كما كان');
 });

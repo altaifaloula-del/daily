@@ -17,5 +17,9 @@ const EN_ = {
   "محتوى يختلف عن السجل (للمراجعة)": "content differs from the record (for review)",
   "سجل بلا مستند (للمراجعة)": "record without a document (for review)",
   "هذا المستند مستعاد من السجل المحمي للعرض والتقارير فقط (حُذف من المستند). لا يُعدَّل ولا يُسدَّد ولا يُحذف — راجعه من «صيانة النظام ← حماية السجلات».": "This document is restored from the protected record for display and reports only (it was deleted from the document). It cannot be edited, paid or deleted — review it in “System maintenance → Record protection”.",
+  "— تاريخ المستند غير صالح — المعروض السجل المحمي": " — document date invalid — protected record shown",
+  "— المحتوى يختلف عن السجل المحمي — المعروض السجل المحمي": " — content differs from the protected record — protected record shown",
+  "— سجل محمي بلا مستند — مستعاد إلى الدفاتر للعرض فقط": " — protected record without a document — restored to the books for display only",
+  "هذا المستند يختلف عن سجله المحمي، والمعروض هو السجل المحمي. لا يُعدَّل ولا يُسدَّد حتى يُراجَع الاختلاف من «صيانة النظام ← حماية السجلات».": "This document differs from its protected record, and the protected record is shown. It cannot be edited or paid until the difference is reviewed in “System maintenance → Record protection”.",
 };
 export default EN_;
