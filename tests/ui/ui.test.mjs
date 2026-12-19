@@ -14032,6 +14032,9 @@ test('v56.371 استعراض المنتجات: مطفأ افتراضيًا، و�
   assert.match(await row.innerText(), /2[\s\S]*2,000\.00[\s\S]*1,600\.00[\s\S]*400\.00/, 'الكمية 2، الإيراد الصافي 2000، التكلفة 2×800، الربح 400');
   await p.locator('[data-pmx-pick="pb-p1"]').click(); await p.waitForSelector('[data-pbx-detail="p:pb-p1"]'); await shot(p, 'sales-pick');
   assert.match(await p.locator('[data-pbx-detail]').innerText(), /تكلفة المنتج[\s\S]*800\.00/, 'المركز يرى التكلفة');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+
 /* ——— v56.368 قرارات المجلس م1 (POS-01): حالة المرتجع في نقطة البيع (org.posCfg.retStock، مطفأ) ——— */
 test('v56.368 POS-01 مرتجع نقطة البيع: مطفأ ⇒ لا سؤال عن الحالة؛ مفعّل مع خصم المبيعات ⇒ «حالة المرتجع» تُحفظ على المرتجع', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/PosApp/bm');
