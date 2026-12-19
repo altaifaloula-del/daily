@@ -17,7 +17,10 @@ import { posHolds, posHoldsSet, posHoldPut, posHoldRecall } from '../../App.jsx'
 import { posVoidBlock, posNextNo, posTabCuts, escH, POS_VOID_ROLES } from '../../App.jsx';   // v56.2 (POS دفعة 1) حراس الإلغاء والترقيم وحساب الطاولة
 import { posCreditList, posCreditAuthApi, posArRefundMax } from '../../App.jsx';   // v56.46 البيع الآجل
 import { restCfg, coversOf, posWaiters, salesByWaiter, tabRemain, tabSplitItems, tabSplitSet, tabPartPriced, tabSplitReset, tabPayPart, tabMerge, kdsStations, kdsSplit, kdsPrepReport, kdsPrepSheets } from '../../App.jsx';   // v56.52 المطعم (مُطفأة افتراضيًا)
-import { pcfPut, pcfRec } from '../../App.jsx';   // v56.56 (m1)
+import { pcfPut, pcfRec } from '../../App.jsx';
+import { prodBrowseOn } from '../../prod-browse.js';   // v56.371 استعراض المنتجات + مبيعات الأصناف (org.uiCfg.prodBrowse، مطفأ افتراضيًا)
+import { ProdBrowseBtn } from '../ui/ProductBrowser.jsx';
+import { ItemSales } from './ItemSales.jsx';   // v56.56 (m1)
 import { tabPartVoid, tabRemainFree, tabRemainPay, tabCpHeldCarry } from '../../App.jsx';   // v56.58 إلغاء جزء التقسيم بالأصناف يعيد أصنافه للطاولة المفتوحة
 import { tabSplitEqual, tabPartTotals, tabPayWhole, tabCouponMove, EQ_CP_USE, tabEqCpRelease, tabEqCpAllVoid, tabEqCpMark, posRetEqItems } from '../../App.jsx';   // v56.56 التقسيم بالتساوي، تعارض دفع الحساب كاملًا، نقل الكوبون من الجزء الملغى
 import { posDevRegOn, posDevNoGet, posDevNoSet, posDevSrvTag, posDevKey, posDevTagPick, posDevRegApi, posShellOn, posSwSync, POS_SW_FLAG } from '../../App.jsx';   // v56.54 سجل الأجهزة وفتح التطبيق دون إنترنت (مُطفآن افتراضيًا)
@@ -786,11 +789,12 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
           <span style={{ marginInlineStart: 'auto' }} />
           {pendingBadge}
           {pendLeft() > 0 && <button className="btn sm pri" disabled={sending} onClick={sendNow}><RefreshCw size={13} />{sending ? 'جارٍ الإرسال…' : 'إرسال الآن'}</button>}
+          <ProdBrowseBtn org={org} ops={ops} ctx="pos" branchId={br.id} showCost={R.scope === 'all'} />
           <AppSettingsButton appId="pos" org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} setTab={setTab} openAcctView={openAcctView} />
         </div>
         <div className="pos-tabs" role="tablist" aria-label="أقسام نقطة البيع">
           {[['sell', 'البيع', Store], ...(useTabs ? [['tables', 'الطاولات', LayoutGrid]] : []), ...(kds ? [['kds', 'المطبخ', ChefHat]] : []), ...(dlvOn ? [['dlv', 'التوصيل', Truck]] : []), ['orders', 'الفواتير', FileText], ['shift', 'الوردية', Clock]].map(([id, t, Ic]) => <button key={id} role="tab" aria-selected={view === id} className={view === id ? 'on' : ''} onClick={() => setView(id)}><Ic size={15} />{t}{id === 'orders' && todayOrders.length ? <span className="num pos-cnt">{todayOrders.length}</span> : null}</button>)}
-          {(() => { const more = [...(isMgr ? [['shifts', 'الورديات والتقارير']] : []), ...(isMgr && (RC.waiters || RC.covers || (kds && RC.prepRpt)) ? [['rest', 'تقارير المطعم']] : []), ...(R.admin || R.scope === 'all' ? [['promos', 'العروض']] : []), ...(isMgr ? [['loyalty', 'الولاء']] : []), ...(R.admin || R.scope === 'all' ? [['cfg', 'الإعدادات']] : [])];
+          {(() => { const more = [...(isMgr ? [['shifts', 'الورديات والتقارير']] : []), ...(isMgr && prodBrowseOn(org) ? [['itemsales', 'مبيعات الأصناف']] : []), ...(isMgr && (RC.waiters || RC.covers || (kds && RC.prepRpt)) ? [['rest', 'تقارير المطعم']] : []), ...(R.admin || R.scope === 'all' ? [['promos', 'العروض']] : []), ...(isMgr ? [['loyalty', 'الولاء']] : []), ...(R.admin || R.scope === 'all' ? [['cfg', 'الإعدادات']] : [])];
             if (!more.length) return null; const curM = more.find(x => x[0] === view);
             return <select className={'sel pos-moresel' + (curM ? ' on' : '')} aria-label="المزيد" value={curM ? view : ''} onChange={e => e.target.value && setView(e.target.value)}><option value="">المزيد…</option>{more.map(([id, t]) => <option key={id} value={id}>{t}</option>)}</select>; })()}
         </div>
@@ -1035,6 +1039,7 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
       {view === 'cfg' && <PosSettings org={org} commitOrg={commitOrg} say={say} dev={dev} me={me} />}
       {view === 'promos' && <PosPromos org={org} ops={ops} me={me} commitOrg={commitOrg} say={say} />}
       {view === 'loyalty' && <PosLoyalty org={org} commitOrg={commitOrg} say={say} canCfg={!!(R.admin || R.scope === 'all')} me={me} />}
+      {view === 'itemsales' && isMgr && prodBrowseOn(org) && <ItemSales org={org} ops={ops} myBranches={brs} branchId={br.id} showCost={R.scope === 'all'} ctx="pos" />}
       {view === 'shifts' && <PosShifts org={org} ops={ops} me={me} brs={brs} commit={commit} say={say} />}
 
       {ret && (() => { const o = ret.o; const left = posReturnable(opsR, o); const qs = {}; Object.entries(ret.q).forEach(([i, v]) => { const n = Number(v) || 0; if (n > 0) qs[i] = Math.min(n, left[i] || 0); });

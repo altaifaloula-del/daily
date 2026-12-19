@@ -21,6 +21,7 @@ import { shellApp } from '../../ui-shell.js';
 import { roleHasTab } from '../../App.jsx';   // v56.90 «واجهة العمل v2» الدفعة 1 — المفتاح نفسه org.uiShell.v2 (معطّل افتراضيًا)
 import { InvTopMenu } from '../shell/ShellHub.jsx';
 import { ItemsApp } from '../shell/ItemsApp.jsx';
+import { ProdBrowseBar } from '../ui/ProductBrowser.jsx';   // v56.371 استعراض المنتجات (org.uiCfg.prodBrowse، مطفأ افتراضيًا)
 import { NrvCard } from './NrvCard.jsx';   // v56.174 (CS-01)
 import { BranchWarehouse } from './BranchWarehouse.jsx';   // v56.311 مستودع الفرع قسم داخل المخزون
 import { nrvOn, canApproveJe } from '../../App.jsx';
@@ -395,6 +396,7 @@ export function Inventory({ org, ops, me, myBranches, brWhTab, commit, commitOrg
   ) : null;
   return (
     <div className={shell ? 'grid shv-root' : 'grid'} style={{ gap: 14 }} {...(shell ? { 'data-shv-root': 'inv' } : {})}>
+      {view === 'items' && <ProdBrowseBar org={org} ops={ops} ctx="inv" showCost={canW || isCostCtl(me)} />}
       {shell && <InvTopMenu brWh={brWhOn} retail={invRetail} cur={view} onPick={setView} onAct={{ printStock, printCount: printCountSheet }} onHome={() => setTab && setTab('home')} mainLabel={whOn(org) ? { ar: ' (الرئيسي)', en: ' (main)' } : null}
         badges={{ waste: (ops.wasteRequests || []).filter(r => r.status === 'pending').length || null, prices: (ops.purchaseOrders || []).filter(po => po.status === 'pending' && po.priceAlert).length || null }}
         end={<AppSettingsButton appId="inventory" org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} setTab={setTab} openAcctView={openAcctView} openInvView={openInvView} openView={setView} />} />}
