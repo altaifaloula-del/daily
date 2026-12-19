@@ -25,6 +25,8 @@ const css = `
 @media (max-width:640px){.pbx-grid{grid-template-columns:repeat(2,minmax(0,1fr));max-height:none}.pbx-det{grid-template-columns:1fr}}
 `;
 
+const Img = ({ r }) => r.img ? <img className="pbx-img" src={r.img} alt="" loading="lazy" /> : <span className="pbx-img" aria-hidden="true"><ImageOff size={22} /></span>;
+const StB = ({ r }) => <span className={'badge ' + (PB_ST[r.st] || PB_ST.na).c}>{(PB_ST[r.st] || PB_ST.na).ar}</span>;
 const qtyTxt = (v, unit) => v == null ? '—' : <><span className="num" dir="ltr">{v}</span>{unit ? <> {unit}</> : null}</>;
 
 /** النافذة نفسها. ctx: 'pos' | 'buy' | 'sales' | 'inv' — يحدد التبويب الافتراضي (المنتجات للبيع، الأصناف للشراء والمخزون) */
@@ -32,7 +34,7 @@ export function ProductBrowser({ org, ops, ctx = 'pos', branchId = '', showCost 
   const SB = useMemo(() => stockByWh(org, ops || {}), [org, ops]);
   const AVG = useMemo(() => (showCost ? itemAvgCosts(org, ops || {}) : {}), [org, ops, showCost]);
   const whs = whOf(org);
-  const scope = pbScope(SB, whs, branchId);
+  const scope = pbScope(SB, whs, branchId, !(org && org.dirOnly));
   const R = useMemo(() => pbRows(org, { bal: scope.bal, avg: AVG, showCost, isStocked, domOk: (p) => !branchId || domOk(org, branchId, p),
     costOf: (p) => { if (!(p.parts || []).length) return null; const c = recipeCost(org, p.parts, AVG); return c.miss ? null : c.cost; } }), [org, scope.bal, AVG, showCost, branchId]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [kind, setKind] = useState(() => (ctx === 'buy' || ctx === 'inv') && R.items.length ? 'item' : (R.prods.length ? 'prod' : 'item'));
@@ -45,12 +47,10 @@ export function ProductBrowser({ org, ops, ctx = 'pos', branchId = '', showCost 
   const rec = sel ? [...R.prods, ...R.items].find(r => r.key === sel) : null;
   const pick = (k) => { setKind(k); setF(x => ({ ...x, cat: '' })); };
 
-  const Img = ({ r }) => r.img ? <img className="pbx-img" src={r.img} alt="" loading="lazy" /> : <span className="pbx-img" aria-hidden="true"><ImageOff size={22} /></span>;
-  const StB = ({ r }) => <span className={'badge ' + (PB_ST[r.st] || PB_ST.na).c}>{(PB_ST[r.st] || PB_ST.na).ar}</span>;
 
   let body;
   if (rec) {
-    const W = rec.itemId ? pbByWh(SB.byWh, whs, rec.itemId, rec.q, (id) => whName(org, id)) : [];
+    const W = rec.itemId && !scope.na ? pbByWh(SB.byWh, whs, rec.itemId, rec.q, (id) => whName(org, id)) : [];
     const other = rec.kind === 'prod' && rec.itemId ? R.items.find(x => x.id === rec.itemId) : rec.kind === 'item' && rec.prodId ? R.prods.find(x => x.id === rec.prodId) : null;
     body = (<div data-pbx-detail={rec.key}>
       <button type="button" className="btn sm gh" style={{ marginBottom: 10 }} onClick={() => setSel('')} data-pbx-back><ArrowRight size={14} />كل المنتجات</button>
@@ -69,7 +69,9 @@ export function ProductBrowser({ org, ops, ctx = 'pos', branchId = '', showCost 
             {rec.minQty > 0 && <><dt>حد الطلب</dt><dd>{qtyTxt(rec.minQty)}</dd></>}
             {other && <><dt>{rec.kind === 'prod' ? 'الصنف المخزني' : 'منتج البيع'}</dt><dd><button type="button" className="btn sm gh" onClick={() => setSel(other.key)}>{other.name}</button></dd></>}
           </dl>
-          {rec.bal == null && <div className="pbx-dim" style={{ marginTop: 8 }}>{rec.kind === 'prod' ? 'لا رصيد لهذا المنتج: ليس مربوطًا بصنف مخزني واحد (منتج بوصفة أو بلا وصفة).' : 'صنف غير مخزني (خدمة أو مستهلك) — لا رصيد له.'}</div>}
+          {rec.kind === 'prod' && rec.bal != null && rec.q !== 1 && <div className="pbx-dim" style={{ marginTop: 8 }} data-pbx-q-note>الرصيد بوحدة البيع: رصيد الصنف المخزني ÷ <span className="num">{rec.q}</span> {other ? other.unit : ''} لكل وحدة.</div>}
+          {scope.na && <div className="pbx-dim" style={{ marginTop: 8 }}>الأرصدة تظهر على جهاز المركز أو لفرع له مستودع.</div>}
+          {rec.bal == null && !scope.na && <div className="pbx-dim" style={{ marginTop: 8 }}>{rec.kind === 'prod' ? 'لا رصيد لهذا المنتج: ليس مربوطًا بصنف مخزني واحد (منتج بوصفة أو بلا وصفة).' : 'صنف غير مخزني (خدمة أو مستهلك) — لا رصيد له.'}</div>}
           {W.length > 0 && <div style={{ marginTop: 12 }}><b style={{ fontSize: 13 }}>الرصيد بالمستودع</b>
             <div className="tw"><table className="tb" style={{ fontSize: 12.5 }} data-pbx-wh><thead><tr><th>المستودع</th><th>الرصيد</th></tr></thead>
               <tbody>{W.map(w => <tr key={w.id}><td>{w.name}</td><td className="num" style={{ color: w.qty < 0 ? 'var(--rose)' : undefined }}>{w.qty}</td></tr>)}</tbody></table></div></div>}
@@ -103,8 +105,8 @@ export function ProductBrowser({ org, ops, ctx = 'pos', branchId = '', showCost 
     </>);
   }
   return (
-    <Modal title={PB_TITLE} sub={'للاطلاع فقط · ' + scope.label} icon={LayoutGrid} wide onClose={onClose}
-      foot={<span className="pbx-dim" style={{ marginInlineEnd: 'auto' }}>{rec ? '' : 'المعروض ' + shown.length + ' من ' + rows.length + ' · '}الأرصدة كما في «الأصناف والأرصدة» بالمخزون</span>}>
+    <Modal title={PB_TITLE} sub={<><span>للاطلاع فقط</span> · <span>{scope.label}</span></>} icon={LayoutGrid} wide onClose={onClose}
+      foot={<span className="pbx-dim" style={{ marginInlineEnd: 'auto' }}>{!rec && <><span>المعروض</span> <span className="num">{shown.length} / {rows.length}</span> · </>}<span>الأرصدة كما في «الأصناف والأرصدة» بالمخزون</span></span>}>
       <style>{css}</style>
       <div data-pbx data-pbx-ctx={ctx}>{body}</div>
     </Modal>);

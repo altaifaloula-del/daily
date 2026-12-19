@@ -13955,6 +13955,8 @@ test('v56.371 استعراض المنتجات: مطفأ افتراضيًا، و�
   const moreSel = p.locator('select.pos-moresel');
   assert.ok(await moreSel.locator('option[value="itemsales"]').count() === 1, 'مبيعات الأصناف في «المزيد» للمدير');
   await moreSel.selectOption('itemsales'); await p.waitForSelector('[data-itemsales] [data-pmxtable]');
+  assert.equal(await p.locator('[data-pmxtable] th', { hasText: 'مجمل الربح' }).count(), 0, 'مدير الفرع: كمية وإيراد فقط بلا تكلفة ولا هامش');
+  assert.equal(await p.locator('[data-pmx-ret]').count(), 1, 'المرتجعات مطروحة في مبيعات الأصناف');
   assert.equal(await p.evaluate(() => JSON.stringify(window.curOrg.products || [])), before, 'لا تغيير في المنتجات');
   assert.deepEqual(errs, []); await ctx.close();
   // المشتريات: الأصناف المخزنية افتراضيًا

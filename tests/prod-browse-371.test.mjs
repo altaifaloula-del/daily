@@ -61,6 +61,8 @@ test('صفوف الأصناف: المؤرشف مستبعد، والخدمة بل
   const i1 = R.items[0]; assert.equal(i1.st, 'low'); assert.equal(i1.img, 'data:image/png;base64,AA'); assert.equal(i1.price, 1150); assert.equal(i1.cost, 800); assert.equal(i1.prodId, 'p1');
   const i4 = R.items[3]; assert.equal(i4.bal, null); assert.equal(i4.st, 'na'); assert.equal(i4.price, null);
   assert.equal(pbRows(ORG, { bal: BAL, avg: { i1: 800 } }).items[0].cost, null);
+  assert.equal(R.items[1].cost, null, 'تكلفة غير معروفة ⇒ null لا صفر');
+  assert.equal(R.items[2].price, null, 'منتج بـ4 متر لكل ستارة ⇒ لا سعر بوحدة الصنف (المتر)');
 });
 
 test('نسخة الفروع بلا وصفات ولا تكلفة: الرصيد من الربط، والتكلفة غير معروفة', () => {
@@ -100,6 +102,10 @@ test('الرصيد بالمستودع ونطاق الفرع', () => {
   assert.equal(pbScope(SB, whs, 'b1').whId, 'w2'); assert.equal(pbScope(SB, whs, 'b1').bal.i1, 2);
   assert.equal(pbScope(SB, whs, 'b2').whId, '');   // مستودع غير نشط ⇒ إجمالي المنشأة
   assert.equal(pbScope(SB, whs, '').bal, SB.total);
+  // جهاز الفرع (نسخة الدليل) بلا مستودع فرع: لا «إجمالي» ناقص مضلل
+  const na = pbScope(SB, whs, 'b2', false); assert.equal(na.bal, null); assert.equal(na.na, true);
+  assert.equal(pbScope(SB, whs, 'b1', false).whId, 'w2', 'مستودع الفرع متاح على جهازه');
+  const R = pbRows(ORG, { bal: null }); assert.ok(R.prods.every(r => r.bal == null && r.st === 'na')); assert.ok(R.items.every(r => r.bal == null));
 });
 
 test('لا كتابة: الوحدة والنافذة بلا commit ولا حفظ ولا شبكة', () => {

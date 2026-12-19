@@ -44,7 +44,7 @@ export const PB_ST = Object.freeze({ in: { ar: 'متوفر', c: 'b-mint' }, low:
  * @returns { prods: [...], items: [...] } — كل صف: { key, kind, id, name, cat, img, code, unit, price, cost, bal, minQty, st, itemId, q }
  */
 export function pbRows(org, o = {}) {
-  const O = org || {}, bal = o.bal || {}, avg = o.avg || {}, show = !!o.showCost;
+  const O = org || {}, noBal = o.bal === null, bal = o.bal || {}, avg = o.avg || {}, show = !!o.showCost;   // bal: null ⇒ الرصيد غير متاح على هذا الجهاز
   const stocked = typeof o.isStocked === 'function' ? o.isStocked : (it) => !['service', 'consumable'].includes(s(it && it.type) || 'stock');
   const okP = typeof o.domOk === 'function' ? o.domOk : () => true;
   const items = (O.items || []).filter(it => it && it.id), byId = {}; items.forEach(it => { byId[it.id] = it; });
@@ -52,7 +52,7 @@ export function pbRows(org, o = {}) {
   const prods = (O.products || []).filter(p => p && p.id && okP(p)).map(p => {
     const L = pbLink(p), it = L ? byId[L.itemId] : null;
     if (L && !firstProd[L.itemId]) firstProd[L.itemId] = p;
-    const hasBal = !!(L && it && stocked(it));
+    const hasBal = !noBal && !!(L && it && stocked(it));
     const b = hasBal ? q3((Number(bal[L.itemId]) || 0) / L.q) : null;
     let cost = null; if (show && typeof o.costOf === 'function') { try { const c = o.costOf(p); cost = c == null || !isFinite(c) ? null : Math.round(c * 100) / 100; } catch { cost = null; } }
     const code = [s(p.barcode), ...((p.bcs || []).map(s)), it ? s(it.barcode) : '', it ? s(it.code) : ''].filter(Boolean);
@@ -60,11 +60,12 @@ export function pbRows(org, o = {}) {
     return { key: 'p:' + p.id, kind: 'prod', id: p.id, name: s(p.name), cat: s(p.cat), img: s(p.img), code: [...new Set(code)], unit: L && L.q === 1 && it ? s(it.unit) : '',
       price: Number(p.sellPrice) || 0, cost, bal: b, minQty, st: stOf(b, minQty), itemId: L ? L.itemId : '', q: L ? L.q : 0, off: !!p.posOff };
   });
+  // السعر على صف الصنف بوحدته فقط (منتج بكمية 1)، والتكلفة غير المعروفة null لا صفر
   const itemRows = items.filter(it => it.isActive !== false).map(it => {
-    const st0 = stocked(it), b = st0 ? q3(bal[it.id]) : null, P = firstProd[it.id];
-    const c = show ? (Number(avg[it.id]) || Number(it.cost) || 0) : null;
+    const st0 = stocked(it), b = st0 && !noBal ? q3(bal[it.id]) : null, P = firstProd[it.id], PL = P ? pbLink(P) : null;
+    const c = show ? (Number(avg[it.id]) || Number(it.cost) || null) : null;   // تكلفة غير معروفة ⇒ null لا صفر
     return { key: 'i:' + it.id, kind: 'item', id: it.id, name: s(it.name), cat: s(it.cat), img: P ? s(P.img) : '', code: [s(it.code), s(it.barcode)].filter(Boolean), unit: s(it.unit),
-      price: P ? (Number(P.sellPrice) || 0) : null, cost: show ? Math.round(c * 100) / 100 : null, bal: b, minQty: Number(it.minQty) || 0, st: stOf(b, Number(it.minQty) || 0), itemId: it.id, q: 1, prodId: P ? P.id : '' };
+      price: P && PL && PL.q === 1 ? (Number(P.sellPrice) || 0) : null, cost: c == null ? null : Math.round(c * 100) / 100, bal: b, minQty: Number(it.minQty) || 0, st: stOf(b, Number(it.minQty) || 0), itemId: it.id, q: 1, prodId: P ? P.id : '' };
   });
   return { prods, items: itemRows };
 }
@@ -97,8 +98,10 @@ export function pbByWh(byWh, whs, itemId, q = 1, nameOf) {
 }
 
 /** نطاق الرصيد: مستودع الفرع إن وُجد لفرع نقطة البيع، وإلا إجمالي المنشأة (كل المستودعات والطريق) — كما في شاشة الأصناف */
-export function pbScope(SB, whs, branchId) {
+export function pbScope(SB, whs, branchId, central = true) {
   const w = branchId ? (whs || []).find(x => x && x.kind === 'branch' && x.branchId === branchId && x.active !== false) : null;
   if (w) return { bal: (SB.byWh || {})[w.id] || {}, label: 'رصيد مستودع الفرع', whId: w.id };
+  // جهاز الفرع (نسخة الدليل) لا يحمل حركات المستودع الرئيسي ⇒ «الإجمالي» عليه ناقص — لا يُعرض رقم مضلل
+  if (!central) return { bal: null, label: 'الرصيد غير متاح على هذا الجهاز', whId: '', na: true };
   return { bal: SB.total || {}, label: 'رصيد المنشأة (كل المستودعات)', whId: '' };
 }

@@ -18539,11 +18539,15 @@ function profitMatrix(org, ops, opts = {}) {
   const cells = new Map();
   ((ops || {}).posOrders || []).forEach(o => {
     if (o.status === 'void' || (okB && !okB.has(o.branchId))) return; const d = String(o.date || o.at || '').slice(0, 10); if (d < from || d > to) return;
-    const L = posItemLines(o).filter(l => l.productId); const val = (l) => (Number(l.price) || 0) * (Number(l.qty) || 0) - (Number(l.disc) || 0);
+    // v56.371: opts.withRet (مبيعات الأصناف وحدها، خلف org.uiCfg.prodBrowse) — المرتجع يُطرح بأسطره (posRetItemLines) بكمية سالبة وحصته من صافيه السالب.
+    //   بلا withRet كما كان حرفيًا: سطور المرتجع (lines: []) لا تدخل، فتقرير «ربحية الأصناف والفروع» القائم لا يتغير رقمه.
+    const isRet = !!opts.withRet && o.kind === 'return' && posRetItemLines(o).some(l => l && l.productId);   // مرتجع قديم بأسطر سالبة في lines ⇒ كما كان
+    const L = (isRet ? posRetItemLines(o) : posItemLines(o)).filter(l => l.productId);
+    const val = isRet ? (L.some(l => Number(l.amount) > 0) ? (l) => Number(l.amount) || 0 : (l) => Number(l.qty) || 0) : (l) => (Number(l.price) || 0) * (Number(l.qty) || 0) - (Number(l.disc) || 0);
     const base = L.reduce((a, l) => a + val(l), 0), net = Number(o.net) || 0, per = pmPeriod(d, by);
     L.forEach(l => { const k = l.productId + '|' + o.branchId + '|' + per;
       const c = cells.get(k) || { productId: l.productId, name: l.name, branchId: o.branchId, period: per, qty: 0, rev: 0, cost: 0, noCost: false };
-      const q = Number(l.qty) || 0, share = Math.abs(base) > 0.0001 ? net * val(l) / base : 0, u = ucost(l.productId);
+      const q = (isRet ? -1 : 1) * (Number(l.qty) || 0), share = Math.abs(base) > 0.0001 ? net * val(l) / base : 0, u = ucost(l.productId);
       c.qty += q; c.rev += share; if (u == null) c.noCost = true; else c.cost += u * q; cells.set(k, c); });
   });
   const R = (n) => Math.round(n * 100) / 100;

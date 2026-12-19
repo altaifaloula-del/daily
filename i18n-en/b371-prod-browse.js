@@ -39,5 +39,14 @@ const EN_ = {
   "المعروض": "Showing",
   "الأرصدة كما في «الأصناف والأرصدة» بالمخزون": "Balances as in Inventory → “Items & balances”",
   "كل صنف بيع من فواتير نقطة البيع: الكمية والإيراد الصافي بعد الخصومات وقبل الضريبة (المرتجعات مطروحة)، والتكلفة والهامش حين تُعرف تكلفة الصنف. اضغط اسم الصنف لاستعراضه.": "Every item sold on POS invoices: quantity and net revenue after discounts and before VAT (returns deducted), plus cost and margin when the item cost is known. Click an item name to browse it.",
+  "الرصيد بوحدة البيع: رصيد الصنف المخزني ÷": "Balance in sales units: stock item balance ÷",
+  "لكل وحدة.": "per unit.",
+  "الأرصدة تظهر على جهاز المركز أو لفرع له مستودع.": "Balances show on head-office devices or for a branch that has a warehouse.",
+  "الرصيد غير متاح على هذا الجهاز": "Balance not available on this device",
+  "كل صنف بيع من فواتير نقطة البيع: الكمية والإيراد الصافي بعد الخصومات وقبل الضريبة، ومرتجعات نقطة البيع مطروحة. اضغط اسم الصنف لاستعراضه.": "Every item sold on POS invoices: quantity and net revenue after discounts and before VAT, with POS returns deducted. Click an item name to browse it.",
+  "التكلفة والهامش تظهر حين تُعرف تكلفة الصنف (وصفته ومتوسط تكلفة مكوّناته).": "Cost and margin show when the item cost is known (its recipe and the average cost of its components).",
+  "الإيراد = حصة كل صنف من صافي الفاتورة بعد الخصومات وقبل الضريبة، ومرتجعات نقطة البيع مطروحة بكميتها وحصتها من صافي المرتجع بتاريخ المرتجع.": "Revenue = each item's share of the invoice net after discounts and before VAT; POS returns are deducted by their quantity and their share of the return net, on the return date.",
+  "التكلفة = تكلفة الوصفة بالمتوسط المرجّح حتى نهاية الفترة.": "Cost = recipe cost at weighted average up to the period end.",
+  "الكمية المباعة": "Quantity sold",
 };
 export default EN_;

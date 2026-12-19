@@ -8,8 +8,9 @@ import { ProductBrowser } from '../ui/ProductBrowser.jsx';
 export function ItemSales({ org, ops, myBranches, branchId = '', showCost = false, ctx = 'sales' }) {
   const [pid, setPid] = useState('');
   return (<div className="grid" style={{ gap: 10 }} data-itemsales>
-    <div className="note" style={{ fontSize: 12.5 }}>كل صنف بيع من فواتير نقطة البيع: الكمية والإيراد الصافي بعد الخصومات وقبل الضريبة (المرتجعات مطروحة)، والتكلفة والهامش حين تُعرف تكلفة الصنف. اضغط اسم الصنف لاستعراضه.</div>
-    <ProfitMatrix org={org} ops={ops} myBranches={myBranches} onPick={setPid} />
+    <div className="note" style={{ fontSize: 12.5 }}>كل صنف بيع من فواتير نقطة البيع: الكمية والإيراد الصافي بعد الخصومات وقبل الضريبة، ومرتجعات نقطة البيع مطروحة. اضغط اسم الصنف لاستعراضه.</div>
+    {showCost && <div className="pbx-dim" style={{ fontSize: 12 }}>التكلفة والهامش تظهر حين تُعرف تكلفة الصنف (وصفته ومتوسط تكلفة مكوّناته).</div>}
+    <ProfitMatrix org={org} ops={ops} myBranches={myBranches} onPick={setPid} withRet showCost={showCost} />
     {pid && <ProductBrowser org={org} ops={ops} ctx={ctx} branchId={branchId} showCost={showCost} focusId={pid} onClose={() => setPid('')} />}
   </div>);
 }
