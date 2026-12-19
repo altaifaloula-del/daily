@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CTL_PKG_KEYS, ctlPkgCfg, ctlPkgRows, ctlPkgDefaultFrom, ctlPkgScheduleErr, ctlPkgDue, ctlPkgPlan, ctlPkgApply } from '../ctl-pkg.js';
 
-const ctx = { today: '2027-01-01', at: '2027-01-01T06:00:00Z', by: 'المالك' };
+const ctx = { today: '2027-01-01', at: '2027-01-01T06:00:00Z', by: 'المالك', approvers: 1 };
 
 test('مطفأة افتراضيًا: لا جدولة، ولا موعد، والتطبيق مرفوض', () => {
   assert.equal(ctlPkgCfg({}).on, false); assert.equal(ctlPkgDue({}, '2030-01-01'), false);
@@ -26,7 +26,7 @@ test('قبل التاريخ لا يُطبَّق شيء، ومن التاريخ �
   const r = ctlPkgApply(org, ctx); assert.equal(r.err, undefined); const o = r.org;
   assert.deepEqual(o.cvAppr.ranges, [{ from: '2027-01-01', at: ctx.at, pkg: true }]);
   assert.equal(o.sodCtl.supPay, true); assert.equal(o.sodCtl.payroll, true); assert.equal(o.sodCtl.jeFuture, true); assert.equal(o.sodCtl.salary, undefined, 'تعديل الرواتب خارج الحزمة');
-  assert.equal(o.icCtl.on, true); assert.equal(o.jeCtl.on, true); assert.equal(o.vatLockV2.on, true);
+  assert.equal(o.icCtl.on, true); assert.equal(o.jeCtl.on, true); assert.equal(o.vatLockV2, undefined, 'حماية الإقرارات خارج الحزمة (تنقل فروق سابقة للإقرار القادم)');
   assert.deepEqual(o.closeList, { on: true, from: '2027-01' });
   assert.ok(ctlPkgRows(o).every(x => x.on), 'كل البنود مفعّلة بعد التطبيق');
   assert.equal(o.loyPii, undefined); assert.equal(o.finRecords, undefined); assert.equal(o.finStrict, undefined); assert.equal(o.coaV2, undefined);
@@ -35,7 +35,7 @@ test('قبل التاريخ لا يُطبَّق شيء، ومن التاريخ �
 
 test('لا يُطفئ ولا يكرر المفعّل أصلًا، ويحترم البنود المختارة، ويحفظ إعدادات البطاقات', () => {
   const org = { ctlPkg: { from: '2027-01-01', keys: ['cvAppr', 'jeCtl', 'closeList'] }, cvAppr: { ranges: [{ from: '2026-06-01', at: 'x' }] }, closeList: { on: true, from: '2026-05' }, jeCtl: { per: 'm' }, sodCtl: { salary: true } };
-  const P = ctlPkgPlan(org); assert.deepEqual(P.add, ['jeCtl']); assert.deepEqual(P.already, ['cvAppr', 'closeList']);
+  const P = ctlPkgPlan(org, 1); assert.deepEqual(P.add, ['jeCtl']); assert.deepEqual(P.already, ['cvAppr', 'closeList']);
   const o = ctlPkgApply(org, ctx).org;
   assert.equal(o.cvAppr.ranges.length, 1, 'لا نطاق مكرر'); assert.equal(o.closeList.from, '2026-05', 'تاريخ القائمة السابق باقٍ');
   assert.deepEqual(o.jeCtl, { per: 'm', on: true }); assert.equal(o.icCtl, undefined, 'غير مختار'); assert.deepEqual(o.sodCtl, { salary: true });
@@ -44,4 +44,18 @@ test('لا يُطفئ ولا يكرر المفعّل أصلًا، ويحترم �
 
 test('بنود مجهولة في الإعداد تُهمل', () => {
   assert.deepEqual(ctlPkgCfg({ ctlPkg: { from: '2027-01-01', keys: ['finStrict', 'jeCtl'] } }).keys, ['jeCtl']);
+});
+
+test('بلا معتمد ثانٍ: تُؤجَّل ضوابط الشخص الثاني ولا تُكتب، ويُفعَّل الباقي', () => {
+  const org = { ctlPkg: { from: '2027-01-01', keys: CTL_PKG_KEYS } };
+  const r = ctlPkgApply(org, { ...ctx, approvers: 0 });
+  assert.deepEqual(r.held, ['cvAppr', 'sodSupPay', 'sodPayroll', 'icCtl']); assert.deepEqual(r.add, ['sodJeFuture', 'jeCtl', 'closeList']);
+  assert.equal(r.org.cvAppr, undefined); assert.equal(r.org.icCtl, undefined); assert.deepEqual(r.org.sodCtl, { jeFuture: true, at: ctx.at, by: ctx.by });
+  assert.deepEqual(r.org.ctlPkg.held, r.held);
+  assert.match(ctlPkgApply({ ctlPkg: { from: '2027-01-01', keys: ['icCtl'] } }, { ...ctx, approvers: 0 }).err, /لا معتمد ثانٍ/);
+});
+
+test('اعتماد السندات لا يتداخل مع نطاق أُغلق اليوم أو بعده', () => {
+  const org = { ctlPkg: { from: '2027-01-01', keys: ['cvAppr'] }, cvAppr: { ranges: [{ from: '2026-06-01', to: '2027-01-01', at: 'x' }] } };
+  assert.equal(ctlPkgApply(org, ctx).org.cvAppr.ranges[1].from, '2027-01-02');
 });

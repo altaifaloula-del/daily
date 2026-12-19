@@ -58,5 +58,13 @@ const EN_ = {
   "لا حزمة مجدولة": "No package scheduled",
   "طُبّقت الحزمة من قبل": "The package was already applied",
   "يسري من": "Effective from",
+  "لا يوجد مستخدم آخر يعتمد (محاسب أو إدارة مالية أو مسؤول). اعتماد السندات وفصل المهام وقيود مسؤول النظام تحتاج شخصًا ثانيًا، فلن تُفعَّل حتى يُضاف.": "There is no other user who can approve (accountant, finance or admin). Voucher approval, segregation of duties and system-admin entries need a second person, so they will not be turned on until one is added.",
+  "· مؤجل لعدم وجود معتمد ثانٍ:": "· Deferred, no second approver:",
+  "لم يُفعَّل لعدم وجود معتمد ثانٍ:": "Not turned on, no second approver:",
+  "فعّله من بطاقته بعد إضافة محاسب أو مسؤول ثانٍ.": "Turn it on from its card after adding a second accountant or admin.",
+  "طُبّقت في": "Applied on",
+  "تنقل فروق كل الإقرارات السابقة ورصيدها الدائن إلى الإقرار القادم، فتحتاج مراجعة قبلها": "Moves differences and credit balances of all previous returns into the next return, so it needs a review first",
+  "من شهر التطبيق: لا يُقفل شهر حتى تنجح الفحوص الآلية ويعتمد المهام غير منفذها. الأشهر السابقة لا تُفحص.": "From the apply month: a month cannot be locked until automatic checks pass and tasks are approved by someone other than the doer. Earlier months are not checked.",
+  "لا معتمد ثانٍ: ضوابط الحزمة المختارة تحتاج مستخدمًا آخر يعتمد (محاسب أو إدارة مالية أو مسؤول)": "No second approver: the selected package controls need another user who can approve (accountant, finance or admin)",
 };
 export default EN_;

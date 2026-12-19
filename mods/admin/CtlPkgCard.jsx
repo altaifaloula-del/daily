@@ -2,9 +2,9 @@
    الجدولة لا تغيّر شيئًا. من تاريخ السريان يطبّقها مسؤول النظام بضغطة وتأكيد، فتُكتب مفاتيح الضوابط بالشكل الذي تكتبه بطاقاتها. */
 import React, { useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
-import { CTL_PKG, CTL_PKG_SEPARATE, ctlPkgCfg, ctlPkgRows, ctlPkgDefaultFrom, ctlPkgScheduleErr, ctlPkgDue, ctlPkgPlan, ctlPkgApply } from '../../ctl-pkg.js';
+import { CTL_PKG, CTL_PKG_SEPARATE, ctlPkgCfg, ctlPkgRows, ctlPkgDefaultFrom, ctlPkgScheduleErr, ctlPkgDue, ctlPkgApply } from '../../ctl-pkg.js';
 import { nowISO, today } from '../../App.jsx';
-import { fpLockedTo } from '../../App.jsx';
+import { fpLockedTo, canApproveJe } from '../../App.jsx';
 
 export function ctlPkgBadge(org) {
   const c = ctlPkgCfg(org);
@@ -20,6 +20,8 @@ export default function CtlPkgCard({ org, commitOrg, say, isAdm, me }) {
   const [keys, setKeys] = useState(c.keys);
   const tgl = (k) => setKeys(ks => ks.includes(k) ? ks.filter(x => x !== k) : [...ks, k]);
   const byName = (me && (me.name || me.email)) || '';
+  // معتمدون آخرون: بلا معتمد ثانٍ تُؤجَّل ضوابط «الشخص الثاني» حتى لا يتوقف الترحيل والسداد
+  const approvers = ((org && org.users) || []).filter(u => u && u.active !== false && !u.disabled && !(me && ((u.id && u.id === me.id) || (u.email && u.email === me.email))) && canApproveJe(u)).length;
   const schedule = async () => {
     if (!isAdm) return;
     const e = ctlPkgScheduleErr(from, keys, today(), fpLockedTo(org) || ''); if (e) return say(e, 'no');
@@ -34,12 +36,14 @@ export default function CtlPkgCard({ org, commitOrg, say, isAdm, me }) {
   };
   const apply = async () => {
     if (!isAdm || !due) return;
-    const P = ctlPkgPlan(org); const T = (k) => (CTL_PKG.find(x => x.k === k) || {}).t;
-    if (!P.add.length) return say('كل ضوابط الحزمة مفعّلة أصلًا', 'no');
-    if (!window.confirm('تطبيق حزمة الضوابط الآن؟ سيُفعَّل:\n• ' + P.add.map(T).join('\n• ') + (P.already.length ? '\n\nمفعّل أصلًا: ' + P.already.map(T).join('، ') : '') + '\n\nالعمليات السابقة لا تتغير. يمكن إيقاف كل ضابط من بطاقته.')) return;
+    const T = (k) => (CTL_PKG.find(x => x.k === k) || {}).t;
+    const ctx = { today: today(), at: nowISO(), by: byName, approvers };
+    const pre = ctlPkgApply(org, ctx); if (pre.err) return say(pre.err, 'no');
+    if (!window.confirm('تطبيق حزمة الضوابط الآن؟ سيُفعَّل:\n• ' + pre.add.map(T).join('\n• ') + (pre.already.length ? '\n\nمفعّل أصلًا: ' + pre.already.map(T).join('، ') : '')
+      + (pre.held.length ? '\n\nلن يُفعَّل لعدم وجود معتمد ثانٍ (يتوقف الترحيل والسداد بلا معتمد): ' + pre.held.map(T).join('، ') : '') + '\n\nالعمليات السابقة لا تتغير. يمكن إيقاف كل ضابط من بطاقته.')) return;
     let res = null;
-    const ok = await commitOrg(o => { res = ctlPkgApply(o, { today: today(), at: nowISO(), by: byName }); return res.err ? o : res.org; },
-      () => res && !res.err ? { actionType: 'settings', targetType: 'system_settings', targetId: 'ctlPkg', title: 'طبّق حزمة الضوابط الموصى بها', details: res.add.map(T).join('، ') } : null);
+    const ok = await commitOrg(o => { res = ctlPkgApply(o, ctx); return res.err ? o : res.org; },
+      { actionType: 'settings', targetType: 'system_settings', targetId: 'ctlPkg', title: 'طبّق حزمة الضوابط الموصى بها', details: pre.add.map(T).join('، ') + (pre.held.length ? ' · مؤجل لعدم وجود معتمد ثانٍ: ' + pre.held.map(T).join('، ') : '') });
     if (res && res.err) return say(res.err, 'no');
     if (ok) say('طُبّقت الحزمة: ' + res.add.length + ' ضابطًا ✓');
   };
@@ -56,7 +60,8 @@ export default function CtlPkgCard({ org, commitOrg, say, isAdm, me }) {
     </tbody></table></div>
     <div style={{ fontSize: 11.5, color: 'var(--dim)', margin: '8px 0', lineHeight: 1.8 }} data-ctlpkg-sep>
       خارج الحزمة لأنها تحتاج خطوات خاصة: {CTL_PKG_SEPARATE.map(x => x.t + ' (' + (x.on(org || {}) ? 'مفعّل' : x.why) + ')').join('، ')}.</div>
-    {c.appliedAt && <div className="note" data-ctlpkg-done>طُبّقت في {String(c.appliedAt).slice(0, 10)}.</div>}
+    {c.appliedAt && <div className="note" data-ctlpkg-done>طُبّقت في {String(c.appliedAt).slice(0, 10)}.{((org.ctlPkg || {}).held || []).length > 0 && <> لم يُفعَّل لعدم وجود معتمد ثانٍ: {(org.ctlPkg.held || []).map(k => (CTL_PKG.find(x => x.k === k) || {}).t).join('، ')}. فعّله من بطاقته بعد إضافة محاسب أو مسؤول ثانٍ.</>}</div>}
+    {!c.appliedAt && approvers === 0 && <div className="note" style={{ color: 'var(--amber)' }} data-ctlpkg-solo>لا يوجد مستخدم آخر يعتمد (محاسب أو إدارة مالية أو مسؤول). اعتماد السندات وفصل المهام وقيود مسؤول النظام تحتاج شخصًا ثانيًا، فلن تُفعَّل حتى يُضاف.</div>}
     {isAdm && !c.appliedAt && <div className="row" style={{ gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
       <label style={{ fontSize: 12 }}>يسري من <input className="inp" type="date" aria-label="تاريخ سريان حزمة الضوابط" value={from} min={today()} onChange={e => setFrom(e.target.value)} /></label>
       <button className="btn sm" onClick={schedule} data-ctlpkg-schedule>{c.on ? 'تحديث الجدولة' : 'جدولة'}</button>
