@@ -8,6 +8,17 @@ import crypto from 'node:crypto';
 
 export const MAGIC = 'MZBK1', ITER = 210000;
 
+/** v56.375 (قرار المجلس 7، مراجعة): أنواع Firestore التي لا يحفظها JSON (الطابع الزمني والمرجع والبايتات والموقع) — مسار كل حقل منها
+ *  ليعيدها الاسترجاع بنوعها (السجلات المحمية: at == request.time طابع زمني). المسار = JSON لمصفوفة المفاتيح والفهارس. فارغ ⇒ {} */
+const FS_TYPED = { timestampValue: 't', referenceValue: 'r', bytesValue: 'b', geoPointValue: 'g' };
+export function typeHints(fields, pre = [], out = {}) {
+  const walk = (v, p) => { if (!v || typeof v !== 'object') return;
+    for (const k of Object.keys(FS_TYPED)) if (k in v) { out[JSON.stringify(p)] = FS_TYPED[k]; return; }
+    if ('arrayValue' in v) (v.arrayValue.values || []).forEach((x, i) => walk(x, [...p, i]));
+    else if ('mapValue' in v) Object.entries(v.mapValue.fields || {}).forEach(([k, x]) => walk(x, [...p, k])); };
+  Object.entries(fields || {}).forEach(([k, v]) => walk(v, [...pre, k]));
+  return out;
+}
 export function decodeValue(v) {
   if (!v || typeof v !== 'object') return null;
   if ('nullValue' in v) return null;

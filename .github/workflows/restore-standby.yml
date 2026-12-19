@@ -1,0 +1,96 @@
+name: الاستعادة إلى المشروع الاحتياطي (يدوي)
+
+# v56.375 — قرار المجلس 7 (BKP-01): يستعيد نسخة ليلية مشفّرة إلى مشروع Firebase **احتياطي** منفصل، لا إلى الإنتاج أبدًا.
+# يدوي فقط (لا جدولة). بلا كتابة التأكيد ⇒ تشغيل جاف: فك ⇒ فحص ⇒ خطة (أعداد فقط).
+# الكتابة: اكتب في حقل التأكيد RESTORE-<معرّف المشروع الاحتياطي> حرفيًا. المشروع الاحتياطي يجب أن يكون فارغًا.
+# يتخطى بهدوء ما لم يضف المالك الأسرار: STANDBY_FIREBASE_PROJECT_ID و STANDBY_FIREBASE_SERVICE_ACCOUNT (انظر docs/STANDBY_RESTORE_RUNBOOK.md).
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'رقم تشغيل النسخة الليلية (فارغ = أحدث نسخة ناجحة)'
+        required: false
+        default: ''
+      confirm:
+        description: 'للكتابة: RESTORE-<معرّف المشروع الاحتياطي>. فارغ = تشغيل جاف'
+        required: false
+        default: ''
+      rules:
+        description: 'نشر قواعد Firestore وفهارسها على المشروع الاحتياطي قبل الاستعادة'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: restore-standby
+  cancel-in-progress: false
+
+jobs:
+  restore:
+    name: استعادة نسخة إلى المشروع الاحتياطي
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: فحص الأسرار
+        env:
+          SA: ${{ secrets.STANDBY_FIREBASE_SERVICE_ACCOUNT }}
+          PID: ${{ secrets.STANDBY_FIREBASE_PROJECT_ID }}
+        run: |
+          if [ -z "$SA" ] || [ -z "$PID" ]; then
+            echo "::notice::لا مشروع احتياطي بعد — أضف STANDBY_FIREBASE_PROJECT_ID و STANDBY_FIREBASE_SERVICE_ACCOUNT (docs/STANDBY_RESTORE_RUNBOOK.md). لم يُفعل شيء."
+            echo "SKIP=1" >> "$GITHUB_ENV"
+          fi
+      - uses: actions/setup-node@v4
+        if: env.SKIP != '1'
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - if: env.SKIP != '1'
+        run: npm ci
+      - name: تجهيز اعتماد المشروع الاحتياطي
+        if: env.SKIP != '1'
+        env:
+          SA: ${{ secrets.STANDBY_FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          umask 077
+          printf '%s' "$SA" > "$RUNNER_TEMP/standby-sa.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/standby-sa.json" >> "$GITHUB_ENV"
+      - name: تنزيل النسخة
+        if: env.SKIP != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_IN: ${{ inputs.run_id }}
+        run: |
+          RUN="$RUN_IN"
+          if [ -n "$RUN" ] && ! [[ "$RUN" =~ ^[0-9]+$ ]]; then echo "::error::رقم التشغيل غير صالح"; exit 1; fi
+          if [ -z "$RUN" ]; then RUN=$(gh run list --workflow nightly-backup.yml --status success --limit 1 --json databaseId -q '.[0].databaseId'); fi
+          if [ -z "$RUN" ]; then echo "::error::لا نسخة ليلية ناجحة"; exit 1; fi
+          gh run download "$RUN" --name "mizan-backup-$RUN" --dir "$RUNNER_TEMP/standby"
+          echo "BACKUP_FILE=$(ls "$RUNNER_TEMP"/standby/*.enc | head -1)" >> "$GITHUB_ENV"
+      - name: الاستعادة والمطابقة
+        if: env.SKIP != '1'
+        env:
+          BACKUP_KEY: ${{ secrets.BACKUP_KEY }}
+          STANDBY_PROJECT_ID: ${{ secrets.STANDBY_FIREBASE_PROJECT_ID }}
+          PROD_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+          CONFIRM: ${{ inputs.confirm }}
+          OUT: ${{ runner.temp }}/restore-standby.json
+        run: |
+          if [ -n "$CONFIRM" ]; then export APPLY=1; fi
+          node scripts/restore-standby.mjs
+      - name: نشر القواعد والفهارس على المشروع الاحتياطي (بعد الاستعادة الناجحة في مشروع كان فارغًا)
+        if: env.SKIP != '1' && inputs.rules && inputs.confirm != ''
+        env:
+          STANDBY: ${{ secrets.STANDBY_FIREBASE_PROJECT_ID }}
+          PROD: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          if [ -z "$PROD" ] || [ "$STANDBY" = "$PROD" ] || [ "$STANDBY" = "daily-5a260" ]; then echo "::error::المشروع الاحتياطي هو الإنتاج — رُفض"; exit 1; fi
+          if [ "$CONFIRM" != "RESTORE-$STANDBY" ]; then echo "::error::التأكيد لا يطابق RESTORE-<المشروع الاحتياطي>"; exit 1; fi
+          npx --yes firebase-tools@13.35.1 deploy --only firestore:rules,firestore:indexes --project "$STANDBY"
+      - name: حذف الملفات
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/standby" "$RUNNER_TEMP/standby-sa.json" "$RUNNER_TEMP/restore-standby.json"
