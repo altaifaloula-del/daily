@@ -34,12 +34,18 @@ export function entReadiness(org, ops, opts = {}) {
   if (taxOn && !(opts.vatNoOk ? opts.vatNoOk(c.taxNumber) : /^3\d{13}3$/.test(s(c.taxNumber).replace(/\s/g, ''))))
     add({ id: 'I2', area: 'id', st: 'bad', title: s(c.taxNumber) ? 'الرقم الضريبي غير صالح' : 'الرقم الضريبي فارغ والضريبة مفعّلة', detail: s(c.taxNumber) ? 'يُطبع داخل رمز QR كما هو (15 رقمًا يبدأ وينتهي بـ3)' : 'رمز QR يُحذف من الفاتورة والإيصال بصمت', fix: 'الإدارة ← بيانات الشركة' });
   if (!s(c.commercialReg)) add({ id: 'I3', area: 'id', st: 'warn', title: 'السجل التجاري فارغ', detail: 'قسيمة الراتب تطبع «—»، والفاتورة الإلكترونية تشترط 10 أرقام', fix: 'الإدارة ← بيانات الشركة' });
+  // منشآت داخل هذه النسخة (coEnt.on): الفرع التابع لمنشأة غير رئيسية يطبع رقمها الضريبي (coBranchSeller) — فارغ ⇒ QR يُحذف لفروعها
+  if (taxOn && o.coEnt && o.coEnt.on) { const vOk = opts.vatNoOk || ((v) => /^3\d{13}3$/.test(s(v).replace(/\s/g, '')));
+    const used = new Set((o.branches || []).map(b => b && b.entityId).filter(Boolean));
+    const badE = (o.entities || []).filter(e => e && used.has(e.id) && !vOk(e.taxNumber)).length;
+    if (badE) add({ id: 'I2e', area: 'id', st: 'bad', n: badE, title: 'منشآت فرعية برقم ضريبي فارغ أو غير صالح', detail: 'فواتير فروعها وإيصالاتها بلا رمز QR أو برقم خاطئ', fix: 'الإدارة ← مركز المنشآت' }); }
   const naMiss = opts.naMissing ? opts.naMissing(c.na || {}) : [];
   if (naMiss.length && !s(c.address)) add({ id: 'I4', area: 'id', st: 'warn', title: 'العنوان الوطني ناقص', detail: 'ناقص: ' + naMiss.join('، '), fix: 'الإدارة ← بيانات الشركة' });
 
   // ٢) الضريبة والفاتورة الإلكترونية
   const cf = o.cashflowCfg || {};
-  const hasVatClose = ((ops && ops.journalManual) || []).some(j => j && j.vatClose && j.status !== 'rejected');
+  const jm = (ops && ops.journalManual) || [];
+  const hasVatClose = jm.some(j => j && j.vatClose && j.vatClose.from && (opts.vatCloseLive ? opts.vatCloseLive(jm, j) : (j.status !== 'rejected' && !jm.some(u => u && u.vatUndo === j.id && u.status !== 'rejected'))));   // كما يرى vatStatus الإقرار الحي
   if (taxOn && cf.vatFreq !== 'monthly' && cf.vatFreq !== 'quarterly' && !hasVatClose)
     add({ id: 'V1', area: 'tax', st: 'warn', title: 'دورية إقرار الضريبة غير محددة', detail: 'لا يظهر تنبيه موعد الإقرار حتى تُحدد (شهرية أو ربع سنوية) أو يُقفل أول إقرار', fix: 'المالية ← التدفق النقدي (13 أسبوعًا) ← الإعداد' });
   const ec = o.einvCfg, egs = o.zatcaEgs;
@@ -57,26 +63,30 @@ export function entReadiness(org, ops, opts = {}) {
   if (emps.length) {
     const brIds = new Set((o.branches || []).map(b => b && b.id));
     const cnt = (f) => emps.filter(f).length;
+    const inPay = emps.filter(e => e.branchId && brIds.has(e.branchId));   // من يدخل المسير فعلًا (P1 يعدّ الباقين)
+    const cntP = (f) => inPay.filter(f).length;
     // الرواتب: الفرع وتاريخ التعيين ليسا من البيانات الحساسة
     const p1 = cnt(e => !e.branchId || !brIds.has(e.branchId));
     if (p1) add({ id: 'P1', area: 'pay', st: 'bad', n: p1, title: 'موظفون بلا فرع صحيح', detail: 'يُستبعدون بصمت من الاستحقاق ومن شاشة المسير', fix: 'الموارد البشرية ← ملف الموظف' });
     const p3 = cnt(e => !s(e.hireDate));
-    if (p3) add({ id: 'P3', area: 'pay', st: opts.eosOpen ? 'bad' : 'warn', n: p3, title: 'موظفون بلا تاريخ تعيين', detail: 'مخصص نهاية الخدمة لهم صفر' + (opts.eosOpen ? ' والمخصص مفعّل' : ''), fix: 'الموارد البشرية ← ملف الموظف' });
-    if (need(['sal'])) { const p2 = cnt(e => !(Number(e.baseSalary) > 0));
-      if (p2) add({ id: 'P2', area: 'pay', st: 'warn', n: p2, title: 'موظفون براتب أساسي صفر', detail: 'لا يُحسب لهم استحقاق', fix: 'الرواتب ← تعديل الراتب' }); }
+    if (p3) add({ id: 'P3', area: 'pay', st: opts.eosOpen ? 'bad' : 'warn', n: p3, title: 'موظفون بلا تاريخ تعيين', detail: 'مخصص نهاية الخدمة لهم صفر' + (opts.eosOpen ? ' والمخصص مفعّل' : '') + '، والسعودي المشمول بالتأمينات بلا نظام محدد يُحسب له النظام القديم', fix: 'الموارد البشرية ← ملف الموظف' });
+    if (need(['sal'])) { const p2 = cntP(e => !(Number(e.baseSalary) > 0));
+      if (p2) add({ id: 'P2', area: 'pay', st: 'warn', n: p2, title: 'موظفون براتب أساسي صفر', detail: 'الأساسي ناقص من الاستحقاق ومن أجر نهاية الخدمة، ومن لا بدلات له يُستبعد من الاستحقاق', fix: 'الرواتب ← تعديل الراتب' }); }
     else hidden('P2', 'pay', 'الراتب الأساسي', ['sal']);
     // التأمينات
-    if (need(['nat'])) { const g1 = cnt(e => !natKnown(e));
-      if (g1) add({ id: 'G1', area: 'gosi', st: payNatBlockOn(o) ? 'bad' : 'warn', n: g1, title: 'موظفون بلا جنسية محددة', detail: payNatBlockOn(o) ? 'ترحيل استحقاق الشهر ممنوع حتى تُحدد' : 'يُحسب لهم اشتراك بالنسب العامة بلا سقف', fix: 'الموارد البشرية ← ملف الموظف' }); }
-    else hidden('G1', 'gosi', 'الجنسية', ['nat']);
-    if (need(['sal', 'nat'])) { const g2 = opts.gosiSysAssumed ? cnt(e => opts.gosiSysAssumed(e, o.gosiCfg)) : 0;
+    const gosiOn = !!(o.gosiCfg && o.gosiCfg.enabled), block = payNatBlockOn(o);
+    if (block ? need(['nat']) : need(['nat', 'sal'])) {   // مع المنع: الشهر كله يُمنع؛ بلاه: الأثر على المشمولين بالتأمينات فقط
+      const g1 = block ? cntP(e => !natKnown(e)) : (gosiOn ? cntP(e => !!e.gosiSubject && !natKnown(e)) : 0);
+      if (g1) add({ id: 'G1', area: 'gosi', st: block ? 'bad' : 'warn', n: g1, title: 'موظفون بلا جنسية محددة', detail: block ? 'ترحيل استحقاق الشهر ممنوع حتى تُحدد' : ('يُحسب اشتراكهم بالنسب العامة' + (o.gosiCfg && o.gosiCfg.legalBase === true ? '' : ' بلا سقف')), fix: 'الموارد البشرية ← ملف الموظف' }); }
+    else hidden('G1', 'gosi', 'الجنسية', block ? ['nat'] : ['nat', 'sal']);
+    if (need(['sal', 'nat'])) { const g2 = opts.gosiSysAssumed ? cntP(e => opts.gosiSysAssumed(e, o.gosiCfg)) : 0;
       if (g2) add({ id: 'G2', area: 'gosi', st: 'warn', n: g2, title: 'سعوديون مشمولون بلا نظام تأمينات محدد', detail: 'يُفترض «النظام الجديد» من تاريخ التعيين', fix: 'الرواتب ← تعديل الراتب' }); }
     else hidden('G2', 'gosi', 'نظام التأمينات', ['sal', 'nat']);
-    if (need(['sal'])) { const g3 = (o.gosiCfg && o.gosiCfg.enabled) ? 0 : cnt(e => !!e.gosiSubject);
+    if (need(['sal'])) { const g3 = (o.gosiCfg && o.gosiCfg.enabled) ? 0 : cntP(e => !!e.gosiSubject);
       if (g3) add({ id: 'G3', area: 'gosi', st: 'warn', n: g3, title: 'التأمينات مطفأة وفيها موظفون مشمولون', detail: 'لا تُحسب اشتراكات في الاستحقاق', fix: 'الرواتب ← إعداد التأمينات' }); }
     else hidden('G3', 'gosi', 'الاشتراك في التأمينات', ['sal']);
     // حماية الأجور
-    if (need(['iban', 'id'])) { const w1 = cnt(e => !s(e.iban) || !(s(e.idNumber) || s(e.iqamaNo) || s(e.nationalId)));
+    if (need(['iban', 'id'])) { const w1 = cntP(e => !s(e.iban) || !(s(e.idNumber) || s(e.iqamaNo) || s(e.nationalId)));
       if (w1) add({ id: 'W1', area: 'wps', st: 'bad', n: w1, title: 'موظفون بلا آيبان أو بلا رقم هوية', detail: 'ملف حماية الأجور يخرج بخانات فارغة', fix: 'الرواتب ← تعديل الراتب' }); }
     else hidden('W1', 'wps', 'الآيبان ورقم الهوية', ['iban', 'id']);
   }

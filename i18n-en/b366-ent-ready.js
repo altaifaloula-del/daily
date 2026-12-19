@@ -35,7 +35,10 @@ const EN_ = {
   "موظفون بلا آيبان أو بلا رقم هوية": "Employees without IBAN or ID number",
   "يُستبعدون بصمت من الاستحقاق ومن شاشة المسير": "They are silently left out of accruals and the payroll screen",
   "ملف حماية الأجور يخرج بخانات فارغة": "The WPS file comes out with empty cells",
-  "لا يُحسب لهم استحقاق": "No accrual is calculated for them",
+  "الأساسي ناقص من الاستحقاق ومن أجر نهاية الخدمة، ومن لا بدلات له يُستبعد من الاستحقاق": "Basic salary is missing from accruals and the end-of-service wage; those without allowances are left out of accruals",
+  "منشآت فرعية برقم ضريبي فارغ أو غير صالح": "Sub-entities with an empty or invalid VAT number",
+  "فواتير فروعها وإيصالاتها بلا رمز QR أو برقم خاطئ": "Their branches' invoices and receipts have no QR code or a wrong number",
+  "ترحيل استحقاق الشهر ممنوع حتى تُحدد": "Posting the month's accrual is blocked until set",
   "يُفترض «النظام الجديد» من تاريخ التعيين": "The “new system” is assumed from the hire date",
   "لا تُحسب اشتراكات في الاستحقاق": "No contributions are calculated in accruals",
 };
