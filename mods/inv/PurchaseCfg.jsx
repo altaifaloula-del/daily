@@ -36,10 +36,11 @@ export function PurchaseCfgEditor({ org, commitOrg, say, onClose, inline }) {
       ...(f.noPoWarn || ((org && org.purchaseCfg) || {}).noPoWarn != null ? { noPoWarn: !!f.noPoWarn } : {}),
       // v56.368 (INV-01): لا يُكتب المفتاح إلا إن فُعّل أو كان مكتوبًا من قبل
       ...(f.manIn || ((org && org.purchaseCfg) || {}).manIn != null ? { manIn: f.manIn && f.perpetual ? { acc: MANIN_ACCS[f.manInAcc] ? f.manInAcc : MANIN_DEFAULT_ACC, from: f.manInFrom } : null } : {}) };
-    if (next.manIn) {
+    { const was = manInCfg(org);   // إطفاء الإعداد أو تغييره يعيد احتساب قيود من تاريخه القديم ⇒ لا يُقبل إن كان داخل فترة مقفلة
+      if (was.on && next.manIn !== undefined && (!next.manIn || next.manIn.from !== was.from || next.manIn.acc !== was.acc) && periodLocked(org, next.manIn && next.manIn.from < was.from ? next.manIn.from : was.from)) return say('تاريخ السريان الحالي داخل فترة مقفلة — لا يُطفأ ولا يُغيَّر', 'no'); }
+    if (next.manIn) { const was = manInCfg(org);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(next.manIn.from || '')) return say('اختر تاريخ سريان حساب التوريد اليدوي', 'no');
       if (periodLocked(org, next.manIn.from)) return say('تاريخ السريان داخل فترة مقفلة — اختر تاريخًا بعد آخر شهر مقفل', 'no');
-      const was = manInCfg(org);
       if ((!was.on || was.from !== next.manIn.from || was.acc !== next.manIn.acc) && !window.confirm('من ' + next.manIn.from + ' يُقيَّد سند التوريد اليدوي دائنًا على «' + MANIN_ACCS[next.manIn.acc] + '» (' + next.manIn.acc + ') بدل رأس المال 3101.\nالرصيد الافتتاحي يبقى على 3101، وما قبل هذا التاريخ لا يتغير.\n\nمتابعة؟')) return;
     }
     if (next.saleDeductFrom) { const noWh = (org.branches || []).filter(b => b.isActive !== false && !whOf(org).some(w => w.kind === 'branch' && w.branchId === b.id && w.active !== false));
@@ -114,7 +115,6 @@ export function PurchaseCfgEditor({ org, commitOrg, say, onClose, inline }) {
       {F.perpetual && F.manIn && <div className="grid g2" data-manin-fields>
         <Field label="الحساب الدائن"><select className="inp" aria-label="الحساب الدائن للتوريد اليدوي" value={F.manInAcc} onChange={e => setF(f => ({ ...f, manInAcc: e.target.value }))}>{Object.entries(MANIN_ACCS).map(([k, t]) => <option key={k} value={k}>{k} — {t}</option>)}</select></Field>
         <Field label="من تاريخ"><input type="date" className="inp" aria-label="تاريخ سريان حساب التوريد اليدوي" value={F.manInFrom} onChange={e => setF(f => ({ ...f, manInFrom: e.target.value }))} /></Field>
-        {F.manInAcc === '2105' && <div className="note" style={{ fontSize: 11, gridColumn: '1 / -1' }}>«بضاعة مستلمة لم تُفوتر» تبقى مفتوحة حتى تُسجَّل فاتورة المورد مقابلها. اختره فقط إن كانت البضاعة من مورد ستصل فاتورته.</div>}
       </div>}
       {F.perpetual && <label className="row" style={{ gap: 7, fontSize: 12.5, cursor: 'pointer', margin: '8px 0', alignItems: 'flex-start' }} data-landedcfg>
         <input type="checkbox" aria-label="التكاليف الإضافية للمشتريات" checked={!!F.landed} onChange={e => setF(f => ({ ...f, landed: e.target.checked }))} />

@@ -2,7 +2,7 @@
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildEngine } from './build-engine.mjs';
-import { manInCfg, manInCreditAcc, isOpeningMove, posRetStockOn, posRetIsWaste } from '../council-w1.js';
+import { manInCfg, manInCreditAcc, isOpeningMove, posRetStockOn, posRetIsWaste, posRetCondDefault } from '../council-w1.js';
 
 let E;
 before(async () => { E = await buildEngine(); });
@@ -15,7 +15,9 @@ test('INV-01 — الإعداد: فارغ = مطفأ، والحساب خارج �
   assert.equal(manInCfg({ purchaseCfg: { manIn: { acc: '5503' } } }).on, false, 'بلا تاريخ');
   assert.equal(manInCfg({ purchaseCfg: { manIn: { acc: '4101', from: '2026-03-01' } } }).on, false, 'حساب غير مسموح');
   assert.equal(manInCfg({ purchaseCfg: { manIn: { acc: '5503', from: '2026-03-01' } } }).on, true);
-  assert.equal(isOpeningMove({ opening: true }), true); assert.equal(isOpeningMove({ note: 'رصيد افتتاحي — استيراد x' }), true); assert.equal(isOpeningMove({ note: 'توريد' }), false);
+  assert.equal(isOpeningMove({ opening: true }), true); assert.equal(isOpeningMove({ note: 'رصيد افتتاحي — استيراد x', at: '2026-05-01T00:00:00Z' }), true, 'استيراد قديم');
+  assert.equal(isOpeningMove({ note: 'رصيد افتتاحي', at: '2026-12-21T00:00:00Z' }), false, 'الملاحظة وحدها لا تكفي في سند جديد');
+  assert.equal(manInCfg({ purchaseCfg: { manIn: { acc: '2105', from: '2026-03-01' } } }).on, false, '2105 مستبعد'); assert.equal(isOpeningMove({ note: 'توريد' }), false);
   const org = { purchaseCfg: { manIn: { acc: '5503', from: '2026-03-01' } } };
   assert.equal(manInCreditAcc(org, { kind: 'in' }, '2026-02-28'), '3101', 'قبل السريان');
   assert.equal(manInCreditAcc(org, { kind: 'in' }, '2026-03-01'), '5503');
@@ -36,7 +38,6 @@ test('INV-01 — مطفأ: كل وارد يدوي على 3101 كما كان حر
 test('INV-01 — مفعّل من 2026-03-01 على 5503: الجديد فقط يتغير، والافتتاحي وما قبل السريان على 3101', () => {
   const A = E.buildAccounting(invOrg({ acc: '5503', from: '2026-03-01' }), invOps); const t = tb(A);
   assert.equal(A.balanced, true); near(t['3101'], -700, 'الافتتاحي 500 + القديم 200'); near(t['5503'], -300, 'توريد مارس');
-  const A2 = E.buildAccounting(invOrg({ acc: '2105', from: '2026-03-01' }), invOps); near(tb(A2)['2105'], -300, 'بديل 2105');
 });
 
 // سيناريو المجلس: بيع سجادة ثم إرجاعها
@@ -70,4 +71,23 @@ test('POS-01 — «تالف»: هدر كما كان، والرصيد 9', () => {
   const org = posOrg(true); const s2 = run(org, ret('damaged'));
   assert.equal(E.stockByWh(org, s2).byWh['wh-b1'].i1, 9);
   const t = tb(E.buildAccounting(org, s2)); near(t['5502'], 600, 'الهدر بتكلفة القطعة');
+});
+
+test('POS-01 — الافتراضي: التجزئة «يعود للمخزون» والمطعم «تالف»', () => {
+  assert.equal(posRetCondDefault(true), 'stock'); assert.equal(posRetCondDefault(false), 'damaged');
+});
+
+test('POS-01 — المرتجع يعود بتكلفة البيع الأصلية لا بالمتوسط الجديد (IFRS 15 B21)', () => {
+  const org = posOrg(true);
+  const b2 = { ...base, whMoves: [...base.whMoves, { id: 'in2', whId: 'wh-b1', branchId: 'b1', itemId: 'i1', kind: 'purchase', qty: 9, unitCost: 1000, date: '2026-03-05', at: '2026-03-05T23:59:30Z' }] };
+  // بيع بتكلفة 600، ثم شراء يرفع المتوسط إلى (9×600 + 9×1000)/18 = 800، ثم مرتجع بعد يومين
+  const r = { ...ret('stock'), date: '2026-03-07', at: '2026-03-07T10:00:00Z' };
+  const s1 = E.syncSaleMoves(org, b2, { ...b2, posOrders: [sale] }); const s2 = E.syncSaleMoves(org, s1, { ...s1, posOrders: [sale, r] });
+  assert.equal(E.stockByWh(org, s2).byWh['wh-b1'].i1, 19);
+  const A = E.buildAccounting(org, s2); const t = tb(A); assert.equal(A.balanced, true);
+  near(t['5505'], 0, 'تكلفة المبيعات: 600 − 600'); near(t['160102'], 6000 + 9000, 'المخزون: 10×600 + 9×1000 (لا تضخيم 200)');
+  // إعادة الحفظ لا تكرر، وتغيير الحالة يعيد المزامنة
+  assert.equal(E.syncSaleMoves(org, s1, { ...s2, posOrders: [sale, r] }).whMoves.filter(m => /_ri_/.test(m.id)).length, 1);
+  const s3 = E.syncSaleMoves(org, s2, { ...s2, posOrders: [sale, { ...r, cond: 'damaged' }] });
+  assert.equal(s3.whMoves.filter(m => /_ri_/.test(m.id)).length, 0); assert.equal(s3.whMoves.filter(m => m.kind === 'waste').length, 1);
 });

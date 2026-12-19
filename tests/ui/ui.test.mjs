@@ -13918,3 +13918,35 @@ test('v56.366 جاهزية المنشأة: مطفأة افتراضيًا، وت�
   await p.locator('[data-entready]').scrollIntoViewIfNeeded(); await shot(p, 'ready-card');
   assert.deepEqual(errs, []); await ctx.close();
 });
+
+/* ——— v56.368 قرارات المجلس م1 (POS-01): حالة المرتجع في نقطة البيع (org.posCfg.retStock، مطفأ) ——— */
+test('v56.368 POS-01 مرتجع نقطة البيع: مطفأ ⇒ لا سؤال عن الحالة؛ مفعّل مع خصم المبيعات ⇒ «حالة المرتجع» تُحفظ على المرتجع', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/PosApp/bm');
+  const sellAndOpenReturn = async () => {
+    await p.locator('.pos-tile:has-text("سجادة")').click();
+    await p.click('.pos-cart button:has-text("نقدي")'); await p.waitForTimeout(200);
+    await p.click('.modal button:has-text("تأكيد")'); await p.waitForTimeout(600);
+    await p.click('.pos-tabs button:has-text("الفواتير")'); await p.waitForTimeout(300);
+    await p.locator('table button:has-text("مرتجع")').first().click(); await p.waitForTimeout(250);
+    await p.fill('input[aria-label="كمية مرتجع سجادة"]', '1');
+  };
+  const setup = (on) => p.evaluate((on) => {
+    window.setOrg(g => ({ ...g, taxCfg: { enabled: true, rate: 15 }, posCfg: { branches: ['b1'], autoPrint: false, returns: true, ...(on ? { retStock: true } : {}) }, purchaseCfg: { ...(g.purchaseCfg || {}), perpetualFrom: '2026-01', saleDeductFrom: '2020-01-01' }, products: [{ id: 'k', name: 'سجادة', sellPrice: 1150, cat: 'رئيسي' }] }));
+    window.setOps(o => ({ ...o, posTabs: [], kdsTickets: [], posOrders: [], closings: o.closings.filter(c => c.branchId !== 'b1') }));
+  }, on);
+  await setup(false); await p.waitForTimeout(400);
+  const ob = p.locator('button:has-text("فتح الوردية")'); if (await ob.count()) { await ob.click(); await p.waitForTimeout(400); }
+  await sellAndOpenReturn();
+  assert.equal(await p.locator('.modal [data-ret-cond]').count(), 0, 'مطفأ: لا سؤال');
+  await p.click('.modal button[aria-label="إغلاق"], .modal .x').catch(() => {}); await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+  await setup(true); await p.waitForTimeout(400);
+  await p.click('.pos-tabs button:has-text("البيع")').catch(() => {}); await p.waitForTimeout(200);
+  await sellAndOpenReturn();
+  assert.equal(await p.locator('.modal [data-ret-cond]').count(), 1, 'مفعّل: «حالة المرتجع» ظاهرة');
+  await p.locator('.modal [data-ret-cond]').selectOption('stock');
+  assert.match(await p.locator('.modal [data-ret-stock-note]').innerText(), /يعود للمخزون/);
+  await p.locator('.modal [data-ret-save]').last().click(); await p.waitForTimeout(800);
+  const rs = await p.evaluate(() => window.cur.posOrders.filter(o => o.kind === 'return').map(o => o.cond));
+  assert.deepEqual(rs, ['stock']);
+  assert.deepEqual(errs, []); await ctx.close();
+});

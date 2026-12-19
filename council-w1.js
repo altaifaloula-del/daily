@@ -7,7 +7,8 @@
        من تاريخ السريان فقط، وللحركات غير الافتتاحية فقط: الدائن حساب التسوية الذي يختاره المالك.
        الرصيد الافتتاحي يبقى على 3101، وما قبل تاريخ السريان لا يتغير. */
 
-export const MANIN_ACCS = { '5503': 'فروقات جرد وتحويلات المخزون', '2105': 'بضاعة مستلمة لم تُفوتر' };
+// 2105 «بضاعة مستلمة لم تُفوتر» استُبعد بعد المراجعة: الحركة اليدوية بلا grnRef فلا تُقفله فاتورة المورد (تكرار المخزون)
+export const MANIN_ACCS = { '5503': 'فروقات جرد وتحويلات المخزون' };
 export const MANIN_DEFAULT_ACC = '5503';
 
 const ymd = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) ? String(s) : '';
@@ -19,8 +20,10 @@ export function manInCfg(org) {
   return { on: !!(acc && from), acc, from };
 }
 
-/** حركة رصيد افتتاحي؟ (السند الافتتاحي يحمل opening، واستيراد الأرصدة القديم يحمل ملاحظة «رصيد افتتاحي») */
-export const isOpeningMove = (m) => !!(m && (m.opening === true || /^رصيد افتتاحي/.test(String(m.note || ''))));
+/** حركة رصيد افتتاحي؟ السند الافتتاحي والاستيراد يحملان opening منذ هذا الإصدار.
+    الملاحظة «رصيد افتتاحي» تُقبل للحركات المحفوظة قبله فقط (استيراد قديم)، فلا يكفي كتابتها في ملاحظة سند جديد */
+export const MANIN_REL_AT = '2026-12-20';
+export const isOpeningMove = (m) => !!(m && (m.opening === true || (/^رصيد افتتاحي/.test(String(m.note || '')) && String(m.at || '') < MANIN_REL_AT)));
 
 /** الحساب الدائن لحركة «وارد» يدوية في الجرد المستمر */
 export function manInCreditAcc(org, m, date) {
@@ -34,6 +37,9 @@ export const manInFromDefault = (todayStr) => String(todayStr || '').slice(0, 7)
 
 export const posRetStockOn = (org) => (((org && org.posCfg) || {}).retStock) === true;
 export const POS_RET_COND = { stock: 'يعود للمخزون (سليم)', damaged: 'تالف — يُسجَّل هدرًا' };
+
+/** الحالة الافتراضية في نافذة المرتجع: «يعود للمخزون» لفرع التجزئة فقط، و«تالف» للمطعم (الطبق المطبوخ لا يعود مواد خام) */
+export const posRetCondDefault = (retail) => retail ? 'stock' : 'damaged';
 
 /** هل يُسجَّل مرتجع نقطة البيع هدرًا؟ فقط ما عُلِّم صراحة «يعود للمخزون» يُستثنى */
 export const posRetIsWaste = (r) => !(r && r.cond === 'stock');

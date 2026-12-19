@@ -1,6 +1,6 @@
 import { unmatchedPurchase, withOpsLock, expiredConsumption, riyadhDay } from './operations-review.js';
 import { manInCreditAcc, posRetIsWaste } from './council-w1.js';   // v56.368 قرارات المجلس م1 (INV-01، POS-01) — مطفأة افتراضيًا
-export { manInCfg, manInCreditAcc, manInFromDefault, isOpeningMove, MANIN_ACCS, MANIN_DEFAULT_ACC, posRetStockOn, posRetIsWaste, POS_RET_COND } from './council-w1.js';
+export { manInCfg, manInCreditAcc, manInFromDefault, isOpeningMove, MANIN_ACCS, MANIN_DEFAULT_ACC, posRetStockOn, posRetIsWaste, POS_RET_COND, posRetCondDefault } from './council-w1.js';
 import { freightShares, freightMatches } from './freight-allocation.js';
 import { mqSymbolShapes, mqPoints } from './brand-geom.js';   // v56.0 (إعادة التسمية) هندسة رمز مُكتسَب (البوصلة)
 import { alFetchCore, alSetFetcher, alFeedSet, alCacheClear, actLogOn } from './act-log.js';   // v56.316 سجل النشاط لكل مستند (org.actLog.sales، مُفعّل افتراضيًا منذ v56.322)
@@ -17970,7 +17970,7 @@ function saleRetUse(org, r) {
 function syncSaleMoves(org, before, next) {
   const from = saleDeductFrom(org); if (!from || !next || !org) return next;
   const sig = (ops) => { const m = {}; const add = (k, v) => { m[k] = (m[k] || '') + v; };
-    (ops.posOrders || []).forEach(o => { if (o.date >= from) add(o.branchId + '|' + o.date, o.id + ':' + o.status + ':' + o.total + ';'); });
+    (ops.posOrders || []).forEach(o => { if (o.date >= from) add(o.branchId + '|' + o.date, o.id + ':' + o.status + ':' + o.total + (o.cond ? ':' + o.cond : '') + ';'); });
     (ops.productSales || []).forEach(r => { const d = r.to || r.from; if (d >= from) add(r.branchId + '|' + d, 'ps' + r.id + ':' + (r.lines || []).length + ';'); });
     return m; };
   const a = sig(before || {}), b = sig(next), keys = new Set();
@@ -17983,7 +17983,13 @@ function syncSaleMoves(org, before, next) {
     wm = wm.filter(m => !String(m.id || '').startsWith(pre));
     // v46.8: صافي استهلاك اليوم قد يكون سالبًا (مرتجع عن فاتورة يوم سابق) ← حركة بيع عكسية تُقابلها حركة هدر أدناه
     Object.entries(saleDayUse(org, next, bId, date)).forEach(([itemId, q]) => { if (q !== 0) wm.push({ id: pre + itemId, whId: wh.id, branchId: bId, itemId, kind: 'sale', qty: -q, date, at: date + 'T23:59:00', ref: 'مبيعات ' + date, by: 'تلقائي', auto: true }); });
-    // v56.368 (POS-01): المرتجع المعلَّم «يعود للمخزون» لا تُقابله حركة هدر — حركة البيع العكسية أعلاه تعيده للمستودع
+    // v56.368 (POS-01): المرتجع المعلَّم «يعود للمخزون» لا تُقابله حركة هدر. ولأن العكس داخل صافي اليوم بالمتوسط القائم،
+    // تُقابله حركة بيع سالبة بالمتوسط نفسه (تلغيه) ثم حركة إرجاع موجبة بتكلفة حركة البيع الأصلية (costRef) — IFRS 15 B21 / IAS 2
+    (next.posOrders || []).filter(r => r.kind === 'return' && r.status !== 'void' && r.branchId === bId && r.date === date && !posRetIsWaste(r)).forEach(r => {
+      const src = (next.posOrders || []).find(o => o.id === r.refId) || {}; const sd = src.date || date, sb = src.branchId || bId;
+      Object.entries(saleRetUse(org, r)).forEach(([itemId, q]) => { if (!(q > 0)) return; const nt = 'مرتجع ' + (r.no || '') + ' عن ' + (r.refNo || '');
+        wm.push({ id: pre + 'rs_' + r.id + '_' + itemId, whId: wh.id, branchId: bId, itemId, kind: 'sale', qty: -q, date, at: date + 'T23:59:00', note: nt + ' — إلغاء العكس بالمتوسط', ref: r.no || '', by: r.by || 'تلقائي', auto: true });
+        wm.push({ id: pre + 'ri_' + r.id + '_' + itemId, whId: wh.id, branchId: bId, itemId, kind: 'sale', qty: q, date, at: date + 'T23:59:01', costRef: 'wm:sl_' + sb + '_' + sd + '_' + itemId, note: nt + ' — يعود للمخزون بتكلفة البيع', ref: r.no || '', by: r.by || 'تلقائي', auto: true }); }); });
     (next.posOrders || []).filter(r => r.kind === 'return' && r.status !== 'void' && r.branchId === bId && r.date === date && posRetIsWaste(r)).forEach(r => {
       Object.entries(saleRetUse(org, r)).forEach(([itemId, q]) => { if (q > 0) wm.push({ id: pre + 'w_' + r.id + '_' + itemId, whId: wh.id, branchId: bId, itemId, kind: 'waste', qty: -q, date, at: r.at || date + 'T23:59:00',
         reason: r.reason || 'returned', note: 'مرتجع ' + (r.no || '') + ' عن ' + (r.refNo || '') + (r.note ? ' — ' + r.note : ''), ref: r.no || '', by: r.by || 'تلقائي', auto: true }); }); });
