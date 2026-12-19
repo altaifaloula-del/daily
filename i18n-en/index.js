@@ -201,6 +201,8 @@ import * as entTpl from './b365-ent-template.js';   // v56.365 قالب منشأ
 parts.push(entTpl);
 import * as entReady from './b366-ent-ready.js';   // v56.366 جاهزية المنشأة (b366)
 parts.push(entReady);
+import * as councilW1 from './b368-council-w1.js';   // v56.368 قرارات المجلس م1 (b368)
+parts.push(councilW1);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;
