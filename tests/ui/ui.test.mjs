@@ -13871,3 +13871,33 @@ test('v56.364 مجموعة المنشآت: البطاقتان مطفأتان ا�
     await p.locator('[data-grpcard]').scrollIntoViewIfNeeded(); await shot(p, 'group-card');
     assert.deepEqual(errs, []); await ctx.close(); }
 });
+
+test('v56.365 قالب منشأة جديدة: مخفي افتراضيًا، والتصدير بلا بيانات المنشأة، والاستيراد يضيف الناقص فقط بعد معاينة', { timeout: 180000 }, async () => {
+  const dir = process.env.SHOT365 || ''; const shot = (p, n) => dir ? p.screenshot({ path: dir + '/' + n + '.png', fullPage: false }) : null;
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Admin/admin');
+  await p.locator('button', { hasText: 'بيانات الشركة والنسخ الاحتياطي' }).first().click(); await p.waitForSelector('[data-grpcard]');
+  assert.equal(await p.locator('[data-tplcard]').count(), 0, 'مخفي ما دامت منشآت المجموعة مطفأة');
+  await p.evaluate(() => window.setOrg(g => ({ ...g, grpCfg: { on: true, list: [{ id: 'north-co', name: 'الشركة الشمالية' }] }, customAccounts: [...(g.customAccounts || []), { code: '5791', name: 'حساب القالب', kind: 'exp' }] })));
+  await p.waitForSelector('[data-tplcard]');
+  const [dl] = await Promise.all([p.waitForEvent('download'), p.locator('[data-tpl-export]').click()]);
+  const txt = fs.readFileSync(await dl.path(), 'utf8'); const t = JSON.parse(txt);
+  assert.equal(t.kind, 'mq-entity-template'); assert.ok(t.parts.coa.customAccounts.some(a => a.code === '5791'));
+  const company = await p.evaluate(() => window.curOrg.company && window.curOrg.company.name);
+  assert.ok(!/"branches"|"employees"|"company"/.test(txt)); if (company) assert.ok(!txt.includes(company), 'لا اسم المنشأة');
+  // الاستيراد على منشأة «جديدة»: نحذف الحساب ونغيّر سياسة، ثم نستورد
+  await p.evaluate(() => window.setOrg(g => ({ ...g, customAccounts: (g.customAccounts || []).filter(a => a.code !== '5791') })));
+  const hrBefore = await p.evaluate(() => JSON.stringify(window.curOrg.hrPolicies || null));
+  await p.locator('[data-tpl-file]').setInputFiles({ name: 'tpl.json', mimeType: 'application/json', buffer: Buffer.from(txt) });
+  await p.waitForSelector('[data-tpl-plan]');
+  assert.match(await p.locator('[data-tpl-plan]').innerText(), /الحسابات المضافة للدليل/); assert.equal(await p.locator('[data-tpl-blocked]').count(), 0);
+  assert.ok(!/coaV2|eosCfg|hrPolicies/.test(txt), 'لا مفاتيح تشغيل ولا سياسات');
+  await p.locator('[data-tpl-plan]').scrollIntoViewIfNeeded(); await shot(p, 'tpl-plan');
+  await p.locator('[data-tpl-apply]').click(); await p.waitForTimeout(400);
+  assert.match(await say(p), /استُورد القالب/);
+  assert.equal(await p.evaluate(() => window.curOrg.customAccounts.filter(a => a.code === '5791').length), 1, 'أُضيف مرة واحدة');
+  assert.equal(await p.evaluate(() => JSON.stringify(window.curOrg.hrPolicies || null)), hrBefore, 'الموجود لا يُستبدل');
+  // ملف غير صالح
+  await p.locator('[data-tpl-file]').setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"kind":"x"}') });
+  await p.waitForSelector('[data-tpl-err]'); assert.match(await p.locator('[data-tpl-err]').innerText(), /ليس قالب منشأة/);
+  assert.deepEqual(errs, []); await ctx.close();
+});

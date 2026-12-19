@@ -195,6 +195,8 @@ import * as bizAct from './b363-biz-act.js';   // v56.363 نشاط لكل فرع
 parts.push(bizAct);
 import * as entGroup from './b364-ent-group.js';   // v56.364 مجموعة المنشآت (b364)
 parts.push(entGroup);
+import * as entTpl from './b365-ent-template.js';   // v56.365 قالب منشأة جديدة (b365)
+parts.push(entTpl);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;
