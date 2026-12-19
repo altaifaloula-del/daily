@@ -2,7 +2,7 @@
 import React, { useState, useMemo } from 'react';
 import { Star, TrendingUp, AlertTriangle, Clock, BarChart3, Sparkles, RefreshCw, Wand2, FileText } from 'lucide-react';
 import { ResponsiveContainer, BarChart, XAxis, YAxis, Tooltip, Bar } from 'recharts';
-import { Kpi, QR_ITEMS, qrAnalyzeComments, qrAvg, qrBranchStats, qrDate, qrF1, qrIsComplaint, qrMs, qrOverall, qrOverdue, qrSentBadge, qrStatusOf } from '../../App.jsx';
+import { Kpi, QR_ITEMS, qrItemsAll, qrRatingOf, qrAnalyzeComments, qrAvg, qrBranchStats, qrDate, qrF1, qrIsComplaint, qrMs, qrOverall, qrOverdue, qrSentBadge, qrStatusOf } from '../../App.jsx';
 
 export function QrDashboard({ fb, scopeFb, brs, sel, nb, upd, ro, say, loading }) {
   const [aiBusy, setAiBusy] = useState(false);
@@ -39,7 +39,7 @@ export function QrDashboard({ fb, scopeFb, brs, sel, nb, upd, ro, say, loading }
   const overdueC = openC.filter(qrOverdue);
   const happy = scopeFb.length ? Math.round(scopeFb.filter(f => qrOverall(f) >= 4).length / scopeFb.length * 100) : 0;
   const issues = Object.entries(scopeFb.reduce((m, f) => { const i = f.ai && f.ai.issue; if (i && i !== '—') m[i] = (m[i] || 0) + 1; return m; }, {})).sort((x, y) => y[1] - x[1]);
-  const itemAvg = QR_ITEMS.map(i => ({ name: i.label, value: Number(qrAvg(scopeFb.map(f => Number(f.ratings && f.ratings[i.key]) || 0).filter(Boolean)).toFixed(2)) })).sort((x, y) => x.value - y.value);
+  const itemAvg = qrItemsAll(scopeFb, QR_ITEMS).map(i => ({ name: i.label, value: Number(qrAvg(scopeFb.map(f => qrRatingOf(f, i)).filter(Boolean)).toFixed(2)) })).sort((x, y) => x.value - y.value);   // v56.376: ومعها بنود ما بعد التسليم
   const pendingAi = scopeFb.filter(f => String(f.comment || '').trim().length >= 3 && !f.ai);
 
   const analyze = async () => {

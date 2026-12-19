@@ -135,7 +135,7 @@ export function QrFeedback({ org, ops, me, myBranches, say, commit, commitOrg })
 
       {view === 'dash' && err?.kind !== 'nofb' && <QrDashboard fb={fb} scopeFb={scopeFb} brs={brs} sel={sel} nb={nb} upd={upd} ro={ro} say={say} loading={loading} />}
       {view === 'complaints' && err?.kind !== 'nofb' && <QrComplaints scopeFb={scopeFb} nb={nb} upd={upd} ro={ro} me={me} loading={loading} org={org} ops={ops} commit={commit} commitOrg={commitOrg} say={say} />}
-      {view === 'branches' && err?.kind !== 'nofb' && <QrBranchesView org={org} brs={brs} fb={fb} pub={pub} canPublish={central && !ro} canAddBranch={!!R.admin} commitOrg={commitOrg} say={say} />}
+      {view === 'branches' && err?.kind !== 'nofb' && <QrBranchesView org={org} brs={brs} fb={fb} pub={pub} canPublish={central && !ro} canAddBranch={!!R.admin} commitOrg={commitOrg} say={say} me={me} />}
     </div>
   );
 }
