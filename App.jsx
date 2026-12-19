@@ -18539,8 +18539,8 @@ function profitMatrix(org, ops, opts = {}) {
   const cells = new Map();
   ((ops || {}).posOrders || []).forEach(o => {
     if (o.status === 'void' || (okB && !okB.has(o.branchId))) return; const d = String(o.date || o.at || '').slice(0, 10); if (d < from || d > to) return;
-    // v56.371: opts.withRet (مبيعات الأصناف وحدها، خلف org.uiCfg.prodBrowse) — المرتجع يُطرح بأسطره (posRetItemLines) بكمية سالبة وحصته من صافيه السالب.
-    //   بلا withRet كما كان حرفيًا: سطور المرتجع (lines: []) لا تدخل، فتقرير «ربحية الأصناف والفروع» القائم لا يتغير رقمه.
+    // v56.371 (قرار المالك «يصلحه» 2026-12-19): opts.withRet — المرتجع بصيغته الحالية (lines: [] + retLines/eqItems) يُطرح بأسطره بكمية سالبة وحصته من صافيه السالب.
+    //   الشاشتان («ربحية الأصناف والفروع» و«مبيعات الأصناف») تمرّرانه دائمًا؛ قبل ذلك كان المرتجع الحالي لا يُطرح رغم أن تذييل التقرير يقول إنه مطروح.
     const isRet = !!opts.withRet && o.kind === 'return' && posRetItemLines(o).some(l => l && l.productId);   // مرتجع قديم بأسطر سالبة في lines ⇒ كما كان
     const L = (isRet ? posRetItemLines(o) : posItemLines(o)).filter(l => l.productId);
     const val = isRet ? (L.some(l => Number(l.amount) > 0) ? (l) => Number(l.amount) || 0 : (l) => Number(l.qty) || 0) : (l) => (Number(l.price) || 0) * (Number(l.qty) || 0) - (Number(l.disc) || 0);

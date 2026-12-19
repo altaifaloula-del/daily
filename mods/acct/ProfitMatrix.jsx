@@ -5,7 +5,7 @@ import { Field, Kpi, makeXlsx, money, profitMatrix, today } from '../../App.jsx'
 
 const addD = (d, k) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + k); return x.toISOString().slice(0, 10); };
 
-export function ProfitMatrix({ org, ops, myBranches, onPick, withRet = false, showCost = true }) {   // v56.371: onPick(productId) اختياري — اسم الصنف يفتح «استعراض المنتجات» (بلا onPick كما كان حرفيًا)
+export function ProfitMatrix({ org, ops, myBranches, onPick, withRet = true, showCost = true }) {   // v56.371 قرار المالك «يصلحه»: المرتجعات تُطرح في التقرير القائم أيضًا   // v56.371: onPick(productId) اختياري — اسم الصنف يفتح «استعراض المنتجات» (بلا onPick كما كان حرفيًا)
   const td = today();
   const [f, setF] = useState({ from: addD(td, -89), to: td, by: 'month', br: '', view: 'product', q: '' });
   const brs = (myBranches || org.branches || []).filter(b => b.isActive !== false);
@@ -53,8 +53,7 @@ export function ProfitMatrix({ org, ops, myBranches, onPick, withRet = false, sh
             <td className="num" style={{ color: (r.gp || 0) < 0 ? 'var(--rose)' : undefined }}><b>{r.gp == null ? '—' : money(r.gp)}</b></td><td className="num">{pct(r.gpPct)}</td>{f.view === 'detail' && <td className="num">{pct(r.foodPct)}</td>}</>}</tr>)
             : <tr><td colSpan={8} style={{ textAlign: 'center', color: 'var(--faint)', padding: 18 }}>لا مبيعات من نقطة البيع في الفترة</td></tr>}
         </tbody></table></div>
-        {withRet ? <div style={{ fontSize: 11.5, color: 'var(--faint)', marginTop: 8 }} data-pmx-ret>الإيراد = حصة كل صنف من صافي الفاتورة بعد الخصومات وقبل الضريبة، ومرتجعات نقطة البيع مطروحة بكميتها وحصتها من صافي المرتجع بتاريخ المرتجع.{showCost ? ' التكلفة = تكلفة الوصفة بالمتوسط المرجّح حتى نهاية الفترة.' : ''}</div>
-          : <div style={{ fontSize: 11.5, color: 'var(--faint)', marginTop: 8 }}>الإيراد = حصة كل صنف من صافي الفاتورة بعد الخصومات وقبل الضريبة، والمرتجعات مطروحة. التكلفة = تكلفة الوصفة بالمتوسط المرجّح حتى نهاية الفترة.</div>}
+        <div style={{ fontSize: 11.5, color: 'var(--faint)', marginTop: 8 }} data-pmx-ret>الإيراد = حصة كل صنف من صافي الفاتورة بعد الخصومات وقبل الضريبة، ومرتجعات نقطة البيع مطروحة بكميتها وحصتها من صافي المرتجع بتاريخ المرتجع.{showCost ? ' التكلفة = تكلفة الوصفة بالمتوسط المرجّح حتى نهاية الفترة.' : ''}</div>
       </div>
     </div>
   );
