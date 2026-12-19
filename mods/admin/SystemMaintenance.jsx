@@ -12,6 +12,7 @@ import { auditFetch, invByBackfill, invByApply } from '../../App.jsx';   // v56.
 import { posrOn, posrCompare, posrLoad, posrSeed, posrState, posrRepair } from '../../App.jsx';   // v56.4 (POS 2a) سجلات فواتير نقطة البيع
 import { MKT_BR_CV, mktBrOn } from '../../App.jsx';
 import { fdVoidSplit, fdVoidEntry } from '../../App.jsx';
+import { finTruthOn } from '../../App.jsx';   // v56.372 قرار المجلس 2: السجل المحمي مصدر الحقيقة (finRecords.truth، مطفأ)
 import { finReadOn, posrReadOn, finReadGate, posrReadGate, finViewStats, posrViewStats, p3RawOps, p3LoadErr } from '../../App.jsx';   // v56.75 المرحلة 3 الخطوة 2: تحويل القراءة   // v56.71 إلغاء السجل الزائد التجريبي بقرار المالك
 import { loyPiiOn, loyPiiPlan, loyPiiCopy, loyPiiStrip, lypReleaseOk } from '../../App.jsx';
 import { eclOn, eclAccs, eclAllowOk } from '../../App.jsx';
@@ -1453,6 +1454,8 @@ export function PosRecordsCard({ org, ops, commitOrg, say, isAdm }) {
         {vs.unrec > 0 && <> · <span style={{ color: 'var(--amber)' }}><b>{vs.unrec}</b> بلا سجل (تُعرض من المستند)</span></>}
         {vs.extra > 0 && <> · <span style={{ color: 'var(--amber)' }}><b>{vs.extra}</b> سجل بلا فاتورة في المستند (للمراجعة)</span></>}
         {vs.statusDiff > 0 && <> · <span style={{ color: 'var(--rose)' }}><b>{vs.statusDiff}</b> حالة إلغاء مختلفة (للمراجعة)</span></>}
+        {vs.fromTruth > 0 && <> · <span style={{ color: 'var(--rose)' }} data-fjtruth-n><b>{vs.fromTruth}</b> مستند مختلف عن سجله (المعروض السجل المحمي — للمراجعة)</span></>}
+        {vs.restored > 0 && <> · <span style={{ color: 'var(--rose)' }} data-fjrestored-n><b>{vs.restored}</b> مستعاد من السجل بعد حذفه من المستند (للمراجعة)</span></>}
         {vs.reads != null && <span style={{ color: 'var(--dim)' }}> · آخر مزامنة ≈ <span className="num">{vs.reads}</span> قراءة</span>}
       </div>}
       {on && reading && <P3Review rows={vs.review} />}
@@ -2004,13 +2007,24 @@ export function JournalRecordsCard({ org, ops: opsShown, commitOrg, say, isAdm }
       { actionType: 'settings', targetType: 'system_settings', targetId: 'finRecords', title: reading ? 'أعاد قراءة القيود والفواتير والسندات إلى المستندات' : 'حوّل قراءة القيود والفواتير والسندات إلى السجلات المحمية' });
     if (ok) say(reading ? 'عادت القراءة إلى المستندات' : 'أصبحت السجلات المحمية مصدر القيود والفواتير والسندات ✓');
   };
+  // v56.372 (قرار المجلس 2): «السجل المحمي مصدر الحقيقة» — بعد القراءة من السجلات وبمطابقة نظيفة لحظة التفعيل
+  const truth = finTruthOn(org);
+  const toggleTruth = async () => {
+    if (!isAdm || !on || !reading) return;
+    if (!truth) { const g = finReadGate(await check()); if (!g.ok) return say('المطابقة ليست نظيفة — ' + g.why, 'no');
+      if (!window.confirm('جعل السجل المحمي مصدر الحقيقة للقيود والفواتير والسندات؟\nإذا اختلف المستند المركزي عن سجله يُعرض ويدخل الدفاتر ما في السجل (الذي تحرسه قواعد الخادم)، ويُعلَّم «المستند مختلف» للمراجعة. والقيد المرحّل أو الفاتورة المحذوفة من المستند مع بقاء سجلها تُستعاد وتُعلَّم «مستعاد».\nالإيقاف فوري ويعيد السلوك السابق.')) return; }
+    else if (!window.confirm('إيقاف «السجل المحمي مصدر الحقيقة»؟ يعود المعروض إلى المستند مع العلامات فقط.')) return;
+    const ok = await commitOrg(o => ({ ...o, finRecords: { ...(o.finRecords || {}), truth: !truth, ...(truth ? { truthOffAt: nowISO() } : { truthSince: nowISO() }) } }),
+      { actionType: 'settings', targetType: 'system_settings', targetId: 'finRecords', title: truth ? 'أوقف «السجل المحمي مصدر الحقيقة»' : 'جعل السجل المحمي مصدر الحقيقة للقيود والفواتير والسندات' });
+    if (ok) say(truth ? 'عاد المعروض إلى المستندات مع العلامات' : 'أصبح السجل المحمي مصدر الحقيقة ✓');
+  };
   const vs = finViewStats();
   const st = fjState();
   const row = (j, why) => <div key={j.id} className="me-row"><span className="me-a"><b>{(j.title || j.id) + ' — ' + (j.date || '')}</b><small>{why}</small></span></div>;
   return (
     <div className="card" data-fjrec>
       <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />القيود والفواتير والسندات سجلات مستقلة (حماية على مستوى الخادم)</div>
-        <span className={'badge ' + (on && reading ? 'b-mint' : on ? 'b-sky' : 'b-dim')} data-fj-state>{on && reading ? 'المصدر: السجلات المحمية' : on ? 'النسخ مفعّل' : 'غير مفعّل'}</span></div>
+        <span className={'badge ' + (on && reading ? 'b-mint' : on ? 'b-sky' : 'b-dim')} data-fj-state>{on && reading ? (finTruthOn(org) ? 'مصدر الحقيقة: السجلات المحمية' : 'المصدر: السجلات المحمية') : on ? 'النسخ مفعّل' : 'غير مفعّل'}</span></div>
       <div style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 8 }}>
         كل قيد يدوي وفاتورة وسند يُنسخ إلى سجل مستقل يفرض الخادم قواعده: <b>لا مستند جديد في فترة مقفلة، ولا يعتمد المحاسب قيده، ولا يتغير محتوى مستند بعد إنشائه (السداد وحده يتغير)، ولا يُحذف قيد معتمد ولا فاتورة مبيعات ولا سند</b>.
         تبقى القيود الحالية مصدر الحفظ، والمطابقة تكشف الناقص والمختلف والزائد. القيود القديمة تُرحَّل عبر «نافذة الترحيل» المؤقتة (6 ساعات، للمدير فقط)، وبعد مطابقة نظيفة يمكن تحويل القراءة إلى السجلات (الحفظ لا يتغير).
@@ -2022,6 +2036,7 @@ export function JournalRecordsCard({ org, ops: opsShown, commitOrg, say, isAdm }
         <button className="btn sm" disabled={!!busy} onClick={check} data-fjcheck><RefreshCw size={13} />{busy === 'check' ? 'جارٍ المطابقة…' : 'مطابقة'}</button>
         {isAdm && on && <button className={'btn sm' + (reading ? ' gh' : ' pri')} disabled={!!busy || (!reading && !gate.ok)} onClick={toggleRead} data-fjread
           title={!reading && !gate.ok ? gate.why : ''}>{reading ? 'إعادة القراءة إلى المستندات' : 'القراءة من السجلات المحمية'}</button>}
+        {isAdm && on && reading && <button className={'btn sm' + (truth ? ' gh' : ' pri')} disabled={!!busy} onClick={toggleTruth} data-fjtruth>{truth ? 'إيقاف «السجل مصدر الحقيقة»' : 'السجل المحمي مصدر الحقيقة'}</button>}
       </div>
       {isAdm && on && !reading && rep && !gate.ok && <div style={{ fontSize: 12, marginTop: 6, color: 'var(--dim)' }} data-fjgate>القراءة من السجلات المحمية متاحة بعد مطابقة نظيفة — {gate.why}</div>}
       {on && reading && vs.at > 0 && <div style={{ fontSize: 12, marginTop: 8, lineHeight: 1.9 }} data-fjview>

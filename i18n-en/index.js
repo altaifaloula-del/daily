@@ -199,6 +199,8 @@ import * as entTpl from './b365-ent-template.js';   // v56.365 قالب منشأ
 parts.push(entTpl);
 import * as entReady from './b366-ent-ready.js';   // v56.366 جاهزية المنشأة (b366)
 parts.push(entReady);
+import * as finTruth from './b372-fin-truth.js';   // v56.372 السجل المحمي مصدر الحقيقة (b372)
+parts.push(finTruth);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;
