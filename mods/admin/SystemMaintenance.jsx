@@ -1454,8 +1454,6 @@ export function PosRecordsCard({ org, ops, commitOrg, say, isAdm }) {
         {vs.unrec > 0 && <> · <span style={{ color: 'var(--amber)' }}><b>{vs.unrec}</b> بلا سجل (تُعرض من المستند)</span></>}
         {vs.extra > 0 && <> · <span style={{ color: 'var(--amber)' }}><b>{vs.extra}</b> سجل بلا فاتورة في المستند (للمراجعة)</span></>}
         {vs.statusDiff > 0 && <> · <span style={{ color: 'var(--rose)' }}><b>{vs.statusDiff}</b> حالة إلغاء مختلفة (للمراجعة)</span></>}
-        {vs.fromTruth > 0 && <> · <span style={{ color: 'var(--rose)' }} data-fjtruth-n><b>{vs.fromTruth}</b> مستند مختلف عن سجله (المعروض السجل المحمي — للمراجعة)</span></>}
-        {vs.restored > 0 && <> · <span style={{ color: 'var(--rose)' }} data-fjrestored-n><b>{vs.restored}</b> مستعاد من السجل بعد حذفه من المستند (للمراجعة)</span></>}
         {vs.reads != null && <span style={{ color: 'var(--dim)' }}> · آخر مزامنة ≈ <span className="num">{vs.reads}</span> قراءة</span>}
       </div>}
       {on && reading && <P3Review rows={vs.review} />}
@@ -2003,7 +2001,7 @@ export function JournalRecordsCard({ org, ops: opsShown, commitOrg, say, isAdm }
     if (!reading && !gate.ok) return say(gate.why, 'no');
     if (!reading) { const g = finReadGate(await check()); if (!g.ok) return say('أُعيدت المطابقة قبل التفعيل ولم تعد نظيفة — ' + g.why, 'no'); }   // قرار المجلس: مطابقة حديثة لحظة التفعيل
     if (!reading && !window.confirm('تحويل قراءة القيود اليدوية والفواتير والسندات إلى السجلات المحمية؟\nتُقابَل المستندات بسجلاتها: المعروض المستند (محتوى وسدادًا) وحالة القيد من السجل، وأي اختلاف يُعلَّم ويُعرض للمراجعة؛ ما بلا سجل يبقى ظاهرًا بعلامة، والسجل بلا مستند لا يدخل الدفاتر (قائمة مراجعة)، والملغى بقرار المالك لا يُعرض. تتطلب التحقق الثنائي (MFA). الحفظ لا يتغير (المستندات ثم النسخ)، والإيقاف متاح في أي وقت.')) return;
-    const ok = await commitOrg(o => ({ ...o, finRecords: { ...(o.finRecords || {}), read: !reading, ...(reading ? { readOffAt: nowISO() } : { readSince: nowISO() }) } }),
+    const ok = await commitOrg(o => ({ ...o, finRecords: { ...(o.finRecords || {}), read: !reading, ...(reading ? { readOffAt: nowISO(), truth: false } : { readSince: nowISO() }) } }),   // v56.372: إيقاف القراءة يوقف «مصدر الحقيقة» أيضًا
       { actionType: 'settings', targetType: 'system_settings', targetId: 'finRecords', title: reading ? 'أعاد قراءة القيود والفواتير والسندات إلى المستندات' : 'حوّل قراءة القيود والفواتير والسندات إلى السجلات المحمية' });
     if (ok) say(reading ? 'عادت القراءة إلى المستندات' : 'أصبحت السجلات المحمية مصدر القيود والفواتير والسندات ✓');
   };
@@ -2043,10 +2041,13 @@ export function JournalRecordsCard({ org, ops: opsShown, commitOrg, say, isAdm }
         يُعرض الآن <b>{vs.fromRec}</b> مستندًا من السجلات المحمية
         {vs.fixed > 0 && <> · <span style={{ color: 'var(--rose)' }}><b>{vs.fixed}</b> حالة قيد من السجل تختلف عن المستند</span></>}
         {vs.progDiff > 0 && <> · <span style={{ color: 'var(--rose)' }}><b>{vs.progDiff}</b> سداد يختلف عن السجل (المعروض المستند — للمراجعة)</span></>}
-        {vs.contentDiff > 0 && <> · <span style={{ color: 'var(--rose)' }}><b>{vs.contentDiff}</b> محتوى يختلف عن السجل (المعروض المستند — للمراجعة)</span></>}
+        {vs.contentDiff > 0 && <> · <span style={{ color: 'var(--rose)' }}><b>{vs.contentDiff}</b> {truth ? 'محتوى يختلف عن السجل (للمراجعة)' : 'محتوى يختلف عن السجل (المعروض المستند — للمراجعة)'}</span></>}
+        {truth && vs.fromTruth > 0 && <> · <span style={{ color: 'var(--rose)' }} data-fjtruth-n><b>{vs.fromTruth}</b> منها يُعرض من السجل المحمي بدل المستند</span></>}
+        {truth && vs.reclassKeep > 0 && <> · <span style={{ color: 'var(--amber)' }} data-fjreclass-n><b>{vs.reclassKeep}</b> منها إعادة تصنيف موثّقة (يُعرض المستند)</span></>}
         {vs.statusDiff > 0 && <> · <span style={{ color: 'var(--rose)' }}><b>{vs.statusDiff}</b> حالة قيد تختلف (المعروض حالة السجل — للمراجعة)</span></>}
         {vs.unrec > 0 && <> · <span style={{ color: 'var(--amber)' }}><b>{vs.unrec}</b> بلا سجل (يُعرض من المستند)</span></>}
-        {vs.extra > 0 && <> · <span style={{ color: 'var(--amber)' }}><b>{vs.extra}</b> سجل بلا مستند (للمراجعة — خارج الدفاتر)</span></>}
+        {vs.extra > 0 && <> · <span style={{ color: 'var(--amber)' }}><b>{vs.extra}</b> {truth ? 'سجل بلا مستند (للمراجعة)' : 'سجل بلا مستند (للمراجعة — خارج الدفاتر)'}</span></>}
+        {truth && vs.restored > 0 && <> · <span style={{ color: 'var(--rose)' }} data-fjrestored-n><b>{vs.restored}</b> منها مستعاد إلى الدفاتر من السجل المحمي</span></>}
         {vs.voided > 0 && <> · <span style={{ color: 'var(--dim)' }}><b>{vs.voided}</b> ملغى بقرار المالك (لا يُعرض)</span></>}
         {vs.badDigest > 0 && <> · <span style={{ color: 'var(--rose)' }}><b>{vs.badDigest}</b> نصه لا يطابق بصمته (المعروض المستند — للمراجعة)</span></>}
         {vs.reads != null && <span style={{ color: 'var(--dim)' }}> · آخر مزامنة ≈ <span className="num">{vs.reads}</span> قراءة</span>}

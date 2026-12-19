@@ -13939,5 +13939,9 @@ test('v56.372 السجل المحمي مصدر الحقيقة: الزر يظهر
   await card.scrollIntoViewIfNeeded(); await p.waitForTimeout(200); await p375Shot(card, 'journal-records-truth-desktop-1440-ar');
   await tb.click(); await p.waitForTimeout(400);
   assert.equal(await p.evaluate(() => window.curOrg.finRecords.truth), false, 'الإيقاف فوري');
+  // المراجعة المستقلة: إيقاف القراءة يوقف «مصدر الحقيقة» أيضًا فلا يعود وحده عند إعادة القراءة
+  await tb.click(); await p.waitForTimeout(500); assert.equal(await p.evaluate(() => window.curOrg.finRecords.truth), true);
+  await card.locator('[data-fjread]').click(); await p.waitForTimeout(500);
+  assert.deepEqual(await p.evaluate(() => [window.curOrg.finRecords.read, window.curOrg.finRecords.truth]), [false, false]);
   assert.deepEqual(errs, []); await ctx.close();
 });

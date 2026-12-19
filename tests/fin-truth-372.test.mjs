@@ -72,17 +72,47 @@ test('تعديل مباشر على المستند المركزي (تجاوز ا�
 
 test('حذف مباشر من المستند: القيد المرحّل والفاتورة يُستعادان من السجل، والقيد المعلّق لا يُستعاد، والملغى بقرار المالك لا يُعرض', () => {
   const raw = raw0(), R = recsOf(raw);
-  const del = clone(raw); del.journalManual = []; del.salesInvoices = []; del.invoices = del.invoices.filter(x => x.id !== 'i2');
+  const del = clone(raw); del.journalManual = []; del.salesInvoices = []; del.invoices = [];
   const b = E.p3ReadOps(TRUTH(org0()), del, R, null, DAY);
   assert.deepEqual(b.ops.journalManual.map(x => [x.id, !!x._fjRestored]), [['j1', true]], 'المرحّل فقط');
   assert.deepEqual(b.ops.salesInvoices.map(x => [x.id, !!x._fdRestored]), [['si1', true]]);
-  assert.ok(b.ops.invoices.some(x => x.id === 'i2' && x._fdRestored));
+  assert.deepEqual(b.ops.invoices.map(x => [x.id, !!x._fdRestored]), [['i1', true]], 'المسددة تُستعاد (الخادم يرفض حذفها)، وغير المسددة حذفها مشروع فلا تُستعاد');
+  assert.equal(b.view.fin.pi.extra, 2, 'وتبقى الاثنتان في قائمة المراجعة');
   const a = E.p3ReadOps(READ(org0()), del, R, null, DAY); assert.equal(a.ops.journalManual.length, 0, 'بلا المفتاح: خارج الدفاتر كما كان');
-  const v = E.p3ReadOps({ ...TRUTH(org0()), fdVoided: [{ key: 'pi_i2' }] }, del, R, null, DAY);
-  assert.ok(!v.ops.invoices.some(x => x.id === 'i2'), 'الملغى بقرار المالك لا يُستعاد');
+  const v = E.p3ReadOps({ ...TRUTH(org0()), fdVoided: [{ key: 'pi_i1' }] }, del, R, null, DAY);
+  assert.ok(!v.ops.invoices.some(x => x.id === 'i1'), 'الملغى بقرار المالك لا يُستعاد');
+  const R2 = clone(R); R2.journal[0].digest = 'x'; R2.docs.find(r => r.id === 'si_si1').digest = 'x';
+  const d = E.p3ReadOps(TRUTH(org0()), del, R2, null, DAY);
+  assert.equal(d.ops.journalManual.length, 0, 'بصمة لا تطابق ⇒ لا استعادة'); assert.equal(d.ops.salesInvoices.length, 0);
 });
 
 test('العلامات الجديدة لا تُحفظ (p3Unflag)', () => {
   const L = [{ id: 'a', _fjDocDiff: true, _fjRestored: true, _fdDocDiff: true, _fdRestored: true, x: 1 }];
   assert.deepEqual(E.p3Unflag(L), [{ id: 'a', x: 1 }]);
+});
+
+test('مراجعة مستقلة: إعادة التصنيف الموثّقة تبقى من المستند، والسداد من المستند دائمًا', () => {
+  const raw = raw0(); raw.invoices[1].expLines = [{ accCode: '5901', amount: 200 }];
+  const R = recsOf(raw);
+  const rc = clone(raw); rc.invoices[1].expLines = [{ accCode: '5902', amount: 200 }]; rc.invoices[1].reclass = [{ from: '5901', to: '5902', at: 't', by: 'm', via: 'claude' }];
+  assert.equal(E.fdReclassOk('pi', R.docs.find(r => r.id === 'pi_i2').data, rc.invoices[1]), true);
+  const b = E.p3ReadOps(TRUTH(org0()), rc, R, null, DAY);
+  assert.equal(b.ops.invoices[1].expLines[0].accCode, '5902', 'التصنيف من المستند'); assert.ok(!b.ops.invoices[1]._fdDocDiff);
+  assert.equal(b.view.fin.pi.reclassKeep, 1);
+  const bad = clone(rc); bad.invoices[1].amount = 23;   // تصنيف + تغيير مبلغ ⇒ ليس تصنيفًا فقط
+  assert.equal(E.fdReclassOk('pi', R.docs.find(r => r.id === 'pi_i2').data, bad.invoices[1]), false);
+  const nochain = clone(rc); nochain.invoices[1].reclass = [{ from: '5100', to: '5902' }];
+  assert.equal(E.fdReclassOk('pi', R.docs.find(r => r.id === 'pi_i2').data, nochain.invoices[1]), false, 'السلسلة لا تبدأ من حساب السجل');
+  // دفعة جديدة لم تُنسخ بعد + تعديل مبلغ: المبلغ من السجل والسداد من المستند
+  const pay = clone(raw); pay.invoices[1].amount = 23; pay.invoices[1].paidAmount = 100; pay.invoices[1].payments = [{ id: 'p9', date: '2026-11-21', amount: 100, fund: '1101' }];
+  const c = E.p3ReadOps(TRUTH(org0()), pay, R, null, DAY);
+  assert.equal(c.ops.invoices[1].amount, 230); assert.equal(c.ops.invoices[1].paidAmount, 100); assert.equal(c.ops.invoices[1].payments.length, 1);
+});
+
+test('مراجعة مستقلة: التعديل على مستعاد يُرفض (p3RestoredTouch)، وغيره يمر', () => {
+  const ops = { invoices: [{ id: 'a', amount: 1 }, { id: 'b', amount: 2, _fdRestored: true }], journalManual: [] };
+  assert.equal(E.p3RestoredTouch(ops, d => ({ ...d, invoices: d.invoices.map(x => x.id === 'b' ? { ...x, paidAmount: 2 } : x) })), true);
+  assert.equal(E.p3RestoredTouch(ops, d => ({ ...d, invoices: d.invoices.filter(x => x.id !== 'b') })), true);
+  assert.equal(E.p3RestoredTouch(ops, d => ({ ...d, invoices: d.invoices.map(x => x.id === 'a' ? { ...x, amount: 5 } : x) })), false);
+  assert.equal(E.p3RestoredTouch({ invoices: [{ id: 'a' }] }, () => { throw new Error('x'); }), false, 'لا مستعاد ⇒ لا تجربة');
 });

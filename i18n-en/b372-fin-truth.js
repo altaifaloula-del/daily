@@ -11,5 +11,11 @@ const EN_ = {
   "مصدر الحقيقة: السجلات المحمية": "Source of truth: protected records",
   "إيقاف «السجل مصدر الحقيقة»": "Turn off “record is the source of truth”",
   "السجل المحمي مصدر الحقيقة": "Protected record is the source of truth",
+  "منها يُعرض من السجل المحمي بدل المستند": "of which shown from the protected record instead of the document",
+  "منها إعادة تصنيف موثّقة (يُعرض المستند)": "of which documented reclassification (document shown)",
+  "منها مستعاد إلى الدفاتر من السجل المحمي": "of which restored to the books from the protected record",
+  "محتوى يختلف عن السجل (للمراجعة)": "content differs from the record (for review)",
+  "سجل بلا مستند (للمراجعة)": "record without a document (for review)",
+  "هذا المستند مستعاد من السجل المحمي للعرض والتقارير فقط (حُذف من المستند). لا يُعدَّل ولا يُسدَّد ولا يُحذف — راجعه من «صيانة النظام ← حماية السجلات».": "This document is restored from the protected record for display and reports only (it was deleted from the document). It cannot be edited, paid or deleted — review it in “System maintenance → Record protection”.",
 };
 export default EN_;
