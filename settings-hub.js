@@ -86,3 +86,15 @@ export function apsSummary(items, org) {
   let on = 0, changed = 0; (items || []).forEach(it => { if (apsCurOf(it, org) === true) on++; if (apsChanged(it, org)) changed++; });
   return { total: (items || []).length, on, changed };
 }
+
+/* v56.370 — النموذج «1» (اختيار المالك 2026-12-19): لوحة إعدادات التطبيق بقائمة أقسام جانبية بدل التبويبات الأفقية،
+   وعلى الجوال قائمة الأقسام ثم صفحة القسم بزر رجوع. عرض وتنظيم فقط — البنود نفسها بمكوّناتها ووسوم تدقيقها.
+   يعمل حين يكون تصميم الإعدادات الجديد (setHub) مُفعّلًا؛ org.uiCfg.apsNav=false يعيد تبويبات النموذج «ب». */
+export const navOn = (org) => shOn(org) && !(org && org.uiCfg && typeof org.uiCfg === 'object' && org.uiCfg.apsNav === false);
+export const navSet = (org, on) => {
+  const u = (org && org.uiCfg && typeof org.uiCfg === 'object') ? org.uiCfg : {};
+  const n = { ...u }; if (on) delete n.apsNav; else n.apsNav = false;
+  return { ...org, uiCfg: n };
+};
+/** أقسام لها عنوان فرعي في القائمة الجانبية: بنود مسجّلة في التطبيق ومقترح نقلها (تبقى تعمل كما هي حتى يقرر المالك) */
+export const APS_NAV_MOVE = new Set(['general:hrx']);

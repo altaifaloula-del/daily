@@ -191,6 +191,8 @@ import * as operationsReview from './b360-operations.js';
 parts.push(operationsReview);
 import * as P362 from './b362-settings-hub.js';   // v56.362 شاشات الإعدادات بالنموذج «ب»
 parts.push(P362);
+import * as P370 from './b370-settings-nav.js';   // v56.370 إعدادات التطبيق بالنموذج «1»
+parts.push(P370);
 import * as bizAct from './b363-biz-act.js';   // v56.363 نشاط لكل فرع (b363)
 parts.push(bizAct);
 import * as entGroup from './b364-ent-group.js';   // v56.364 مجموعة المنشآت (b364)
