@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { GoogleAuth } from 'google-auth-library';
-import { decodeFields, assemble, composeLogical, encrypt, decrypt } from './backup-lib.mjs';
+import { decodeFields, typeHints, assemble, composeLogical, encrypt, decrypt } from './backup-lib.mjs';
 import { buildEngine } from '../tests/build-engine.mjs';
 
 const pid = process.env.PROJECT_ID, pass = process.env.BACKUP_KEY, outDir = process.env.OUT_DIR || 'backup';
@@ -18,12 +18,13 @@ const fail = (e, what) => { const st = e?.response?.status; console.error('::err
   if (st === 403) console.error('امنح حساب الخدمة دور «Cloud Datastore Viewer» (قراءة فقط) من Google Cloud ← IAM.'); process.exit(1); };
 
 const cols = (await client.request({ url: root + ':listCollectionIds', method: 'POST', data: { pageSize: 300 } }).catch(e => fail(e, 'تعذّرت قراءة المجموعات'))).data.collectionIds || [];
-const all = {};
+const all = {}, types = {};   // v56.375: types = مسارات الطوابع الزمنية وما شابهها في المجموعات الخام (أعداد صغيرة، بلا بيانات)
 for (const c of cols) {
   all[c] = {}; let token = '';
   do {
     const r = await client.request({ url: root + '/' + encodeURIComponent(c) + '?pageSize=300' + (token ? '&pageToken=' + encodeURIComponent(token) : '') }).catch(e => fail(e, 'تعذّرت قراءة ' + c));
-    (r.data.documents || []).forEach(d => { all[c][d.name.split('/').pop()] = decodeFields(d.fields || {}); });
+    (r.data.documents || []).forEach(d => { const id = d.name.split('/').pop(); all[c][id] = decodeFields(d.fields || {});
+      if (c !== 'platform') { const h = typeHints(d.fields || {}); if (Object.keys(h).length) ((types[c] = types[c] || {})[id] = h); } });   // v56.375: أنواع للاستعادة
     token = r.data.nextPageToken || '';
   } while (token);
 }
@@ -37,7 +38,7 @@ if (!V.balanced) { console.error('::error::الدفاتر في النسخة غي
 
 const day = new Date().toISOString().slice(0, 10);
 const { platform: _p, ...others } = all;   // الأجزاء الخام مجمّعة في platform (لا تكرار للحجم)
-const payload = Buffer.from(JSON.stringify({ logical, platform: A.values, raw: others }), 'utf8');
+const payload = Buffer.from(JSON.stringify({ logical, platform: A.values, raw: others, rawTypes: types }), 'utf8');   // v56.375: rawTypes إضافي — النسخ القديمة بدونه تُقرأ كما هي
 const enc = encrypt(payload, pass);
 if (decrypt(enc, pass).length !== payload.length) { console.error('::error::تعذّر التحقق من فك التشفير'); process.exit(1); }
 fs.mkdirSync(outDir, { recursive: true });

@@ -76,16 +76,16 @@ export function standbyGuard({ standby, prod, tenants = [], saProject, confirm, 
   return '';
 }
 /** قائمة الكتابة: مستندات المنصة المفككة + المجموعات الخام (السجلات المحمية وسجل التدقيق…) بلا مجموعة platform الخام */
-export function standbyWrites(platformDocs, raw) {
+export function standbyWrites(platformDocs, raw, rawTypes) {
   const out = [];
   Object.entries(platformDocs || {}).forEach(([id, d]) => out.push({ col: 'platform', id, data: d }));
-  Object.entries(raw || {}).forEach(([col, m]) => { if (col === 'platform') return; Object.entries(m || {}).forEach(([id, d]) => out.push({ col, id, data: d })); });
+  Object.entries(raw || {}).forEach(([col, m]) => { if (col === 'platform') return; Object.entries(m || {}).forEach(([id, d]) => out.push({ col, id, data: d, types: ((rawTypes || {})[col] || {})[id] || null })); });
   return out;
 }
 /** دفعات commit: ≤ 400 كتابة و≤ 8MB تقريبًا لكل طلب (حد الطلب 10MiB) */
 export function standbyBatches(writes, maxN = 400, maxBytes = 8000000) {
   const B = []; let cur = [], bytes = 0;
-  for (const w of writes || []) { const n = Buffer.byteLength(JSON.stringify(w.data), 'utf8') + 200;
+  for (const w of writes || []) { const n = fsDocBytes(w.data) * 2 + 300;   // ×2: ترميز REST (أسماء الأنواع) أكبر من التخزين
     if (cur.length && (cur.length >= maxN || bytes + n > maxBytes)) { B.push(cur); cur = []; bytes = 0; }
     cur.push(w); bytes += n; }
   if (cur.length) B.push(cur);
@@ -94,3 +94,22 @@ export function standbyBatches(writes, maxN = 400, maxBytes = 8000000) {
 /** ترميز قيمة JS بصيغة حقول Firestore REST (منقول من restore-drill ليستعمله السكربتان) */
 export const fsEncode = (v) => v === null || v === undefined ? { nullValue: null } : typeof v === 'boolean' ? { booleanValue: v } : typeof v === 'number' ? (Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v })
   : typeof v === 'string' ? { stringValue: v } : Array.isArray(v) ? { arrayValue: { values: v.map(fsEncode) } } : { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fsEncode(x)])) } };
+/** v56.375 (مراجعة): ترميز بنوع الحقل الأصلي حسب typeHints (النسخ القديمة بلا أنواع ⇒ fsEncode العادي) */
+export function fsEncodeTyped(v, hints, p = []) {
+  const t = hints && hints[JSON.stringify(p)];
+  if (t === 't' && typeof v === 'string') return { timestampValue: v };
+  if (t === 'r' && typeof v === 'string') return { referenceValue: v };
+  if (t === 'b' && typeof v === 'string') return { bytesValue: v };
+  if (t === 'g' && v && typeof v === 'object') return { geoPointValue: v };
+  if (Array.isArray(v)) return { arrayValue: { values: v.map((x, i) => fsEncodeTyped(x, hints, [...p, i])) } };
+  if (v && typeof v === 'object') return { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fsEncodeTyped(x, hints, [...p, k])])) } };
+  return fsEncode(v);
+}
+/** حجم المستند كما يخزّنه Firestore تقريبًا (لا JSON.stringify الذي يضاعف علامات التنصيص المهربة): نصوص بالبايت + أسماء الحقول + 8 للأعداد */
+export function fsDocBytes(v) {
+  if (v === null || v === undefined || typeof v === 'boolean') return 1;
+  if (typeof v === 'number') return 8;
+  if (typeof v === 'string') return Buffer.byteLength(v, 'utf8') + 1;
+  if (Array.isArray(v)) return v.reduce((a, x) => a + fsDocBytes(x), 0);
+  return Object.entries(v).reduce((a, [k, x]) => a + Buffer.byteLength(k, 'utf8') + 1 + fsDocBytes(x), 0);
+}

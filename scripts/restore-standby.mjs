@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { GoogleAuth } from 'google-auth-library';
 import { decrypt, assemble, composeLogical, decodeFields } from './backup-lib.mjs';
-import { disassemble, fingerprint, diffPrints, reconcileProtected, standbyGuard, standbyWrites, standbyBatches, fsEncode } from './restore-lib.mjs';
+import { disassemble, fingerprint, diffPrints, reconcileProtected, standbyGuard, standbyWrites, standbyBatches, fsEncodeTyped, fsDocBytes } from './restore-lib.mjs';
 import { buildEngine } from '../tests/build-engine.mjs';
 
 const env = process.env, apply = env.APPLY === '1';
@@ -38,10 +38,11 @@ step('مطابقة السجلات المحمية: ' + (Object.values(P).every(r 
 // 3) الخطة
 const before = fingerprint(pl.logical);
 const docs = disassemble(pl.platform || {});
-const writes = standbyWrites(docs, pl.raw || {}), batches = standbyBatches(writes);
-const big = writes.filter(w => Buffer.byteLength(JSON.stringify(w.data), 'utf8') > 1000000);
+const writes = standbyWrites(docs, pl.raw || {}, pl.rawTypes), batches = standbyBatches(writes);
+const big = writes.filter(w => fsDocBytes(w.data) > 1040000);   // حد المستند 1,048,576 بايت
 if (big.length) fail('مستندات أكبر من حد Firestore: ' + big.map(w => w.col + '/' + w.id).join('، '));
 const byCol = {}; writes.forEach(w => { byCol[w.col] = (byCol[w.col] || 0) + 1; });
+if (!pl.rawTypes) step('تنبيه: نسخة أقدم من v56.375 بلا أنواع الحقول — الطوابع الزمنية في السجلات الخام (مثل at) تُستعاد نصًا');
 step('خطة الكتابة: ' + writes.length + ' مستند في ' + batches.length + ' دفعة — ' + Object.entries(byCol).map(([k, n]) => k + ' ' + n).join(' · '));
 
 const summary = { at: new Date().toISOString(), project: pid, mode: apply ? 'apply' : 'dry-run', counts: V.counts, protected: P, docs: writes.length, batches: batches.length, collections: byCol, steps: log };
@@ -55,7 +56,7 @@ if (apply) {
   const tw = Date.now(); let n = 0;
   for (const B of batches) {
     await req({ url: `https://firestore.googleapis.com/v1/${db}/documents:commit`, method: 'POST', what: 'الكتابة',
-      data: { writes: B.map(w => ({ update: { name: `${db}/documents/${w.col}/${w.id}`, fields: fsEncode(w.data).mapValue.fields } })) } });
+      data: { writes: B.map(w => ({ update: { name: `${db}/documents/${w.col}/${w.id}`, fields: fsEncodeTyped(w.data, w.types).mapValue.fields }, currentDocument: { exists: false } })) } });   // لا كتابة فوق مستند قائم
     n += B.length; if (n % 2000 < B.length) console.log('  … ' + n + '/' + writes.length);
   }
   step('الكتابة: ' + n + ' مستند خلال ' + Math.round((Date.now() - tw) / 1000) + ' ث');
@@ -67,6 +68,12 @@ if (apply) {
   const L2 = composeLogical(A.values), d = diffPrints(before, fingerprint(L2)); if (d.length) fail('البيانات بعد الاستعادة تختلف عن النسخة: ' + d.join('، '));
   const V2 = E.verifyBackup(L2); if (!V2.ok || !V2.balanced || JSON.stringify(V2.counts) !== JSON.stringify(V.counts)) fail('أرقام المحرك بعد الاستعادة تختلف');
   step('المطابقة بعد الاستعادة: متطابقة بصمةً ببصمة، والأعداد والتوازن كما هي');
+  // المجموعات الخام (السجلات المحمية وسجل التدقيق…): العدد في كل مجموعة كما في النسخة
+  const cnt = async (col) => { let n = 0, t = ''; do { const r = await req({ url: root + '/' + encodeURIComponent(col) + '?pageSize=300&mask.fieldPaths=__name__' + (t ? '&pageToken=' + encodeURIComponent(t) : ''), what: 'عدّ ' + col });
+    n += (r.data.documents || []).length; t = r.data.nextPageToken || ''; } while (t); return n; };
+  const miss = []; for (const [col, k] of Object.entries(byCol)) { if (col === 'platform') continue; const n = await cnt(col); if (n !== k) miss.push(col + ' ' + n + '/' + k); }
+  if (miss.length) fail('عدد المستندات بعد الاستعادة لا يطابق: ' + miss.join('، '));
+  step('المجموعات الخام: ' + Object.keys(byCol).filter(c => c !== 'platform').length + ' مجموعة بالعدد نفسه');
 }
 summary.seconds = Math.round((Date.now() - t0) / 1000); summary.steps = log;
 fs.writeFileSync(env.OUT || 'restore-standby.json', JSON.stringify(summary, null, 2));

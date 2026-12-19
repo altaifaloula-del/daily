@@ -5,8 +5,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { assemble, composeLogical, encrypt } from '../scripts/backup-lib.mjs';
-import { disassemble, splitUtf8, CHUNK, fingerprint, diffPrints, standbyGuard, standbyWrites, standbyBatches, PROD_DEFAULT } from '../scripts/restore-lib.mjs';
+import { assemble, composeLogical, encrypt, typeHints, decodeFields } from '../scripts/backup-lib.mjs';
+import { disassemble, splitUtf8, CHUNK, fingerprint, diffPrints, standbyGuard, standbyWrites, standbyBatches, PROD_DEFAULT, fsEncodeTyped, fsDocBytes } from '../scripts/restore-lib.mjs';
 import { buildEngine } from './build-engine.mjs';
 
 test('BKP-02: نص عربي كبير يُقطَّع بالبايتات — كل جزء ≤ 900,000 بايت (كان 1,400,012 بايت > حد المستند)، والتجميع يعيده كما هو', () => {
@@ -68,4 +68,29 @@ test('السكربت: تشغيل جاف بلا شبكة ينجح ويكتب مل
   bad({ STANDBY_PROJECT_ID: PROD_DEFAULT, GOOGLE_APPLICATION_CREDENTIALS: path.join(dir, 'sa-prod.json') });
   bad({ APPLY: '1' });   // بلا تأكيد ⇒ رفض قبل أي اتصال
   bad({ PROD_PROJECT_ID: '' });
+});
+
+test('مراجعة: قيمة كبيرة كثيرة علامات التنصيص تُقبل (الحجم بالبايت المخزّن لا JSON المهرّب)، وكل جزء < حد المستند', () => {
+  const v = { rms8_core: { rows: Array.from({ length: 60000 }, (_, i) => ({ "n": 'س' + i, "q": '"' })) } };
+  const D = disassemble(v); const W = standbyWrites(D, {});
+  W.forEach(w => assert.ok(fsDocBytes(w.data) <= 1040000, w.id + ' ' + fsDocBytes(w.data)));
+  assert.ok(W.some(w => Buffer.byteLength(JSON.stringify(w.data), 'utf8') > 1000000), 'الحالة التي كانت تُرفض خطأً');
+});
+
+test('مراجعة: الطوابع الزمنية في السجلات الخام تُستعاد بنوعها (typeHints)، والنسخ القديمة بلا أنواع تبقى نصًا', () => {
+  const fields = { at: { timestampValue: '2026-12-10T06:00:00Z' }, data: { stringValue: '{}' }, m: { mapValue: { fields: { ref: { referenceValue: 'projects/p/databases/(default)/documents/x/y' } } } },
+    arr: { arrayValue: { values: [{ integerValue: '1' }, { timestampValue: '2026-12-11T00:00:00Z' }] } } };
+  const h = typeHints(fields); assert.deepEqual(h, { '["at"]': 't', '["m","ref"]': 'r', '["arr",1]': 't' });
+  const d = decodeFields(fields), e = fsEncodeTyped(d, h).mapValue.fields;
+  assert.deepEqual(e.at, { timestampValue: '2026-12-10T06:00:00Z' }); assert.deepEqual(e.m.mapValue.fields.ref, fields.m.mapValue.fields.ref);
+  assert.deepEqual(e.arr.arrayValue.values[1], { timestampValue: '2026-12-11T00:00:00Z' }); assert.deepEqual(e.data, { stringValue: '{}' });
+  assert.deepEqual(fsEncodeTyped(d, null).mapValue.fields.at, { stringValue: '2026-12-10T06:00:00Z' });
+  const W = standbyWrites({}, { fin_journal: { j1: d } }, { fin_journal: { j1: h } }); assert.deepEqual(W[0].types, h);
+});
+
+test('سير العمل: يدوي فقط، المدخلات عبر env، القواعد بعد الاستعادة وبإصدار ثابت، ولا كتابة فوق مستند قائم', () => {
+  const y = fs.readFileSync('.github/workflows/restore-standby.yml', 'utf8'), sc = fs.readFileSync('scripts/restore-standby.mjs', 'utf8');
+  assert.ok(!/schedule:/.test(y)); assert.ok(!/run:[^\n]*\$\{\{\s*inputs\./.test(y), 'لا مدخلات داخل أوامر الصدفة مباشرة');
+  assert.ok(y.indexOf('الاستعادة والمطابقة') < y.indexOf('نشر القواعد والفهارس على المشروع الاحتياطي'));
+  assert.match(y, /firebase-tools@13\.35\.1/); assert.match(sc, /currentDocument: \{ exists: false \}/);
 });
