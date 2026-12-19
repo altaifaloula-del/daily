@@ -13,6 +13,9 @@ export const entReadyOn = (org) => grpOn(org) && !!(org && org.entReady && org.e
 export const READY_AREAS = Object.freeze({ id: 'هوية المنشأة', tax: 'الضريبة والفوترة', gosi: 'التأمينات الاجتماعية', wps: 'حماية الأجور', pay: 'الرواتب' });
 
 const s = (v) => String(v == null ? '' : v).trim();
+/** آيبان سعودي: SA و22 رقمًا ورقم تحقق ISO 13616 (mod 97) */
+export const ibanSaOk = (v) => { const n = s(v).replace(/\s/g, '').toUpperCase(); if (!/^SA\d{22}$/.test(n)) return false;
+  const r = n.slice(4) + n.slice(0, 4); let m = 0; for (const ch of r) { const d = /[A-Z]/.test(ch) ? String(ch.charCodeAt(0) - 55) : ch; for (const x of d) m = (m * 10 + Number(x)) % 97; } return m === 1; };
 const isActive = (e) => !!e && e.isActive !== false && e.status !== 'terminated';
 
 /**
@@ -89,6 +92,12 @@ export function entReadiness(org, ops, opts = {}) {
     if (need(['iban', 'id'])) { const w1 = cntP(e => !s(e.iban) || !(s(e.idNumber) || s(e.iqamaNo) || s(e.nationalId)));
       if (w1) add({ id: 'W1', area: 'wps', st: 'bad', n: w1, title: 'موظفون بلا آيبان أو بلا رقم هوية', detail: 'ملف حماية الأجور يخرج بخانات فارغة', fix: 'الرواتب ← تعديل الراتب' }); }
     else hidden('W1', 'wps', 'الآيبان ورقم الهوية', ['iban', 'id']);
+  }
+  // ٤) بيانات المنشأة لملف «مدد» والبنك (v56.367، طلب المالك «اجعل هذه الأمور ضمن الجاهزية») — تُفحص متى وُجد موظفون نشطون
+  if (emps.length) {
+    if (!s(c.gosiEstNo)) add({ id: 'E1', area: 'gosi', st: 'warn', title: 'رقم المنشأة في التأمينات الاجتماعية فارغ', detail: 'يُطلب خارج النظام عند التعامل مع التأمينات و«مدد»، والنظام لا يضعه في ملفاته بعد', fix: 'الإدارة ← بيانات الشركة' });
+    if (!s(c.molEstNo)) add({ id: 'E2', area: 'wps', st: 'warn', title: 'رقم المنشأة في وزارة الموارد البشرية فارغ', detail: 'يُطلب خارج النظام عند رفع الرواتب في «مدد»، والنظام لا يضعه في ملفاته بعد', fix: 'الإدارة ← بيانات الشركة' });
+    if (!ibanSaOk(c.iban)) add({ id: 'E3', area: 'wps', st: 'warn', title: s(c.iban) ? 'آيبان المنشأة غير صالح' : 'آيبان المنشأة فارغ', detail: 'حساب صرف الرواتب، يُطلب عند رفعها في «مدد» أو البنك خارج النظام، والنظام لا يضعه في ملفاته بعد', fix: 'الإدارة ← بيانات الشركة' });
   }
   const rank = { bad: 0, warn: 1, hidden: 2 };
   items.sort((a, b) => rank[a.st] - rank[b.st]);
