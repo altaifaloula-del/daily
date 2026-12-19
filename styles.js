@@ -2349,6 +2349,40 @@ table.tb.tb-fp{min-width:520px}
 .shb-hit span{font-size:12.5px;color:var(--dim);flex:none}
 @media(max-width:640px){.aps-dr.aps-v2{width:100vw}.shb-ttl h2{font-size:22px}.shb-grid{grid-template-columns:minmax(0,1fr)}.aps-chips{flex-wrap:nowrap;overflow-x:auto}.aps-chip{flex:none}}
 @media (prefers-reduced-motion:reduce){.aps-v2 .aps-sw input,.aps-v2 .aps-sw input:after{transition:none}}
+/* v56.370 — النموذج «1» (settings-hub.js navOn): قائمة أقسام جانبية + صفحة القسم؛ الجوال: القائمة ثم القسم بزر رجوع — رموز الثيم فقط */
+.aps-dr.aps-v3{width:min(1120px,100vw)}
+.aps-v3 .aps-hd2{padding-bottom:14px}
+.aps-v3b{flex:1;min-height:0;display:flex}
+.aps-nav{flex:0 0 300px;display:flex;flex-direction:column;gap:10px;padding:14px 12px;border-inline-end:1px solid var(--line);overflow-y:auto;overscroll-behavior:contain}
+.aps-nav .aps-q{flex:none}
+.aps-nav .aps-chips{flex-wrap:wrap}
+.aps-nl{display:flex;flex-direction:column;gap:2px}
+.aps-nh{font-size:12.5px;font-weight:700;color:var(--dim);padding:12px 10px 4px}
+.aps-nh-mv{color:var(--txt)}
+.aps-nb{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:0 10px;border:0;border-inline-start:3px solid transparent;border-radius:10px;background:transparent;color:var(--txt);font:inherit;font-size:14px;text-align:start;cursor:pointer}
+.aps-nb:hover{background:var(--ink)}
+.aps-nb[aria-current=page]{background:var(--acc-soft);border-inline-start-color:var(--brass);font-weight:700}
+.aps-nb:focus-visible,.aps-back:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+.aps-nt{flex:1;min-width:0}
+.aps-nc{flex:none;font-size:11.5px;font-weight:700;padding:1px 8px;border-radius:999px;background:var(--acc-soft);color:var(--txt)}
+.aps-ng{flex:none;color:var(--faint);display:none}[dir=ltr] .aps-ng{transform:scaleX(-1)}
+.aps-v3 .aps-main{flex:1;min-width:0;padding:22px 28px 28px}
+.aps-sh{margin:0 0 14px}.aps-sh h3{margin:0 0 8px;font-size:20px;color:var(--txt)}
+.aps-pills{display:flex;flex-wrap:wrap;gap:6px}
+.aps-pill{font-size:12.5px;padding:2px 10px;border-radius:999px;border:1px solid var(--line);color:var(--dim)}
+.aps-pill-c{border-color:transparent;background:var(--acc-soft);color:var(--txt);font-weight:700}
+.aps-mv{margin-top:12px;padding:12px 14px;border-radius:12px;border:1px solid color-mix(in srgb,var(--amber) 45%,transparent);background:color-mix(in srgb,var(--amber) 12%,transparent);font-size:13.5px;color:var(--txt)}
+.aps-back{display:none;align-items:center;gap:4px;min-height:44px;padding:0 6px;margin:-6px 0 6px;border:0;background:transparent;color:var(--acc);font:inherit;font-weight:700;font-size:15px;cursor:pointer}[dir=ltr] .aps-back svg{transform:scaleX(-1)}
+@media(max-width:760px){.aps-v3b{display:block;overflow-y:auto}
+  .aps-nav{border-inline-end:0;overflow:visible;padding:14px 16px}
+  .aps-v3 .aps-main{overflow:visible;padding:16px}
+  .aps-v3b[data-m=list] .aps-main{display:none}
+  .aps-v3b[data-m=sec] .aps-nav{display:none}
+  .aps-v3b[data-m=q] .aps-nl{display:none}
+  .aps-nl{border:1px solid var(--line);border-radius:14px;padding:4px;background:var(--ink2)}
+  .aps-nb{min-height:52px;font-size:15px}.aps-ng{display:block}
+  .aps-back{display:inline-flex}}
+
 /* ═══ v56.203 — شاشة الدخول لهوية «مُتوازن» (الميزان المنقسم): تحت html[data-brand="v2"] فقط (?brand=v2، مُطفأة افتراضيًا) ═══
    لوحة كحلية فيها الشعار ونقطتا التوازن، تفصلها زاوية 45° عن نموذج على الثلجي. حركة: دخول الشعار مرة واحدة فقط وتوقف مع «تقليل الحركة». */
 html[data-brand="v2"]{--mq2-navy:#0B192C;--mq2-petrol:#166977;--mq2-teal:#18A2B0;--mq2-gold:#C69C4E;--mq2-paper:#F4F6F8;--mq2-ink2:#4A5668;--mq2-line:#DCE3EA;--mq2-ph:#5B6675}

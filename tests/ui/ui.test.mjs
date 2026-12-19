@@ -13766,6 +13766,53 @@ test('v56.362 الإعدادات (ب): الجوال 390 بلا تجاوز أفق
   await shShot(p, 'acct-mobile-390-ar');
   assert.deepEqual(errs, []); await ctx.close();
 });
+/* v56.370 — إعدادات التطبيق بالنموذج «1» (اختيار المالك): قائمة أقسام جانبية + صفحة القسم؛ الجوال القائمة ثم القسم. الفكسشر يطفئ apsNav هنا يُفعَّل. */
+const navOnOrg = (p) => p.evaluate(() => window.setOrg(g => { const u = { ...(g.uiCfg || {}), setHub: true }; delete u.apsNav; return { ...g, uiCfg: u }; }));
+test('v56.370 إعدادات التطبيق (1): قائمة أقسام جانبية وصفحة قسم، والبحث عبر الأقسام، والمفتاح يعيد «ب»', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Hub/admin/finhub:acct');
+  await navOnOrg(p); await p.waitForTimeout(300);
+  await p.locator('[data-aps-btn="acct"]').click(); await p.waitForSelector('[data-aps-panel="acct"][data-aps-v3]');
+  const pn = p.locator('[data-aps-panel="acct"]');
+  const db = await pn.boundingBox(); assert.ok(db.width > 1000, 'أعرض: ' + db.width);
+  const nav = pn.locator('.aps-nav'); const nb = await nav.boundingBox(); const mb = await pn.locator('.aps-main').boundingBox();
+  assert.ok(nb.x > mb.x, 'القائمة يمين المحتوى'); assert.ok(Math.abs(nb.y - mb.y) < 4, 'جنبًا إلى جنب');
+  const ids = await nav.locator('[data-aps-tab]').evaluateAll(e => e.map(x => x.dataset.apsTab));
+  assert.equal(ids[0], 'general:tax'); assert.ok(ids.includes('general:hrx') && ids.includes('platform') && ids.includes('editors'), ids.join(','));
+  assert.equal(await nav.locator('[aria-current="page"]').count(), 1, 'قسم واحد محدد');
+  assert.equal(await pn.locator('[data-aps-sec]').count(), 1);
+  await nav.locator('[data-aps-tab="general:bank"]').click(); await p.waitForTimeout(150);
+  assert.match(await pn.locator('[data-aps-sh="general:bank"] h3').innerText(), /البنك والسندات/);
+  assert.match(await pn.locator('[data-aps-sh="general:bank"]').innerText(), /\d+ بند/);
+  await pn.locator('[data-aps-toggle="chequeV"]').click(); await p.waitForTimeout(250);
+  const lg = await p.evaluate(() => window.__orgLog.at(-1)); assert.equal(lg.targetType, 'app_settings:acct'); assert.equal(lg.targetId, 'chequeV');
+  assert.match(await nav.locator('[data-aps-tab="general:bank"]').innerText(), /1 متغيّر/, 'عدد المتغيّر في القائمة');
+  await nav.locator('[data-aps-tab="general:hrx"]').click(); assert.equal(await pn.locator('[data-aps-mv]').count(), 1);
+  await shShot(p, 'nav-acct-desktop-1440-ar');
+  await pn.locator('[data-aps-q]').fill('الموازنة'); await p.waitForTimeout(150);
+  assert.ok(await pn.locator('[data-aps-item="budgetV"]').count() === 1 && await pn.locator('[data-aps-sec]').count() >= 1);
+  assert.equal(await nav.locator('[aria-current="page"]').count(), 0, 'البحث عبر كل الأقسام');
+  await pn.locator('[data-aps-q]').fill(''); await nav.locator('[data-aps-tab="platform"]').click();
+  await pn.locator('[data-apsnav-toggle]').click(); await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => window.curOrg.uiCfg.apsNav), false);
+  const lg2 = await p.evaluate(() => window.__orgLog.at(-1)); assert.equal(lg2.targetId, 'uiCfg.apsNav');
+  assert.equal(await p.locator('[data-aps-v3]').count(), 0); assert.equal(await p.locator('[data-aps-panel="acct"][data-aps-v2] [role="tablist"]').count(), 1, 'عادت تبويبات «ب»');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.370 إعدادات التطبيق (1): الجوال 390 — القائمة ثم القسم بزر رجوع، بلا تجاوز أفقي', async () => {
+  const { p, errs, ctx } = await open({ ...devices['iPhone 13'], viewport: { width: 390, height: 844 } }, 'live/Hub/admin/finhub:acct');
+  await navOnOrg(p); await p.waitForTimeout(300);
+  await p.locator('[data-aps-btn="acct"]').click(); await p.waitForSelector('[data-aps-panel="acct"][data-aps-v3]');
+  const pn = p.locator('[data-aps-panel="acct"]');
+  assert.ok(await pn.locator('.aps-nav').isVisible()); assert.equal(await pn.locator('.aps-main').isVisible(), false, 'القائمة أولًا');
+  assert.ok(await pn.locator('.aps-v3b').evaluate(el => el.scrollWidth - el.clientWidth) <= 1);
+  await p.waitForTimeout(400); await shShot(p, 'nav-acct-mobile-390-list-ar');
+  await pn.locator('[data-aps-tab="general:ap"]').click(); await p.waitForTimeout(150);
+  assert.equal(await pn.locator('.aps-nav').isVisible(), false); assert.ok(await pn.locator('[data-aps-sh="general:ap"]').isVisible());
+  assert.ok(await pn.locator('.aps-v3b').evaluate(el => el.scrollWidth - el.clientWidth) <= 1);
+  await shShot(p, 'nav-acct-mobile-390-sec-ar');
+  await pn.locator('[data-aps-back]').click(); await p.waitForTimeout(100); assert.ok(await pn.locator('.aps-nav').isVisible());
+  assert.deepEqual(errs, []); await ctx.close();
+});
 test('v56.363 نشاط لكل فرع: مطفأ ⇒ كما كان؛ مفعّل وفرع «معرض تجزئة» ⇒ نقطة البيع والإغلاق والمخزون والمصطلحات حسب النشاط، والإعداد من الفروع', { timeout: 180000 }, async () => {
   const dir = process.env.SHOT363 || ''; const shot = (p, n) => dir ? p.screenshot({ path: dir + '/' + n + '.png' }) : null;
   const ALL_RETAIL = () => window.setOrg(g => ({ ...g, actCfg: { on: true }, branches: g.branches.map(b => ({ ...b, act: 'retail' })) }));
@@ -13985,5 +14032,80 @@ test('v56.371 استعراض المنتجات: مطفأ افتراضيًا، و�
   assert.match(await row.innerText(), /2[\s\S]*2,000\.00[\s\S]*1,600\.00[\s\S]*400\.00/, 'الكمية 2، الإيراد الصافي 2000، التكلفة 2×800، الربح 400');
   await p.locator('[data-pmx-pick="pb-p1"]').click(); await p.waitForSelector('[data-pbx-detail="p:pb-p1"]'); await shot(p, 'sales-pick');
   assert.match(await p.locator('[data-pbx-detail]').innerText(), /تكلفة المنتج[\s\S]*800\.00/, 'المركز يرى التكلفة');
+/* ——— v56.368 قرارات المجلس م1 (POS-01): حالة المرتجع في نقطة البيع (org.posCfg.retStock، مطفأ) ——— */
+test('v56.368 POS-01 مرتجع نقطة البيع: مطفأ ⇒ لا سؤال عن الحالة؛ مفعّل مع خصم المبيعات ⇒ «حالة المرتجع» تُحفظ على المرتجع', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/PosApp/bm');
+  const sellAndOpenReturn = async () => {
+    await p.locator('.pos-tile:has-text("سجادة")').click();
+    await p.click('.pos-cart button:has-text("نقدي")'); await p.waitForTimeout(200);
+    await p.click('.modal button:has-text("تأكيد")'); await p.waitForTimeout(600);
+    await p.click('.pos-tabs button:has-text("الفواتير")'); await p.waitForTimeout(300);
+    await p.locator('table button:has-text("مرتجع")').first().click(); await p.waitForTimeout(250);
+    await p.fill('input[aria-label="كمية مرتجع سجادة"]', '1');
+  };
+  const setup = (on) => p.evaluate((on) => {
+    window.setOrg(g => ({ ...g, taxCfg: { enabled: true, rate: 15 }, posCfg: { branches: ['b1'], autoPrint: false, returns: true, ...(on ? { retStock: true } : {}) }, purchaseCfg: { ...(g.purchaseCfg || {}), perpetualFrom: '2026-01', saleDeductFrom: '2020-01-01' }, products: [{ id: 'k', name: 'سجادة', sellPrice: 1150, cat: 'رئيسي' }] }));
+    window.setOps(o => ({ ...o, posTabs: [], kdsTickets: [], posOrders: [], closings: o.closings.filter(c => c.branchId !== 'b1') }));
+  }, on);
+  await setup(false); await p.waitForTimeout(400);
+  const ob = p.locator('button:has-text("فتح الوردية")'); if (await ob.count()) { await ob.click(); await p.waitForTimeout(400); }
+  await sellAndOpenReturn();
+  assert.equal(await p.locator('.modal [data-ret-cond]').count(), 0, 'مطفأ: لا سؤال');
+  await p.click('.modal button[aria-label="إغلاق"], .modal .x').catch(() => {}); await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+  await setup(true); await p.waitForTimeout(400);
+  await p.click('.pos-tabs button:has-text("البيع")').catch(() => {}); await p.waitForTimeout(200);
+  await sellAndOpenReturn();
+  assert.equal(await p.locator('.modal [data-ret-cond]').count(), 1, 'مفعّل: «حالة المرتجع» ظاهرة');
+  await p.locator('.modal [data-ret-cond]').selectOption('stock');
+  assert.match(await p.locator('.modal [data-ret-stock-note]').innerText(), /يعود للمخزون/);
+  await p.locator('.modal [data-ret-save]').last().click(); await p.waitForTimeout(800);
+  const rs = await p.evaluate(() => window.cur.posOrders.filter(o => o.kind === 'return').map(o => o.cond));
+  assert.deepEqual(rs, ['stock']);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+/* ——— v56.369 قرار المجلس 1: حزمة الضوابط الموصى بها (org.ctlPkg، مطفأة) ——— */
+test('v56.369 حزمة الضوابط: الجدولة لا تغيّر شيئًا والتطبيق معطّل قبل التاريخ، ومن التاريخ تُفعَّل الضوابط بضغطة', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Admin/admin');
+  await p.evaluate(() => window.setOrg(g => ({ ...g, users: [...(g.users || []), { id: 'u9', name: 'سارة', email: 'acc@x.sa', role: 'accountant' }] })));
+  await p.click('button:has-text("صيانة النظام")'); await p.waitForSelector('[data-ctlpkg]');
+  assert.equal(await p.locator('[data-ctlpkg-row]').count(), 7); assert.equal(await p.locator('[data-ctlpkg-solo]').count(), 0, 'يوجد معتمد ثانٍ');
+  assert.equal(await p.locator('[data-ctlpkg-apply]').count(), 0, 'لا تطبيق قبل الجدولة');
+  await p.click('[data-ctlpkg-schedule]'); await p.waitForFunction(() => !!(window.curOrg.ctlPkg || {}).from);
+  const o1 = await p.evaluate(() => ({ pkg: window.curOrg.ctlPkg, cv: window.curOrg.cvAppr, je: window.curOrg.jeCtl }));
+  assert.match(o1.pkg.from, /^\d{4}-\d{2}-01$/); assert.equal(o1.pkg.keys.length, 7); assert.equal(o1.cv, undefined); assert.equal(o1.je, undefined, 'الجدولة لا تفعّل شيئًا');
+  assert.equal(await p.locator('[data-ctlpkg-apply]').isDisabled(), true, 'التطبيق معطّل قبل التاريخ');
+  // حان الموعد (اليوم = تاريخ السريان)
+  await p.evaluate(() => { const d = new Date(); const t = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); window.setOrg(g => ({ ...g, ctlPkg: { ...g.ctlPkg, from: t } })); });
+  await p.waitForFunction(() => { const b = document.querySelector('[data-ctlpkg-apply]'); return b && !b.disabled; });
+  await p.click('[data-ctlpkg-apply]'); await p.waitForFunction(() => !!(window.curOrg.ctlPkg || {}).appliedAt);
+  const o2 = await p.evaluate(() => { const g = window.curOrg; return [!!(g.cvAppr && g.cvAppr.ranges.length), g.sodCtl && g.sodCtl.supPay, g.sodCtl && g.sodCtl.payroll, g.icCtl && g.icCtl.on, g.jeCtl && g.jeCtl.on, g.closeList && g.closeList.on, !!g.vatLockV2]; });
+  assert.deepEqual(o2, [true, true, true, true, true, true, false]);
+  assert.equal(await p.locator('[data-ctlpkg-done]').count(), 1);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+/* ——— v56.372 قرار المجلس 2: «السجل المحمي مصدر الحقيقة» (finRecords.truth، مطفأ، بعد القراءة من السجلات) ——— */
+test('v56.372 السجل المحمي مصدر الحقيقة: الزر يظهر بعد القراءة من السجلات فقط، ويُفعَّل بمطابقة نظيفة وتأكيد ويُوقف', async () => {
+  const { p, errs, ctx } = await p3Open('admin'); const dlg = []; p.on('dialog', d => dlg.push(d.message()));
+  const card = p.locator('[data-fjrec]');
+  await card.locator('[data-fjtoggle]').click(); await p.waitForTimeout(300);
+  assert.equal(await card.locator('[data-fjtruth]').count(), 0, 'لا زر قبل القراءة من السجلات');
+  await p375Recs(p, false); await card.locator('[data-fjcheck]').click(); await p.waitForTimeout(400);
+  await card.locator('[data-fjread]').click(); await p.waitForTimeout(500);
+  assert.equal(await p.evaluate(() => window.curOrg.finRecords.read), true);
+  const tb = card.locator('[data-fjtruth]'); assert.equal(await tb.innerText(), 'السجل المحمي مصدر الحقيقة');
+  // مطابقة غير نظيفة لحظة التفعيل ⇒ رفض
+  await p375Recs(p, true); await tb.click(); await p.waitForTimeout(500);
+  assert.equal(await p.evaluate(() => !!window.curOrg.finRecords.truth), false, 'لا تفعيل والمطابقة فيها نقص');
+  await p375Recs(p, false); await tb.click(); await p.waitForTimeout(500);
+  assert.match(dlg.at(-1), /جعل السجل المحمي مصدر الحقيقة[\s\S]*الإيقاف فوري/);
+  assert.equal(await p.evaluate(() => window.curOrg.finRecords.truth), true);
+  assert.match(await card.locator('[data-fj-state]').innerText(), /مصدر الحقيقة/);
+  await card.scrollIntoViewIfNeeded(); await p.waitForTimeout(200); await p375Shot(card, 'journal-records-truth-desktop-1440-ar');
+  await tb.click(); await p.waitForTimeout(400);
+  assert.equal(await p.evaluate(() => window.curOrg.finRecords.truth), false, 'الإيقاف فوري');
+  // المراجعة المستقلة: إيقاف القراءة يوقف «مصدر الحقيقة» أيضًا فلا يعود وحده عند إعادة القراءة
+  await tb.click(); await p.waitForTimeout(500); assert.equal(await p.evaluate(() => window.curOrg.finRecords.truth), true);
+  await card.locator('[data-fjread]').click(); await p.waitForTimeout(500);
+  assert.deepEqual(await p.evaluate(() => [window.curOrg.finRecords.read, window.curOrg.finRecords.truth]), [false, false]);
   assert.deepEqual(errs, []); await ctx.close();
 });

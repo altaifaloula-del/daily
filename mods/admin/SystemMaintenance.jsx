@@ -12,6 +12,7 @@ import { auditFetch, invByBackfill, invByApply } from '../../App.jsx';   // v56.
 import { posrOn, posrCompare, posrLoad, posrSeed, posrState, posrRepair } from '../../App.jsx';   // v56.4 (POS 2a) سجلات فواتير نقطة البيع
 import { MKT_BR_CV, mktBrOn } from '../../App.jsx';
 import { fdVoidSplit, fdVoidEntry } from '../../App.jsx';
+import { finTruthOn } from '../../App.jsx';   // v56.372 قرار المجلس 2: السجل المحمي مصدر الحقيقة (finRecords.truth، مطفأ)
 import { finReadOn, posrReadOn, finReadGate, posrReadGate, finViewStats, posrViewStats, p3RawOps, p3LoadErr } from '../../App.jsx';   // v56.75 المرحلة 3 الخطوة 2: تحويل القراءة   // v56.71 إلغاء السجل الزائد التجريبي بقرار المالك
 import { loyPiiOn, loyPiiPlan, loyPiiCopy, loyPiiStrip, lypReleaseOk } from '../../App.jsx';
 import { eclOn, eclAccs, eclAllowOk } from '../../App.jsx';
@@ -28,6 +29,7 @@ import { shellOn } from '../../ui-shell.js';   // v56.87 «واجهة العمل
 import { isEn } from '../../i18n.js';
 import { DS_BLOCKED, dsRanges, dsRouteOpen, dsLive, dsMapOf, dsAccOk } from '../../App.jsx';
 import { cvApprRanges } from '../../App.jsx';
+import CtlPkgCard, { ctlPkgBadge } from './CtlPkgCard.jsx';   // v56.369 قرار المجلس 1: حزمة الضوابط الموصى بها (org.ctlPkg، مطفأة)
 import { jeMemoOf } from '../../App.jsx';   // v56.98 البيان ومركز التكلفة لكل سطر (org.jeMemo، معطّل افتراضيًا)
 import { mktCtlOn } from '../../App.jsx';   // v56.35 ضوابط التسويق   // v56.32 اعتماد سندات الصرف   // v56.29 أوامر الصرف   // v56.23 (G2) شريط التحكم   // v56.18 (POS 6a) أثر فواتير نقطة البيع في قيد الإغلاق   // v56.17 (GROWTH 2) سجلات الموافقة والولاء المحمية   // v56.12 (GROWTH G1) سجلات التسويق في الفروع
 import { DsPreCard, DsDupCard } from '../acct/DsBatch11.jsx';   // v56.45 الدفعة 11
@@ -391,6 +393,9 @@ export function SystemMaintenance({ org, ops, me, commit, commitOrg, say }) {
     ) },
     { id: 'keeptab', dup: true, sec: 'ui', seq: 7, title: 'البقاء في التطبيق بعد تحديث الصفحة', badge: keepTabOn(org) ? { k: 'on', t: 'مفعّل' } : { k: 'off', t: 'غير مفعّل' }, node: () => (
       <KeepTabSwitch card org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} />
+    ) },
+    { id: 'ctlpkg', sec: 'prot', seq: 7.5, title: 'حزمة الضوابط الموصى بها', badge: ctlPkgBadge(org), node: () => (
+      <CtlPkgCard org={org} commitOrg={commitOrg} say={say} isAdm={isAdm} me={me} />
     ) },
     { id: 'opsrec', sec: 'prot', seq: 8, title: 'سجلات العمليات — المرحلة 3', node: () => (
       <OpsRecordsCard org={org} ops={ops} />
@@ -1364,6 +1369,9 @@ function P3MfaNote({ err }) {
 }
 const P3_ST_AR = { void: 'ملغاة', paid: 'مدفوعة', pending: 'معلّق', posted: 'مرحّل', rejected: 'مرفوض' };
 function p3RevWhy(r) {
+  // v56.372 (finRecords.truth): المعروض من السجل المحمي أو مستعاد منه
+  if (r.src === 'rec') return r.why === 'date' ? ' — تاريخ المستند غير صالح — المعروض السجل المحمي' : ' — المحتوى يختلف عن السجل المحمي — المعروض السجل المحمي';
+  if (r.src === 'restored') return ' — سجل محمي بلا مستند — مستعاد إلى الدفاتر للعرض فقط';
   if (r.why === 'content') return ' — المحتوى يختلف عن السجل المحمي — المعروض المستند';
   if (r.why === 'prog') return ' — السداد يختلف عن السجل المحمي — المعروض المستند';
   if (r.why === 'digest') return ' — بصمة السجل المحمي لا تطابق نصه — المعروض المستند';
@@ -1371,10 +1379,11 @@ function p3RevWhy(r) {
   if (r.why === 'status') return ' — حالة الإلغاء تختلف: المستند «' + (P3_ST_AR[r.doc] || r.doc) + '» والسجل «' + (P3_ST_AR[r.rec] || r.rec) + '» (المعروض حالة المستند)';
   return ' — سجل محمي بلا مستند حالي';
 }
-function P3Review({ rows }) {
+function P3Review({ rows, truth }) {
   if (!rows || !rows.length) return null;
   return <div style={{ fontSize: 12, marginTop: 8, lineHeight: 1.9 }} data-p3-review>
-    <b style={{ color: 'var(--amber)' }}>للمراجعة ({rows.length})</b> <InfoNote t="السجلات للمراجعة" as="span" style={{ color: 'var(--dim)' }}>السجل الزائد لا يدخل الدفاتر ولا القوائم، ومختلف المحتوى أو البصمة يُعرض من المستند — حتى يقرر المالك</InfoNote>
+    <b style={{ color: 'var(--amber)' }}>للمراجعة ({rows.length})</b> {truth ? <span style={{ color: 'var(--dim)' }} data-p3-truth-note>السجل المحمي مصدر الحقيقة: مختلف المحتوى يُعرض من السجل، والمحذوف المحمي يُستعاد للعرض فقط؛ مختلف البصمة يُعرض من المستند — حتى يقرر المالك</span>
+      : <InfoNote t="السجلات للمراجعة" as="span" style={{ color: 'var(--dim)' }}>السجل الزائد لا يدخل الدفاتر ولا القوائم، ومختلف المحتوى أو البصمة يُعرض من المستند — حتى يقرر المالك</InfoNote>}
     {rows.slice(0, 20).map((r, i) => <div key={r.kind + r.id + i} style={{ color: 'var(--dim)', paddingInlineStart: 12, overflowWrap: 'anywhere' }}>
       • {P3_KIND_AR[r.kind] || r.kind} {r.no || r.id} · {r.date || '—'} · {money(r.amount)}{p3RevWhy(r)}</div>)}
   </div>;
@@ -2000,9 +2009,20 @@ export function JournalRecordsCard({ org, ops: opsShown, commitOrg, say, isAdm }
     if (!reading && !gate.ok) return say(gate.why, 'no');
     if (!reading) { const g = finReadGate(await check()); if (!g.ok) return say('أُعيدت المطابقة قبل التفعيل ولم تعد نظيفة — ' + g.why, 'no'); }   // قرار المجلس: مطابقة حديثة لحظة التفعيل
     if (!reading && !window.confirm('تحويل قراءة القيود اليدوية والفواتير والسندات إلى السجلات المحمية؟\nتُقابَل المستندات بسجلاتها: المعروض المستند (محتوى وسدادًا) وحالة القيد من السجل، وأي اختلاف يُعلَّم ويُعرض للمراجعة؛ ما بلا سجل يبقى ظاهرًا بعلامة، والسجل بلا مستند لا يدخل الدفاتر (قائمة مراجعة)، والملغى بقرار المالك لا يُعرض. تتطلب التحقق الثنائي (MFA). الحفظ لا يتغير (المستندات ثم النسخ)، والإيقاف متاح في أي وقت.')) return;
-    const ok = await commitOrg(o => ({ ...o, finRecords: { ...(o.finRecords || {}), read: !reading, ...(reading ? { readOffAt: nowISO() } : { readSince: nowISO() }) } }),
+    const ok = await commitOrg(o => ({ ...o, finRecords: { ...(o.finRecords || {}), read: !reading, ...(reading ? { readOffAt: nowISO(), truth: false } : { readSince: nowISO() }) } }),   // v56.372: إيقاف القراءة يوقف «مصدر الحقيقة» أيضًا
       { actionType: 'settings', targetType: 'system_settings', targetId: 'finRecords', title: reading ? 'أعاد قراءة القيود والفواتير والسندات إلى المستندات' : 'حوّل قراءة القيود والفواتير والسندات إلى السجلات المحمية' });
     if (ok) say(reading ? 'عادت القراءة إلى المستندات' : 'أصبحت السجلات المحمية مصدر القيود والفواتير والسندات ✓');
+  };
+  // v56.372 (قرار المجلس 2): «السجل المحمي مصدر الحقيقة» — بعد القراءة من السجلات وبمطابقة نظيفة لحظة التفعيل
+  const truth = finTruthOn(org);
+  const toggleTruth = async () => {
+    if (!isAdm || !on || !reading) return;
+    if (!truth) { const g = finReadGate(await check()); if (!g.ok) return say('المطابقة ليست نظيفة — ' + g.why, 'no');
+      if (!window.confirm('جعل السجل المحمي مصدر الحقيقة للقيود والفواتير والسندات؟\nإذا اختلف المستند المركزي عن سجله يُعرض ويدخل الدفاتر ما في السجل (الذي تحرسه قواعد الخادم)، ويُعلَّم «المستند مختلف» للمراجعة. والقيد المرحّل أو الفاتورة المحذوفة من المستند مع بقاء سجلها تُستعاد وتُعلَّم «مستعاد».\nالإيقاف فوري ويعيد السلوك السابق.')) return; }
+    else if (!window.confirm('إيقاف «السجل المحمي مصدر الحقيقة»؟ يعود المعروض إلى المستند مع العلامات فقط.')) return;
+    const ok = await commitOrg(o => ({ ...o, finRecords: { ...(o.finRecords || {}), truth: !truth, ...(truth ? { truthOffAt: nowISO() } : { truthSince: nowISO() }) } }),
+      { actionType: 'settings', targetType: 'system_settings', targetId: 'finRecords', title: truth ? 'أوقف «السجل المحمي مصدر الحقيقة»' : 'جعل السجل المحمي مصدر الحقيقة للقيود والفواتير والسندات' });
+    if (ok) say(truth ? 'عاد المعروض إلى المستندات مع العلامات' : 'أصبح السجل المحمي مصدر الحقيقة ✓');
   };
   const vs = finViewStats();
   const st = fjState();
@@ -2010,7 +2030,7 @@ export function JournalRecordsCard({ org, ops: opsShown, commitOrg, say, isAdm }
   return (
     <div className="card" data-fjrec>
       <div className="card-h"><div className="card-t"><ShieldCheck size={15} color="var(--brass)" />القيود والفواتير والسندات سجلات مستقلة (حماية على مستوى الخادم)</div>
-        <span className={'badge ' + (on && reading ? 'b-mint' : on ? 'b-sky' : 'b-dim')} data-fj-state>{on && reading ? 'المصدر: السجلات المحمية' : on ? 'النسخ مفعّل' : 'غير مفعّل'}</span></div>
+        <span className={'badge ' + (on && reading ? 'b-mint' : on ? 'b-sky' : 'b-dim')} data-fj-state>{on && reading ? (finTruthOn(org) ? 'مصدر الحقيقة: السجلات المحمية' : 'المصدر: السجلات المحمية') : on ? 'النسخ مفعّل' : 'غير مفعّل'}</span></div>
       <div style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 8 }}>
         كل قيد يدوي وفاتورة وسند يُنسخ إلى سجل مستقل يفرض الخادم قواعده: <b>لا مستند جديد في فترة مقفلة، ولا يعتمد المحاسب قيده، ولا يتغير محتوى مستند بعد إنشائه (السداد وحده يتغير)، ولا يُحذف قيد معتمد ولا فاتورة مبيعات ولا سند</b>.
         تبقى القيود الحالية مصدر الحفظ، والمطابقة تكشف الناقص والمختلف والزائد. القيود القديمة تُرحَّل عبر «نافذة الترحيل» المؤقتة (6 ساعات، للمدير فقط)، وبعد مطابقة نظيفة يمكن تحويل القراءة إلى السجلات (الحفظ لا يتغير).
@@ -2022,21 +2042,25 @@ export function JournalRecordsCard({ org, ops: opsShown, commitOrg, say, isAdm }
         <button className="btn sm" disabled={!!busy} onClick={check} data-fjcheck><RefreshCw size={13} />{busy === 'check' ? 'جارٍ المطابقة…' : 'مطابقة'}</button>
         {isAdm && on && <button className={'btn sm' + (reading ? ' gh' : ' pri')} disabled={!!busy || (!reading && !gate.ok)} onClick={toggleRead} data-fjread
           title={!reading && !gate.ok ? gate.why : ''}>{reading ? 'إعادة القراءة إلى المستندات' : 'القراءة من السجلات المحمية'}</button>}
+        {isAdm && on && reading && <button className={'btn sm' + (truth ? ' gh' : ' pri')} disabled={!!busy} onClick={toggleTruth} data-fjtruth>{truth ? 'إيقاف «السجل مصدر الحقيقة»' : 'السجل المحمي مصدر الحقيقة'}</button>}
       </div>
       {isAdm && on && !reading && rep && !gate.ok && <div style={{ fontSize: 12, marginTop: 6, color: 'var(--dim)' }} data-fjgate>القراءة من السجلات المحمية متاحة بعد مطابقة نظيفة — {gate.why}</div>}
       {on && reading && vs.at > 0 && <div style={{ fontSize: 12, marginTop: 8, lineHeight: 1.9 }} data-fjview>
         يُعرض الآن <b>{vs.fromRec}</b> مستندًا من السجلات المحمية
         {vs.fixed > 0 && <> · <span style={{ color: 'var(--rose)' }}><b>{vs.fixed}</b> حالة قيد من السجل تختلف عن المستند</span></>}
         {vs.progDiff > 0 && <> · <span style={{ color: 'var(--rose)' }}><b>{vs.progDiff}</b> سداد يختلف عن السجل (المعروض المستند — للمراجعة)</span></>}
-        {vs.contentDiff > 0 && <> · <span style={{ color: 'var(--rose)' }}><b>{vs.contentDiff}</b> محتوى يختلف عن السجل (المعروض المستند — للمراجعة)</span></>}
+        {vs.contentDiff > 0 && <> · <span style={{ color: 'var(--rose)' }}><b>{vs.contentDiff}</b> {truth ? 'محتوى يختلف عن السجل (للمراجعة)' : 'محتوى يختلف عن السجل (المعروض المستند — للمراجعة)'}</span></>}
+        {truth && vs.fromTruth > 0 && <> · <span style={{ color: 'var(--rose)' }} data-fjtruth-n><b>{vs.fromTruth}</b> منها يُعرض من السجل المحمي بدل المستند</span></>}
+        {truth && vs.reclassKeep > 0 && <> · <span style={{ color: 'var(--amber)' }} data-fjreclass-n><b>{vs.reclassKeep}</b> منها إعادة تصنيف موثّقة (يُعرض المستند)</span></>}
         {vs.statusDiff > 0 && <> · <span style={{ color: 'var(--rose)' }}><b>{vs.statusDiff}</b> حالة قيد تختلف (المعروض حالة السجل — للمراجعة)</span></>}
         {vs.unrec > 0 && <> · <span style={{ color: 'var(--amber)' }}><b>{vs.unrec}</b> بلا سجل (يُعرض من المستند)</span></>}
-        {vs.extra > 0 && <> · <span style={{ color: 'var(--amber)' }}><b>{vs.extra}</b> سجل بلا مستند (للمراجعة — خارج الدفاتر)</span></>}
+        {vs.extra > 0 && <> · <span style={{ color: 'var(--amber)' }}><b>{vs.extra}</b> {truth ? 'سجل بلا مستند (للمراجعة)' : 'سجل بلا مستند (للمراجعة — خارج الدفاتر)'}</span></>}
+        {truth && vs.restored > 0 && <> · <span style={{ color: 'var(--rose)' }} data-fjrestored-n><b>{vs.restored}</b> منها مستعاد إلى الدفاتر من السجل المحمي</span></>}
         {vs.voided > 0 && <> · <span style={{ color: 'var(--dim)' }}><b>{vs.voided}</b> ملغى بقرار المالك (لا يُعرض)</span></>}
         {vs.badDigest > 0 && <> · <span style={{ color: 'var(--rose)' }}><b>{vs.badDigest}</b> نصه لا يطابق بصمته (المعروض المستند — للمراجعة)</span></>}
         {vs.reads != null && <span style={{ color: 'var(--dim)' }}> · آخر مزامنة ≈ <span className="num">{vs.reads}</span> قراءة</span>}
       </div>}
-      {on && reading && <P3Review rows={vs.review} />}
+      {on && reading && (truth ? <P3Review rows={vs.review} truth /> : <P3Review rows={vs.review} />)}
       {on && <P3MfaNote err={reading ? p3LoadErr().fin : ''} />}
       {st.at > 0 && <div style={{ fontSize: 11.5, color: st.fail ? 'var(--rose)' : 'var(--dim)', marginTop: 8 }}>هذا الجهاز: نُسخ {st.ok}{st.fail ? ' · تعذّر ' + st.fail + ' (' + st.lastErr + ')' : ''}{st.skip ? ' · لم يُنسخ ' + st.skip + ' تعديلًا على قيد قائم' : ''}</div>}
       {rep && <div style={{ marginTop: 10 }} data-fjrep>

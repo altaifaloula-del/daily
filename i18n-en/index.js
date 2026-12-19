@@ -191,6 +191,8 @@ import * as operationsReview from './b360-operations.js';
 parts.push(operationsReview);
 import * as P362 from './b362-settings-hub.js';   // v56.362 شاشات الإعدادات بالنموذج «ب»
 parts.push(P362);
+import * as P370 from './b370-settings-nav.js';   // v56.370 إعدادات التطبيق بالنموذج «1»
+parts.push(P370);
 import * as bizAct from './b363-biz-act.js';   // v56.363 نشاط لكل فرع (b363)
 parts.push(bizAct);
 import * as entGroup from './b364-ent-group.js';   // v56.364 مجموعة المنشآت (b364)
@@ -201,6 +203,12 @@ import * as entReady from './b366-ent-ready.js';   // v56.366 جاهزية ال�
 parts.push(entReady);
 import * as prodBrowse from './b371-prod-browse.js';   // v56.371 استعراض المنتجات (b371)
 parts.push(prodBrowse);
+import * as finTruth from './b372-fin-truth.js';   // v56.372 السجل المحمي مصدر الحقيقة (b372)
+parts.push(finTruth);
+import * as ctlPkg from './b369-ctl-pkg.js';   // v56.369 حزمة الضوابط الموصى بها (b369)
+parts.push(ctlPkg);
+import * as councilW1 from './b368-council-w1.js';   // v56.368 قرارات المجلس م1 (b368)
+parts.push(councilW1);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;
