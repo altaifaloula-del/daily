@@ -13981,3 +13981,80 @@ test('v56.366 جاهزية المنشأة: مطفأة افتراضيًا، وت�
   await p.locator('[data-entready]').scrollIntoViewIfNeeded(); await shot(p, 'ready-card');
   assert.deepEqual(errs, []); await ctx.close();
 });
+/* ——— v56.368 قرارات المجلس م1 (POS-01): حالة المرتجع في نقطة البيع (org.posCfg.retStock، مطفأ) ——— */
+test('v56.368 POS-01 مرتجع نقطة البيع: مطفأ ⇒ لا سؤال عن الحالة؛ مفعّل مع خصم المبيعات ⇒ «حالة المرتجع» تُحفظ على المرتجع', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/PosApp/bm');
+  const sellAndOpenReturn = async () => {
+    await p.locator('.pos-tile:has-text("سجادة")').click();
+    await p.click('.pos-cart button:has-text("نقدي")'); await p.waitForTimeout(200);
+    await p.click('.modal button:has-text("تأكيد")'); await p.waitForTimeout(600);
+    await p.click('.pos-tabs button:has-text("الفواتير")'); await p.waitForTimeout(300);
+    await p.locator('table button:has-text("مرتجع")').first().click(); await p.waitForTimeout(250);
+    await p.fill('input[aria-label="كمية مرتجع سجادة"]', '1');
+  };
+  const setup = (on) => p.evaluate((on) => {
+    window.setOrg(g => ({ ...g, taxCfg: { enabled: true, rate: 15 }, posCfg: { branches: ['b1'], autoPrint: false, returns: true, ...(on ? { retStock: true } : {}) }, purchaseCfg: { ...(g.purchaseCfg || {}), perpetualFrom: '2026-01', saleDeductFrom: '2020-01-01' }, products: [{ id: 'k', name: 'سجادة', sellPrice: 1150, cat: 'رئيسي' }] }));
+    window.setOps(o => ({ ...o, posTabs: [], kdsTickets: [], posOrders: [], closings: o.closings.filter(c => c.branchId !== 'b1') }));
+  }, on);
+  await setup(false); await p.waitForTimeout(400);
+  const ob = p.locator('button:has-text("فتح الوردية")'); if (await ob.count()) { await ob.click(); await p.waitForTimeout(400); }
+  await sellAndOpenReturn();
+  assert.equal(await p.locator('.modal [data-ret-cond]').count(), 0, 'مطفأ: لا سؤال');
+  await p.click('.modal button[aria-label="إغلاق"], .modal .x').catch(() => {}); await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+  await setup(true); await p.waitForTimeout(400);
+  await p.click('.pos-tabs button:has-text("البيع")').catch(() => {}); await p.waitForTimeout(200);
+  await sellAndOpenReturn();
+  assert.equal(await p.locator('.modal [data-ret-cond]').count(), 1, 'مفعّل: «حالة المرتجع» ظاهرة');
+  await p.locator('.modal [data-ret-cond]').selectOption('stock');
+  assert.match(await p.locator('.modal [data-ret-stock-note]').innerText(), /يعود للمخزون/);
+  await p.locator('.modal [data-ret-save]').last().click(); await p.waitForTimeout(800);
+  const rs = await p.evaluate(() => window.cur.posOrders.filter(o => o.kind === 'return').map(o => o.cond));
+  assert.deepEqual(rs, ['stock']);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+/* ——— v56.369 قرار المجلس 1: حزمة الضوابط الموصى بها (org.ctlPkg، مطفأة) ——— */
+test('v56.369 حزمة الضوابط: الجدولة لا تغيّر شيئًا والتطبيق معطّل قبل التاريخ، ومن التاريخ تُفعَّل الضوابط بضغطة', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Admin/admin');
+  await p.evaluate(() => window.setOrg(g => ({ ...g, users: [...(g.users || []), { id: 'u9', name: 'سارة', email: 'acc@x.sa', role: 'accountant' }] })));
+  await p.click('button:has-text("صيانة النظام")'); await p.waitForSelector('[data-ctlpkg]');
+  assert.equal(await p.locator('[data-ctlpkg-row]').count(), 7); assert.equal(await p.locator('[data-ctlpkg-solo]').count(), 0, 'يوجد معتمد ثانٍ');
+  assert.equal(await p.locator('[data-ctlpkg-apply]').count(), 0, 'لا تطبيق قبل الجدولة');
+  await p.click('[data-ctlpkg-schedule]'); await p.waitForFunction(() => !!(window.curOrg.ctlPkg || {}).from);
+  const o1 = await p.evaluate(() => ({ pkg: window.curOrg.ctlPkg, cv: window.curOrg.cvAppr, je: window.curOrg.jeCtl }));
+  assert.match(o1.pkg.from, /^\d{4}-\d{2}-01$/); assert.equal(o1.pkg.keys.length, 7); assert.equal(o1.cv, undefined); assert.equal(o1.je, undefined, 'الجدولة لا تفعّل شيئًا');
+  assert.equal(await p.locator('[data-ctlpkg-apply]').isDisabled(), true, 'التطبيق معطّل قبل التاريخ');
+  // حان الموعد (اليوم = تاريخ السريان)
+  await p.evaluate(() => { const d = new Date(); const t = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); window.setOrg(g => ({ ...g, ctlPkg: { ...g.ctlPkg, from: t } })); });
+  await p.waitForFunction(() => { const b = document.querySelector('[data-ctlpkg-apply]'); return b && !b.disabled; });
+  await p.click('[data-ctlpkg-apply]'); await p.waitForFunction(() => !!(window.curOrg.ctlPkg || {}).appliedAt);
+  const o2 = await p.evaluate(() => { const g = window.curOrg; return [!!(g.cvAppr && g.cvAppr.ranges.length), g.sodCtl && g.sodCtl.supPay, g.sodCtl && g.sodCtl.payroll, g.icCtl && g.icCtl.on, g.jeCtl && g.jeCtl.on, g.closeList && g.closeList.on, !!g.vatLockV2]; });
+  assert.deepEqual(o2, [true, true, true, true, true, true, false]);
+  assert.equal(await p.locator('[data-ctlpkg-done]').count(), 1);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+/* ——— v56.372 قرار المجلس 2: «السجل المحمي مصدر الحقيقة» (finRecords.truth، مطفأ، بعد القراءة من السجلات) ——— */
+test('v56.372 السجل المحمي مصدر الحقيقة: الزر يظهر بعد القراءة من السجلات فقط، ويُفعَّل بمطابقة نظيفة وتأكيد ويُوقف', async () => {
+  const { p, errs, ctx } = await p3Open('admin'); const dlg = []; p.on('dialog', d => dlg.push(d.message()));
+  const card = p.locator('[data-fjrec]');
+  await card.locator('[data-fjtoggle]').click(); await p.waitForTimeout(300);
+  assert.equal(await card.locator('[data-fjtruth]').count(), 0, 'لا زر قبل القراءة من السجلات');
+  await p375Recs(p, false); await card.locator('[data-fjcheck]').click(); await p.waitForTimeout(400);
+  await card.locator('[data-fjread]').click(); await p.waitForTimeout(500);
+  assert.equal(await p.evaluate(() => window.curOrg.finRecords.read), true);
+  const tb = card.locator('[data-fjtruth]'); assert.equal(await tb.innerText(), 'السجل المحمي مصدر الحقيقة');
+  // مطابقة غير نظيفة لحظة التفعيل ⇒ رفض
+  await p375Recs(p, true); await tb.click(); await p.waitForTimeout(500);
+  assert.equal(await p.evaluate(() => !!window.curOrg.finRecords.truth), false, 'لا تفعيل والمطابقة فيها نقص');
+  await p375Recs(p, false); await tb.click(); await p.waitForTimeout(500);
+  assert.match(dlg.at(-1), /جعل السجل المحمي مصدر الحقيقة[\s\S]*الإيقاف فوري/);
+  assert.equal(await p.evaluate(() => window.curOrg.finRecords.truth), true);
+  assert.match(await card.locator('[data-fj-state]').innerText(), /مصدر الحقيقة/);
+  await card.scrollIntoViewIfNeeded(); await p.waitForTimeout(200); await p375Shot(card, 'journal-records-truth-desktop-1440-ar');
+  await tb.click(); await p.waitForTimeout(400);
+  assert.equal(await p.evaluate(() => window.curOrg.finRecords.truth), false, 'الإيقاف فوري');
+  // المراجعة المستقلة: إيقاف القراءة يوقف «مصدر الحقيقة» أيضًا فلا يعود وحده عند إعادة القراءة
+  await tb.click(); await p.waitForTimeout(500); assert.equal(await p.evaluate(() => window.curOrg.finRecords.truth), true);
+  await card.locator('[data-fjread]').click(); await p.waitForTimeout(500);
+  assert.deepEqual(await p.evaluate(() => [window.curOrg.finRecords.read, window.curOrg.finRecords.truth]), [false, false]);
+  assert.deepEqual(errs, []); await ctx.close();
+});
