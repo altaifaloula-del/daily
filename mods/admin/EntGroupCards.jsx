@@ -2,8 +2,11 @@
    GroupCard  → org.grpCfg { on, list } — المنشآت الشقيقة في محدد المنشأة أعلى الشاشة على أي جهاز.
    AppsEntCard → org.appsOff [appId]     — إطفاء تطبيقات كاملة في هذه المنشأة لكل المستخدمين (عرض فقط). */
 import React, { useState, useMemo } from 'react';
-import { Building2, Grid3x3, Copy } from 'lucide-react';
-import { LAUNCH_APPS, APP_VER, rptDownload, today, buildAccounting, acctRefs } from '../../App.jsx';
+import { Building2, Grid3x3, Copy, ClipboardCheck } from 'lucide-react';
+import { LAUNCH_APPS, APP_VER, rptDownload, today, buildAccounting, acctRefs, vatNoOk, naMissing, gosiSysAssumed, eosState, vatCloseLive } from '../../App.jsx';
+import { entReadiness, entReadyOn, READY_TITLE, READY_AREAS } from '../../ent-ready.js';   // v56.366 جاهزية المنشأة
+import { einvSellerProblems } from '../acct/EInvoiceOnboard.jsx';
+import { hrpCan, HRP_ELS } from '../../hr-pii.js';
 import { coaClashes } from '../../coa-core.js';
 import { TENANT } from '../../tenant.js';
 import { grpOf, grpOn, grpParse, grpText, appsOffOf, APPS_LOCKED, GRP_TITLE, APPS_TITLE, GRP_MAX } from '../../ent-group.js';
@@ -106,5 +109,36 @@ export function TplCard({ org, ops, commitOrg, say }) {
       <div className="row" style={{ gap: 8, marginTop: 8 }}>
         <button className="btn sm pri" disabled={busy || !plan.total} onClick={doImport} data-tpl-apply>{plan.total ? 'إضافة الناقص (' + plan.total + ')' : 'لا يوجد ما يُضاف'}</button>
         <button className="btn sm" onClick={() => setTpl(null)} disabled={busy}>إلغاء</button></div></div>}
+  </div>);
+}
+
+/* v56.366 — جاهزية المنشأة (المرحلة 4): ما ينقص هذه النسخة قبل أن يفشل لاحقًا. قراءة فقط.
+   تظهر البطاقة مع «منشآت المجموعة»، والفحص نفسه مطفأ حتى يشغّله مسؤول النظام (org.entReady.on). */
+const ST_BADGE = { bad: ['b-rose', 'عاجل'], warn: ['b-amber', 'تنبيه'], hidden: ['b-dim', 'غير ظاهر لك'] };
+export function EntReadyCard({ org, ops, commitOrg, say }) {
+  const [busy, setBusy] = useState(false);
+  const on = entReadyOn(org);
+  const canKey = HRP_ELS.map(el => hrpCan(org, el) ? 1 : 0).join('');   // صلاحيات البيانات المحمّلة على هذا الجهاز (حالة الوحدة) تبعيةً صريحة
+  const R = useMemo(() => { if (!on) return null; let eosOpen = false; try { eosOpen = !!eosState(ops || {}).open; } catch { eosOpen = false; }
+    return entReadiness(org, ops || {}, { can: (el) => hrpCan(org, el), vatNoOk, naMissing, sellerProblems: einvSellerProblems, gosiSysAssumed, vatCloseLive, eosOpen }); }, [on, org, ops, canKey]);
+  if (!grpOn(org)) return null;
+  const flip = async (v) => { if (busy) return; setBusy(true);
+    try { const ok = await commitOrg(d => ({ ...d, entReady: { ...((d && d.entReady) || {}), on: v } }), { actionType: 'update', targetType: 'system_settings', targetId: 'entReady', title: (v ? 'تشغيل' : 'إطفاء') + ' «' + READY_TITLE + '»', details: JSON.stringify({ on: v }) });
+      if (ok !== false) say(v ? 'شُغّل فحص جاهزية المنشأة ✓' : 'أُطفئ فحص جاهزية المنشأة ✓'); }
+    finally { setBusy(false); } };
+  return (<div className="card" data-entready style={{ marginBottom: 12 }}>
+    <div className="card-h"><div className="card-t"><ClipboardCheck size={15} color="var(--brass)" />{READY_TITLE}</div>
+      <label className="row" style={{ gap: 6, fontSize: 12.5 }}><input type="checkbox" aria-label={READY_TITLE} checked={on} disabled={busy} onChange={e => flip(e.target.checked)} data-entready-on />تشغيل الفحص</label></div>
+    <div style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9 }}>
+      يذكر ما ينقص هذه المنشأة قبل أن يفشل لاحقًا: هوية المنشأة، والضريبة والفوترة الإلكترونية، والتأمينات، وحماية الأجور، والرواتب.
+      قراءة فقط، ولا يغيّر شيئًا. بيانات الموظفين تظهر أعدادًا بلا أسماء، وما لا تملك صلاحيته يظهر «غير ظاهر لك».</div>
+    {R && <div data-entready-list style={{ marginTop: 10 }}>
+      {R.items.length === 0 ? <div className="note" data-entready-ok>لا ينقص هذه المنشأة شيء مما يفحصه النظام ✓</div> : <>
+        <div className="row" style={{ gap: 8, marginBottom: 8 }}>
+          <span className="badge b-rose" data-entready-bad>عاجل {R.bad}</span><span className="badge b-amber">تنبيه {R.warn}</span>{R.hidden > 0 && <span className="badge b-dim">غير ظاهر لك {R.hidden}</span>}</div>
+        <table className="tbl"><thead><tr><th>المجال</th><th>البند</th><th>العدد</th><th>الأثر</th><th>أين يُصلح</th></tr></thead>
+          <tbody>{R.items.map(x => <tr key={x.id} data-entready-item={x.id}><td><span className={'badge ' + ST_BADGE[x.st][0]}>{ST_BADGE[x.st][1]}</span> {READY_AREAS[x.area]}</td>
+            <td>{x.title}</td><td className="num">{x.n != null ? x.n : '—'}</td><td style={{ fontSize: 12 }}>{x.detail}</td><td style={{ fontSize: 12, color: 'var(--dim)' }}>{x.fix}</td></tr>)}</tbody></table></>}
+    </div>}
   </div>);
 }

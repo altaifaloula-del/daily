@@ -13901,3 +13901,20 @@ test('v56.365 قالب منشأة جديدة: مخفي افتراضيًا، وا
   await p.waitForSelector('[data-tpl-err]'); assert.match(await p.locator('[data-tpl-err]').innerText(), /ليس قالب منشأة/);
   assert.deepEqual(errs, []); await ctx.close();
 });
+
+test('v56.366 جاهزية المنشأة: مطفأة افتراضيًا، وتشغيلها يعرض الناقص أعدادًا بلا أسماء', { timeout: 180000 }, async () => {
+  const dir = process.env.SHOT366 || ''; const shot = (p, n) => dir ? p.screenshot({ path: dir + '/' + n + '.png', fullPage: false }) : null;
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Admin/admin');
+  await p.locator('button', { hasText: 'بيانات الشركة والنسخ الاحتياطي' }).first().click(); await p.waitForSelector('[data-grpcard]');
+  assert.equal(await p.locator('[data-entready]').count(), 0, 'مخفية ما دامت منشآت المجموعة مطفأة');
+  await p.evaluate(() => window.setOrg(g => ({ ...g, grpCfg: { on: true, list: [{ id: 'north-co', name: 'الشركة الشمالية' }] },
+    employees: [...(g.employees || []), { id: 'e-ready', name: 'موظف بلا فرع', branchId: '', isActive: true }] })));
+  await p.waitForSelector('[data-entready]');
+  assert.equal(await p.locator('[data-entready-list]').count(), 0, 'الفحص مطفأ حتى يُشغَّل');
+  await p.locator('[data-entready-on]').check(); await p.waitForSelector('[data-entready-list]');
+  assert.equal(await p.evaluate(() => window.curOrg.entReady.on), true); assert.match(await say(p), /شُغّل فحص جاهزية/);
+  assert.equal(await p.locator('[data-entready-item="P1"]').count(), 1, 'موظف بلا فرع');
+  const txt = await p.locator('[data-entready-list]').innerText(); assert.ok(!txt.includes('موظف بلا فرع'), 'بلا أسماء');
+  await p.locator('[data-entready]').scrollIntoViewIfNeeded(); await shot(p, 'ready-card');
+  assert.deepEqual(errs, []); await ctx.close();
+});
