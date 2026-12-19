@@ -30,6 +30,7 @@ test('رقم ضريبي غير صالح، والإقرار المقفل يغني
   assert.deepEqual(ids(entReadiness(o, {}, OPTS)), ['I2:bad', 'V1:warn']);
   assert.deepEqual(ids(entReadiness(o, { journalManual: [{ id: 'v1', vatClose: { from: 'a', to: 'b' } }] }, OPTS)), ['I2:bad']);
   assert.deepEqual(ids(entReadiness(o, { journalManual: [{ id: 'v1', vatClose: { from: 'a', to: 'b' } }, { id: 'u', vatUndo: 'v1' }] }, OPTS)), ['I2:bad', 'V1:warn'], 'إقرار ملغى لا يغني');
+  assert.deepEqual(ids(entReadiness(o, { journalManual: [{ id: 'v1', vatClose: { from: 'a', to: 'b' } }, { id: 'u', vatUndo: 'v1', status: 'pending' }] }, OPTS)), ['I2:bad'], 'إلغاء معلّق لم يُرحَّل: الإقرار حي');
 });
 
 test('الفاتورة الإلكترونية تُفحص فقط إن بدأ تسجيلها، والرقم المختلف عاجل', () => {

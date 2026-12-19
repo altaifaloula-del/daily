@@ -45,7 +45,7 @@ export function entReadiness(org, ops, opts = {}) {
   // ٢) الضريبة والفاتورة الإلكترونية
   const cf = o.cashflowCfg || {};
   const jm = (ops && ops.journalManual) || [];
-  const hasVatClose = jm.some(j => j && j.vatClose && j.vatClose.from && (opts.vatCloseLive ? opts.vatCloseLive(jm, j) : (j.status !== 'rejected' && !jm.some(u => u && u.vatUndo === j.id && u.status !== 'rejected'))));   // كما يرى vatStatus الإقرار الحي
+  const hasVatClose = jm.some(j => j && j.vatClose && j.vatClose.from && (opts.vatCloseLive ? opts.vatCloseLive(jm, j) : (j.status !== 'rejected' && !jm.some(u => u && u.vatUndo === j.id && (!u.status || u.status === 'posted')))));   // كما يرى vatStatus الإقرار الحي
   if (taxOn && cf.vatFreq !== 'monthly' && cf.vatFreq !== 'quarterly' && !hasVatClose)
     add({ id: 'V1', area: 'tax', st: 'warn', title: 'دورية إقرار الضريبة غير محددة', detail: 'لا يظهر تنبيه موعد الإقرار حتى تُحدد (شهرية أو ربع سنوية) أو يُقفل أول إقرار', fix: 'المالية ← التدفق النقدي (13 أسبوعًا) ← الإعداد' });
   const ec = o.einvCfg, egs = o.zatcaEgs;

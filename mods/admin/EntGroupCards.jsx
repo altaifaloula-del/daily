@@ -3,7 +3,7 @@
    AppsEntCard → org.appsOff [appId]     — إطفاء تطبيقات كاملة في هذه المنشأة لكل المستخدمين (عرض فقط). */
 import React, { useState, useMemo } from 'react';
 import { Building2, Grid3x3, Copy, ClipboardCheck } from 'lucide-react';
-import { LAUNCH_APPS, APP_VER, rptDownload, today, buildAccounting, acctRefs, vatNoOk, naMissing, gosiSysAssumed, eosState } from '../../App.jsx';
+import { LAUNCH_APPS, APP_VER, rptDownload, today, buildAccounting, acctRefs, vatNoOk, naMissing, gosiSysAssumed, eosState, vatCloseLive } from '../../App.jsx';
 import { entReadiness, entReadyOn, READY_TITLE, READY_AREAS } from '../../ent-ready.js';   // v56.366 جاهزية المنشأة
 import { einvSellerProblems } from '../acct/EInvoiceOnboard.jsx';
 import { hrpCan, HRP_ELS } from '../../hr-pii.js';
@@ -120,7 +120,7 @@ export function EntReadyCard({ org, ops, commitOrg, say }) {
   const on = entReadyOn(org);
   const canKey = HRP_ELS.map(el => hrpCan(org, el) ? 1 : 0).join('');   // صلاحيات البيانات المحمّلة على هذا الجهاز (حالة الوحدة) تبعيةً صريحة
   const R = useMemo(() => { if (!on) return null; let eosOpen = false; try { eosOpen = !!eosState(ops || {}).open; } catch { eosOpen = false; }
-    return entReadiness(org, ops || {}, { can: (el) => hrpCan(org, el), vatNoOk, naMissing, sellerProblems: einvSellerProblems, gosiSysAssumed, eosOpen }); }, [on, org, ops, canKey]);
+    return entReadiness(org, ops || {}, { can: (el) => hrpCan(org, el), vatNoOk, naMissing, sellerProblems: einvSellerProblems, gosiSysAssumed, vatCloseLive, eosOpen }); }, [on, org, ops, canKey]);
   if (!grpOn(org)) return null;
   const flip = async (v) => { if (busy) return; setBusy(true);
     try { const ok = await commitOrg(d => ({ ...d, entReady: { ...((d && d.entReady) || {}), on: v } }), { actionType: 'update', targetType: 'system_settings', targetId: 'entReady', title: (v ? 'تشغيل' : 'إطفاء') + ' «' + READY_TITLE + '»', details: JSON.stringify({ on: v }) });
