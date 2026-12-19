@@ -14159,3 +14159,45 @@ test('v56.379 الإعدادات: شريط «يحتاج انتباهك» على 
   await shShot(p, 'attn-mobile-390-ar');
   assert.deepEqual(errs, []); await ctx.close();
 });
+
+test('v56.380 بيانات المنشأة والنسخ الاحتياطي بأقسام: قائمة جانبية، مؤشر «غير محفوظ»، منطقة الخطر منفصلة آخرها، والمفتاح يعيد الصفحة الواحدة', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Admin/admin');
+  await navOnOrg(p); await p.waitForTimeout(300);
+  await p.locator('[data-adm-home]').click(); await p.locator('[data-sh-tab="system"]').click();
+  const nv = p.locator('[data-sp-nav]'); await nv.waitFor();
+  assert.deepEqual(await nv.locator('[data-sp-sec]').evaluateAll(b => b.map(x => x.getAttribute('data-sp-sec'))), ['org', 'sec', 'docs', 'backup', 'data', 'danger'], 'منطقة الخطر آخرها');
+  assert.equal(await p.locator('[data-sp-main="org"] [data-sp-company]').count(), 1);
+  assert.equal(await p.locator('[data-sp-dirty]').getAttribute('data-sp-dirty'), '0');
+  const tax = p.locator('[data-sp-company] label:has-text("الرقم الضريبي") input, [data-sp-company] .fld:has-text("الرقم الضريبي") input').first();
+  await tax.fill('399999999900003'); await p.waitForTimeout(150);
+  assert.equal(await p.locator('[data-sp-dirty]').getAttribute('data-sp-dirty'), '1', 'مؤشر «غير محفوظ»');
+  assert.match(await nv.locator('[data-sp-sec="org"]').innerText(), /غير محفوظ/);
+  await shShot(p, 'sys-org-desktop-1440-ar');
+  await p.locator('[data-sp-save]').click(); await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => window.curOrg.company.taxNumber), '399999999900003', 'الحفظ نفسه');
+  assert.equal(await p.locator('[data-sp-dirty]').getAttribute('data-sp-dirty'), '0', 'نظيف بعد الحفظ');
+  await nv.locator('[data-sp-sec="sec"]').click(); assert.equal(await p.locator('[data-sp-session]').count(), 1, 'مهلة الجلسة في «الأمان والجلسة»');
+  await nv.locator('[data-sp-sec="backup"]').click(); assert.match(await p.locator('[data-sp-main="backup"]').innerText(), /تنزيل نسخة احتياطية/);
+  await nv.locator('[data-sp-sec="danger"]').click();
+  const dz = await p.locator('[data-sp-main="danger"]').innerText(); assert.match(dz, /حذف كل بيانات الإغلاق اليومي/); assert.match(dz, /حذف كل البيانات المحاسبية/);
+  await shShot(p, 'sys-danger-desktop-1440-ar');
+  await nv.locator('[data-sp-sec="org"]').click(); assert.doesNotMatch(await p.locator('[data-sp-main="org"]').innerText(), /حذف كل البيانات المحاسبية/, 'لا حذف خارج منطقة الخطر');
+  await p.evaluate(() => window.setOrg(g => ({ ...g, uiCfg: { ...(g.uiCfg || {}), sysNav: false } }))); await p.waitForTimeout(300);
+  assert.equal(await p.locator('[data-sp-nav]').count(), 0, 'sysNav=false يعيد الصفحة الواحدة');
+  assert.match(await p.locator('body').innerText(), /حفظ بيانات المنشأة[\s\S]*حذف كل البيانات المحاسبية/);
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.380 بيانات المنشأة بأقسام: الجوال 390 — القائمة ثم القسم بزر رجوع، بلا تجاوز أفقي', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 390, height: 844 } }, 'live/Admin/admin');
+  await navOnOrg(p); await p.waitForTimeout(300);
+  await p.locator('[data-adm-home]').click(); await p.locator('[data-sh-tab="system"]').click();
+  await p.locator('[data-sp-nav][data-m="list"]').waitFor();
+  assert.equal(await p.locator('[data-sp-main]').isVisible(), false, 'الجوال يبدأ بالقائمة');
+  await shShot(p, 'sys-mobile-390-list-ar');
+  await p.locator('[data-sp-sec="org"]').click(); await p.waitForTimeout(200);
+  assert.equal(await p.locator('[data-sp-company]').isVisible(), true);
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'بلا تجاوز أفقي');
+  await shShot(p, 'sys-mobile-390-org-ar');
+  await p.locator('[data-sp-back]').click(); assert.equal(await p.locator('[data-sp-nav][data-m="list"]').count(), 1);
+  assert.deepEqual(errs, []); await ctx.close();
+});
