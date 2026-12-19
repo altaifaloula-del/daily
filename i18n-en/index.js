@@ -203,6 +203,12 @@ import * as entReady from './b366-ent-ready.js';   // v56.366 جاهزية ال�
 parts.push(entReady);
 import * as qrDlv from './b376-qr-dlv.js';   // v56.376 تقييم ما بعد التسليم (b376)
 parts.push(qrDlv);
+import * as finTruth from './b372-fin-truth.js';   // v56.372 السجل المحمي مصدر الحقيقة (b372)
+parts.push(finTruth);
+import * as ctlPkg from './b369-ctl-pkg.js';   // v56.369 حزمة الضوابط الموصى بها (b369)
+parts.push(ctlPkg);
+import * as councilW1 from './b368-council-w1.js';   // v56.368 قرارات المجلس م1 (b368)
+parts.push(councilW1);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;

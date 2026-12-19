@@ -193,7 +193,7 @@ export function Inventory({ org, ops, me, myBranches, brWhTab, commit, commitOrg
     let movesN = 0;
     if (withQty.length) {
       const idOf = (r) => (r.ex && r.ex.id) || (recs.find(x => normName(x.name) === normName(r.name)) || {}).id;
-      const mv = withQty.map(r => ({ id: uid('sm'), date: today(), itemId: idOf(r), kind: 'in', qty: r.qty, note: 'رصيد افتتاحي — استيراد ' + impF.name, by: me.name, at: nowISO(),
+      const mv = withQty.map(r => ({ id: uid('sm'), date: today(), itemId: idOf(r), kind: 'in', opening: true, qty: r.qty, note: 'رصيد افتتاحي — استيراد ' + impF.name, by: me.name, at: nowISO(),
         ...(r.cost != null ? { unitCost: r.cost } : {}), ...(whOn(org) ? { whId: MAIN_WH } : {}) })).filter(x => x.itemId);
       const okMv = await commit(d => ({ ...d, stockMoves: [...mv, ...(d.stockMoves || [])] }),
         { actionType: 'create', targetType: 'stock_move', targetId: 'import-opening', title: 'أرصدة افتتاحية للأصناف المستوردة' + (whOn(org) ? ' (المستودع الرئيسي)' : ''), details: mv.length + ' صنف' });
