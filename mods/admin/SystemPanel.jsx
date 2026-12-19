@@ -1,7 +1,9 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState, useRef, useEffect } from 'react';
 import { cloud, KEYS, bfKey, kb, authApi } from '../../storage';
-import { Settings, Check, Clock, HardDrive, Download, ShieldCheck, Upload, X, ShieldAlert, RefreshCw, Trash2, FileBarChart } from 'lucide-react';
+import { Settings, Check, Clock, HardDrive, Download, ShieldCheck, Upload, X, ShieldAlert, RefreshCw, Trash2, FileBarChart, Building2, Lock, FileText, Database, ChevronLeft, ChevronRight } from 'lucide-react';
+import { TX } from '../../i18n';
+import { spNavOn } from '../../settings-hub.js';   // v56.380 التبويب بأقسام (org.uiCfg.sysNav=false يعيد الصفحة الواحدة)
 import { CloseAlertsCard } from './CloseAlertsCard.jsx';
 import { SubscriptionCard } from './SubscriptionCard.jsx';
 import { AutomationCard } from './AutomationCard.jsx';
@@ -16,7 +18,7 @@ import { finImmutOn, pinBranchesOf } from '../../App.jsx';   // v56.79 قرار 
 import { trReceivedOf, trDeleteBlock, TR_DEL_MSG } from '../../App.jsx';   // v56.78 (قرار المالك «ممنوع على الجميع»): لا حذف ولا أرشفة لإغلاق استُلم توريده
 import { InfoNote } from '../ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 
-export function SystemPanel({ org, ops, me, commit, commitOrg, say }) {
+export function SystemPanel({ org, ops, me, commit, commitOrg, say, orgExtra }) {
   const [hist, setHist] = useState({ closings: [] });
   const [working, setWorking] = useState(false);
   const [c, setC] = useState(() => ({ ...(org.company || {}) }));
@@ -213,6 +215,7 @@ export function SystemPanel({ org, ops, me, commit, commitOrg, say }) {
       actionType: 'update', targetType: 'system_settings', targetId: 'company',
       title: 'حدّث بيانات الشركة', details: c.name
     }) === false) return;
+    setC(p => ({ ...p, na, ...(naHas(na) ? { address: fmtNA(na) } : {}) }));   // v56.380: مؤشر «غير محفوظ» يعود نظيفًا بعد الحفظ
     say('تم حفظ بيانات الشركة');
   };
 
@@ -340,8 +343,12 @@ export function SystemPanel({ org, ops, me, commit, commitOrg, say }) {
     ['الأرشيف التاريخي', kb(hist)], ['إصدار البيانات', ops.rev || 0]
   ];
 
-  return (
-    <div className="grid g2">
+  // v56.380 — التبويب بأقسام (قائمة جانبية مثل إعدادات التطبيق): نفس البطاقات ونفس الحفظ، مرتبة بالموضوع ومنطقة الخطر آخرها
+  const nav = spNavOn(org);
+  const [sec, setSec] = useState('org');
+  const [mob, setMob] = useState('list');   // الجوال: قائمة الأقسام ثم صفحة القسم
+  const dirty = SP_CO_KEYS.some(k => JSON.stringify(c[k] == null ? '' : c[k]) !== JSON.stringify((org.company || {})[k] == null ? '' : (org.company || {})[k]));
+  const B_company = (<>
       <div className="card">
         <div className="card-t" style={{ marginBottom: 14 }}><Settings size={15} color="var(--brass)" />بيانات المنشأة</div>
         <Field label="اسم الشركة"><input className="inp" value={c.name} onChange={e => set('name', e.target.value)} /></Field>
@@ -361,22 +368,36 @@ export function SystemPanel({ org, ops, me, commit, commitOrg, say }) {
         </Field>
         <button className="btn pri" onClick={saveCompany}><Check size={14} />حفظ بيانات المنشأة</button>
       </div>
-      {/* v56.0 — الهوية التجارية للمنشأة: بطاقة مستقلة بعرض الصفحة */}
+  </>);
+  const B_branding = (<>
       <div style={{ gridColumn: '1 / -1' }}><TenantBranding org={org} me={me} commitOrg={commitOrg} say={say} /></div>
-      <div className="card">
-
+  </>);
+  const B_sub = (<>
         <SubscriptionCard branches={(org.branches || []).length} />
+  </>);
+  const B_auto = (<>
         <AutomationCard org={org} commitOrg={commitOrg} say={say} />
-
+  </>);
+  const B_mfa = (<>
         {authApi.enabled && <MfaPolicyCard org={org} me={me} commitOrg={commitOrg} say={say} />}
+  </>);
+  const B_piiPerm = (<>
         {authApi.enabled && <HrPiiPermCard org={org} me={me} commitOrg={commitOrg} say={say} />}
+  </>);
+  const B_piiMode = (<>
         {authApi.enabled && <HrPiiModeCard org={org} ops={ops} me={me} commit={commit} commitOrg={commitOrg} say={say} />}
+  </>);
+  const B_sod = (<>
         <SodCtlCard org={org} me={me} commitOrg={commitOrg} say={say} />
+  </>);
+  const B_docno = (<>
         <DocNoCard org={org} me={me} commitOrg={commitOrg} say={say} />   {/* v56.130 فصل المهام (معطّل افتراضيًا) */}
+  </>);
+  const B_alerts = (<>
         <CloseAlertsCard org={org} me={me} commitOrg={commitOrg} say={say} />
-
-        {/* v15.24 — مهلة انتهاء الجلسة */}
-        <div className="card" style={{ marginTop: 12, background: 'var(--ink)' }}>
+  </>);
+  const B_session = (<>
+        <div className="card" style={nav ? undefined : { marginTop: 12, background: 'var(--ink)' }} data-sp-session>
           <div className="card-t" style={{ marginBottom: 8 }}><Clock size={15} color="var(--brass)" />مهلة انتهاء الجلسة التلقائية</div>
           <InfoNote t="مهلة انتهاء الجلسة التلقائية" className="note" style={{ marginBottom: 10 }}>
             عند التفعيل: أي مستخدم يترك المنصّة بلا نشاط للمدة المحددة يظهر له تحذير لمدة دقيقة
@@ -402,10 +423,11 @@ export function SystemPanel({ org, ops, me, commit, commitOrg, say }) {
             <button className="btn pri" style={{ marginBottom: 1 }} onClick={saveSess}><Check size={14} />حفظ إعداد الجلسة</button>
           </div>
         </div>
-      </div>
-
-      <div className="grid" style={{ gap: 12, alignContent: 'start' }}>
+  </>);
+  const B_cloud = (<>
         {ROLES[me.role]?.admin && <CloudHealth org={org} say={say} commit={commit} me={me} />}
+  </>);
+  const B_backup = (<>
         <div className="card">
           <div className="card-h">
             <div className="card-t"><HardDrive size={15} color="var(--brass)" />النسخ الاحتياطي والاستعادة</div>
@@ -465,7 +487,8 @@ export function SystemPanel({ org, ops, me, commit, commitOrg, say }) {
             </div>
           )}
         </div>
-
+  </>);
+  const B_snaps = (<>
         <div className="card">
           <div className="card-h">
             <div className="card-t"><Clock size={15} color="var(--brass)" />اللقطات اليومية المحلية (هذا الجهاز)</div>
@@ -493,7 +516,8 @@ export function SystemPanel({ org, ops, me, commit, commitOrg, say }) {
             </table></div>
           )}
         </div>
-
+  </>);
+  const B_restore = (<>
         {restoreArm && (
           <Modal title="تأكيد الاستعادة — إجراء جوهري" icon={ShieldAlert} onClose={() => setRestoreArm(null)}
             foot={<>
@@ -518,6 +542,8 @@ export function SystemPanel({ org, ops, me, commit, commitOrg, say }) {
             </Field>
           </Modal>
         )}
+  </>);
+  const B_maint = (<>
         <div className="card">
           <div className="card-t" style={{ marginBottom: 12 }}><HardDrive size={15} color="var(--brass)" />الصيانة وتخفيف البيانات</div>
           <InfoNote t="الصيانة وتخفيف البيانات" style={{ fontSize: 12, color: 'var(--dim)', lineHeight: 1.9, marginBottom: 12 }}>
@@ -544,6 +570,8 @@ export function SystemPanel({ org, ops, me, commit, commitOrg, say }) {
             </span>
           </div>
         </div>
+  </>);
+  const B_wipe1 = (<>
         {isSysAdmin && (
           <div className="card" style={{ borderColor: 'rgba(217,84,77,.45)' }}>
             <div className="card-t" style={{ marginBottom: 10, color: '#D9544D' }}><Trash2 size={15} />حذف كل بيانات الإغلاق اليومي</div>
@@ -588,6 +616,8 @@ export function SystemPanel({ org, ops, me, commit, commitOrg, say }) {
             )}
           </div>
         )}
+  </>);
+  const B_wipe2 = (<>
         {isSysAdmin && (
           <div className="card" style={{ borderColor: 'rgba(217,84,77,.6)' }}>
             <div className="card-t" style={{ marginBottom: 10, color: '#D9544D' }}><Trash2 size={15} />حذف كل البيانات المحاسبية (لإعادة الرفع من جديد)</div>
@@ -636,6 +666,8 @@ export function SystemPanel({ org, ops, me, commit, commitOrg, say }) {
             )}
           </div>
         )}
+  </>);
+  const B_size = (<>
         <div className="card">
           <div className="card-t" style={{ marginBottom: 12 }}><FileBarChart size={15} color="var(--brass)" />حجم قاعدة البيانات</div>
           <div className="grid g3" style={{ gap: 9 }}>
@@ -647,7 +679,106 @@ export function SystemPanel({ org, ops, me, commit, commitOrg, say }) {
             ))}
           </div>
         </div>
+  </>);
+  if (nav) {
+    const S = spSections(isSysAdmin);
+    const cur = S.find(s => s.id === sec) || S[0];
+    const body = {
+      org: <>{spCompanyForm({ c, set, saveCompany, dirty, say, naHas })}{orgExtra}{B_branding}<div className="card">{B_sub}</div></>,
+      sec: <>{B_mfa}{B_piiPerm}{B_piiMode}{B_sod}{B_session}</>,
+      docs: <><div className="card">{B_docno}{B_alerts}{B_auto}</div></>,
+      backup: <>{B_cloud}{B_backup}{B_snaps}</>,
+      data: <>{B_maint}{B_size}</>,
+      danger: <><div className="note warn" data-sp-danger-note>{TX('هذه الإجراءات تحذف بيانات نهائيًا. نزّل نسخة احتياطية كاملة قبل أي منها، وكل إجراء يطلب كلمة تأكيد.')}</div>{B_wipe1}{B_wipe2}</>,
+    };
+    return (<div className="spn" data-sp-nav data-m={mob}>
+      <nav className="spn-nav" aria-label={TX('أقسام بيانات المنشأة والنسخ الاحتياطي')}>
+        {S.map(s => { const I = s.ic; return <button key={s.id} type="button" className={'spn-nb' + (s.id === 'danger' ? ' spn-dz' : '')} aria-current={cur.id === s.id ? 'page' : undefined}
+          onClick={() => { setSec(s.id); setMob('sec'); }} data-sp-sec={s.id}>
+          <I size={17} aria-hidden="true" /><span className="spn-tx"><b>{TX(s.ar)}</b><small>{TX(s.d)}</small></span>
+          {s.id === 'org' && dirty && <span className="spn-dirty" title={TX('تغييرات غير محفوظة')}>{TX('غير محفوظ')}</span>}
+          <ChevronLeft size={15} className="spn-go" aria-hidden="true" /></button>; })}
+      </nav>
+      <section className="spn-main" aria-labelledby="spn-h" data-sp-main={cur.id}>
+        <button type="button" className="spn-back" onClick={() => setMob('list')} data-sp-back><ChevronRight size={16} aria-hidden="true" />{TX('الأقسام')}</button>
+        <header className={'spn-hd' + (cur.id === 'danger' ? ' spn-dz' : '')}><h3 id="spn-h">{TX(cur.ar)}</h3><p>{TX(cur.d)}</p></header>
+        <div className="spn-body">{body[cur.id]}</div>
+      </section>
+      {B_restore}
+    </div>);
+  }
+
+  return (
+    <div className="grid g2">
+        {B_company}
+      {/* v56.0 — الهوية التجارية للمنشأة: بطاقة مستقلة بعرض الصفحة */}
+        {B_branding}
+      <div className="card">
+
+        {B_sub}
+        {B_auto}
+
+        {B_mfa}
+        {B_piiPerm}
+        {B_piiMode}
+        {B_sod}
+        {B_docno}
+        {B_alerts}
+
+        {/* v15.24 — مهلة انتهاء الجلسة */}
+        {B_session}
+      </div>
+
+      <div className="grid" style={{ gap: 12, alignContent: 'start' }}>
+        {B_cloud}
+        {B_backup}
+
+        {B_snaps}
+
+        {B_restore}
+        {B_maint}
+        {B_wipe1}
+        {B_wipe2}
+        {B_size}
       </div>
     </div>
   );
+}
+
+/* v56.380 — أقسام تبويب «بيانات المنشأة والنسخ الاحتياطي» بالترتيب المقترح في مراجعة الإعدادات (§4.2، SET-04/05/12) */
+const SP_CO_KEYS = ['name', 'activity', 'taxNumber', 'commercialReg', 'phone', 'email', 'na', 'address', 'logoUrl'];
+export function spSections(isSysAdmin) {
+  return [
+    { id: 'org', ic: Building2, ar: 'المنشأة', d: 'البيانات النظامية والتواصل والعنوان والشعار، والهوية التجارية، والاشتراك.' },
+    { id: 'sec', ic: Lock, ar: 'الأمان والجلسة', d: 'التحقق بخطوتين، وبيانات الموظفين الحساسة، وفصل المهام، ومهلة الجلسة.' },
+    { id: 'docs', ic: FileText, ar: 'المستندات والتنبيهات', d: 'ترقيم المستندات، وملخصات الإغلاق للإدارة، والأتمتة.' },
+    { id: 'backup', ic: ShieldCheck, ar: 'النسخ الاحتياطي', d: 'فحص البيانات السحابية، والنسخ الاحتياطي والاستعادة، واللقطات اليومية.' },
+    { id: 'data', ic: Database, ar: 'البيانات والحجم', d: 'تخفيف البيانات وحجم قاعدة البيانات.' },
+    ...(isSysAdmin ? [{ id: 'danger', ic: Trash2, ar: 'منطقة الخطر', d: 'حذف بيانات الإغلاق أو البيانات المحاسبية نهائيًا.' }] : []),
+  ];
+}
+function spCompanyForm({ c, set, saveCompany, dirty, say, naHas: has }) {
+  return (<div className="card spn-co" data-sp-company>
+    <div className="spn-grp"><h4>{TX('البيانات النظامية')}</h4>
+      <Field label="اسم الشركة"><input className="inp" value={c.name || ''} onChange={e => set('name', e.target.value)} /></Field>
+      <Field label="النشاط"><input className="inp" value={c.activity || ''} onChange={e => set('activity', e.target.value)} /></Field>
+      <div className="grid g2">
+        <Field label="الرقم الضريبي"><input className="inp n" value={c.taxNumber || ''} onChange={e => set('taxNumber', e.target.value)} /></Field>
+        <Field label="السجل التجاري"><input className="inp n" value={c.commercialReg || ''} onChange={e => set('commercialReg', e.target.value)} /></Field>
+      </div></div>
+    <div className="spn-grp"><h4>{TX('التواصل')}</h4>
+      <div className="grid g2">
+        <Field label="الهاتف"><input className="inp n" value={c.phone || ''} onChange={e => set('phone', e.target.value)} /></Field>
+        <Field label="البريد الإلكتروني"><input className="inp" type="email" style={{ direction: 'ltr', textAlign: 'right' }} value={c.email || ''} onChange={e => set('email', e.target.value)} /></Field>
+      </div></div>
+    <div className="spn-grp"><h4>{TX('العنوان الوطني')}</h4>
+      <NationalAddressFields value={c.na} legacy={c.address} onChange={na => set('na', na)} />
+      {!has(c.na) && !!c.address && <Field label="العنوان القديم (نص حر) — يُستبدل بالحقول أعلاه"><input className="inp" value={c.address} onChange={e => set('address', e.target.value)} /></Field>}</div>
+    <div className="spn-grp"><h4>{TX('الشعار')}</h4>
+      <Field label="شعار المنشأة (يظهر في الإيصالات)"><PhotoField value={c.logoUrl} onChange={v => set('logoUrl', v)} say={say} /></Field></div>
+    <div className="spn-save">
+      <span className={'spn-st' + (dirty ? ' on' : '')} data-sp-dirty={dirty ? '1' : '0'} aria-live="polite">{dirty ? TX('تغييرات غير محفوظة') : TX('كل التغييرات محفوظة')}</span>
+      <button className="btn pri" onClick={saveCompany} data-sp-save><Check size={14} />{TX('حفظ بيانات المنشأة')}</button>
+    </div>
+  </div>);
 }

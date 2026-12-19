@@ -118,3 +118,13 @@ export function attnOf(checks) {
   const items = [...L.filter(c => c.st === 'bad'), ...L.filter(c => c.st === 'warn')];
   return { bad: L.filter(c => c.st === 'bad').length, warn: L.filter(c => c.st === 'warn').length, total: (checks || []).length, items };
 }
+
+/* v56.380 — تبويب «بيانات المنشأة والنسخ الاحتياطي» بأقسام وقائمة جانبية (المنشأة، الأمان والجلسة، المستندات والتنبيهات،
+   النسخ الاحتياطي، البيانات والحجم، ومنطقة الخطر آخرها منفصلة). نفس البطاقات ونفس الحفظ — ترتيب وعرض فقط.
+   يعمل مع تصميم الإعدادات الجديد (setHub)؛ org.uiCfg.sysNav=false يعيد الصفحة الواحدة كما كانت. */
+export const spNavOn = (org) => shOn(org) && !(org && org.uiCfg && typeof org.uiCfg === 'object' && org.uiCfg.sysNav === false);
+export const spNavSet = (org, on) => {
+  const u = (org && org.uiCfg && typeof org.uiCfg === 'object') ? org.uiCfg : {};
+  const n = { ...u }; if (on) delete n.sysNav; else n.sysNav = false;
+  return { ...org, uiCfg: n };
+};

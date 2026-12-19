@@ -211,6 +211,8 @@ import * as councilW1 from './b368-council-w1.js';   // v56.368 قرارات ا�
 parts.push(councilW1);
 import * as P379 from './b379-settings-attn.js';   // v56.379 شريط «يحتاج انتباهك» في الإعدادات (b379)
 parts.push(P379);
+import * as P380 from './b380-sys-nav.js';   // v56.380 بيانات المنشأة بأقسام (b380)
+parts.push(P380);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;
