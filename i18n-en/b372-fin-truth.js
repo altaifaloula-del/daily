@@ -21,5 +21,6 @@ const EN_ = {
   "— المحتوى يختلف عن السجل المحمي — المعروض السجل المحمي": " — content differs from the protected record — protected record shown",
   "— سجل محمي بلا مستند — مستعاد إلى الدفاتر للعرض فقط": " — protected record without a document — restored to the books for display only",
   "هذا المستند يختلف عن سجله المحمي، والمعروض هو السجل المحمي. لا يُعدَّل ولا يُسدَّد حتى يُراجَع الاختلاف من «صيانة النظام ← حماية السجلات».": "This document differs from its protected record, and the protected record is shown. It cannot be edited or paid until the difference is reviewed in “System maintenance → Record protection”.",
+  "السجل المحمي مصدر الحقيقة: مختلف المحتوى يُعرض من السجل، والمحذوف المحمي يُستعاد للعرض فقط؛ مختلف البصمة يُعرض من المستند — حتى يقرر المالك": "Protected record is the source of truth: differing content is shown from the record, and protected deleted items are restored for display only; a digest mismatch is shown from the document — until the owner decides",
 };
 export default EN_;

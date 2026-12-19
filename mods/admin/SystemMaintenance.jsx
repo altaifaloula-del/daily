@@ -1375,10 +1375,10 @@ function p3RevWhy(r) {
   if (r.why === 'status') return ' — حالة الإلغاء تختلف: المستند «' + (P3_ST_AR[r.doc] || r.doc) + '» والسجل «' + (P3_ST_AR[r.rec] || r.rec) + '» (المعروض حالة المستند)';
   return ' — سجل محمي بلا مستند حالي';
 }
-function P3Review({ rows }) {
+function P3Review({ rows, truth }) {
   if (!rows || !rows.length) return null;
   return <div style={{ fontSize: 12, marginTop: 8, lineHeight: 1.9 }} data-p3-review>
-    <b style={{ color: 'var(--amber)' }}>للمراجعة ({rows.length})</b> <InfoNote t="السجلات للمراجعة" as="span" style={{ color: 'var(--dim)' }}>السجل الزائد لا يدخل الدفاتر ولا القوائم، ومختلف المحتوى أو البصمة يُعرض من المستند — حتى يقرر المالك</InfoNote>
+    <b style={{ color: 'var(--amber)' }}>للمراجعة ({rows.length})</b> <InfoNote t="السجلات للمراجعة" as="span" style={{ color: 'var(--dim)' }}>{truth ? 'السجل المحمي مصدر الحقيقة: مختلف المحتوى يُعرض من السجل، والمحذوف المحمي يُستعاد للعرض فقط؛ مختلف البصمة يُعرض من المستند — حتى يقرر المالك' : 'السجل الزائد لا يدخل الدفاتر ولا القوائم، ومختلف المحتوى أو البصمة يُعرض من المستند — حتى يقرر المالك'}</InfoNote>
     {rows.slice(0, 20).map((r, i) => <div key={r.kind + r.id + i} style={{ color: 'var(--dim)', paddingInlineStart: 12, overflowWrap: 'anywhere' }}>
       • {P3_KIND_AR[r.kind] || r.kind} {r.no || r.id} · {r.date || '—'} · {money(r.amount)}{p3RevWhy(r)}</div>)}
   </div>;
@@ -2055,7 +2055,7 @@ export function JournalRecordsCard({ org, ops: opsShown, commitOrg, say, isAdm }
         {vs.badDigest > 0 && <> · <span style={{ color: 'var(--rose)' }}><b>{vs.badDigest}</b> نصه لا يطابق بصمته (المعروض المستند — للمراجعة)</span></>}
         {vs.reads != null && <span style={{ color: 'var(--dim)' }}> · آخر مزامنة ≈ <span className="num">{vs.reads}</span> قراءة</span>}
       </div>}
-      {on && reading && <P3Review rows={vs.review} />}
+      {on && reading && <P3Review rows={vs.review} truth={truth} />}
       {on && <P3MfaNote err={reading ? p3LoadErr().fin : ''} />}
       {st.at > 0 && <div style={{ fontSize: 11.5, color: st.fail ? 'var(--rose)' : 'var(--dim)', marginTop: 8 }}>هذا الجهاز: نُسخ {st.ok}{st.fail ? ' · تعذّر ' + st.fail + ' (' + st.lastErr + ')' : ''}{st.skip ? ' · لم يُنسخ ' + st.skip + ' تعديلًا على قيد قائم' : ''}</div>}
       {rep && <div style={{ marginTop: 10 }} data-fjrep>
