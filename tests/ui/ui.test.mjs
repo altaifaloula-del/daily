@@ -13966,6 +13966,24 @@ test('v56.366 جاهزية المنشأة: مطفأة افتراضيًا، وت�
   assert.deepEqual(errs, []); await ctx.close();
 });
 
+/* ——— v56.369 قرار المجلس 1: حزمة الضوابط الموصى بها (org.ctlPkg، مطفأة) ——— */
+test('v56.369 حزمة الضوابط: الجدولة لا تغيّر شيئًا والتطبيق معطّل قبل التاريخ، ومن التاريخ تُفعَّل الضوابط بضغطة', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1300 } }, 'live/Admin/admin');
+  await p.evaluate(() => window.setOrg(g => ({ ...g, users: [...(g.users || []), { id: 'u9', name: 'سارة', email: 'acc@x.sa', role: 'accountant' }] })));
+  await p.click('button:has-text("صيانة النظام")'); await p.waitForSelector('[data-ctlpkg]');
+  assert.equal(await p.locator('[data-ctlpkg-row]').count(), 7); assert.equal(await p.locator('[data-ctlpkg-solo]').count(), 0, 'يوجد معتمد ثانٍ');
+  assert.equal(await p.locator('[data-ctlpkg-apply]').count(), 0, 'لا تطبيق قبل الجدولة');
+  await p.click('[data-ctlpkg-schedule]'); await p.waitForFunction(() => !!(window.curOrg.ctlPkg || {}).from);
+  const o1 = await p.evaluate(() => ({ pkg: window.curOrg.ctlPkg, cv: window.curOrg.cvAppr, je: window.curOrg.jeCtl }));
+  assert.match(o1.pkg.from, /^\d{4}-\d{2}-01$/); assert.equal(o1.pkg.keys.length, 7); assert.equal(o1.cv, undefined); assert.equal(o1.je, undefined, 'الجدولة لا تفعّل شيئًا');
+  assert.equal(await p.locator('[data-ctlpkg-apply]').isDisabled(), true, 'التطبيق معطّل قبل التاريخ');
+  // حان الموعد (اليوم = تاريخ السريان)
+  await p.evaluate(() => { const d = new Date(); const t = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); window.setOrg(g => ({ ...g, ctlPkg: { ...g.ctlPkg, from: t } })); });
+  await p.waitForFunction(() => { const b = document.querySelector('[data-ctlpkg-apply]'); return b && !b.disabled; });
+  await p.click('[data-ctlpkg-apply]'); await p.waitForFunction(() => !!(window.curOrg.ctlPkg || {}).appliedAt);
+  const o2 = await p.evaluate(() => { const g = window.curOrg; return [!!(g.cvAppr && g.cvAppr.ranges.length), g.sodCtl && g.sodCtl.supPay, g.sodCtl && g.sodCtl.payroll, g.icCtl && g.icCtl.on, g.jeCtl && g.jeCtl.on, g.closeList && g.closeList.on, !!g.vatLockV2]; });
+  assert.deepEqual(o2, [true, true, true, true, true, true, false]);
+  assert.equal(await p.locator('[data-ctlpkg-done]').count(), 1);
 /* ——— v56.368 قرارات المجلس م1 (POS-01): حالة المرتجع في نقطة البيع (org.posCfg.retStock، مطفأ) ——— */
 test('v56.368 POS-01 مرتجع نقطة البيع: مطفأ ⇒ لا سؤال عن الحالة؛ مفعّل مع خصم المبيعات ⇒ «حالة المرتجع» تُحفظ على المرتجع', async () => {
   const { p, errs, ctx } = await open({ viewport: { width: 1300, height: 1000 } }, 'live/PosApp/bm');
