@@ -18,15 +18,15 @@ const ORG = (x = {}) => ({ posCfg: { discCtl: { on: true, amt: 50 } }, users: [
   { id: 'u4', name: 'موقوف', role: 'system_admin', isActive: false, pinHash: legacy('123456') },
   { id: 'u5', name: 'بلا رمز', role: 'general_management', isActive: true }], ...x });
 
-test('دوال نقية: المدخل، المعتمِد، الرمز (القديم وPBKDF2)، والقفل', () => {
+test('دوال نقية: المدخل، المعتمِد، الرمز (القديم وPBKDF2)، والقفل', async () => {
   assert.ok(discApproveInput({ branchId: 'b1', approverId: 'u1', pin: '123456', sig: SIG }).v);
   for (const b of [{ branchId: 'b1', approverId: 'u1', pin: '12', sig: SIG }, { branchId: 'b1', approverId: 'u1', pin: '123456', sig: 'x' }, { branchId: 'b/1', approverId: 'u1', pin: '123456', sig: SIG }, { branchId: 'b1', approverId: 'u1', pin: '123456', sig: SIG, x: 1 }, { branchId: 'b1', approverId: 'u1', pin: 123456, sig: SIG }])
     assert.ok(discApproveInput(b).err, JSON.stringify(b));
   assert.ok(discApprover(ORG(), 'u1', true).u); assert.ok(discApprover(ORG(), 'u2', false).u);
   assert.match(discApprover(ORG(), 'u2', true).err, /للمالك/); assert.match(discApprover(ORG(), 'u3', false).err, /ليس من الإدارة/);
   assert.match(discApprover(ORG(), 'u4', false).err, /موقوف/); assert.match(discApprover(ORG(), 'u5', false).err, /لا رمز/); assert.ok(discApprover(ORG(), 'zz', false).err);
-  assert.equal(pinVerify('123456', legacy('123456')), true); assert.equal(pinVerify('123457', legacy('123456')), false);
-  assert.equal(pinVerify('654321', p2('654321')), true); assert.equal(pinVerify('654320', p2('654321')), false); assert.equal(pinVerify('1', ''), false);
+  assert.equal(await pinVerify('123456', legacy('123456')), true); assert.equal(await pinVerify('123457', legacy('123456')), false);
+  assert.equal(await pinVerify('654321', p2('654321')), true); assert.equal(await pinVerify('654320', p2('654321')), false); assert.equal(await pinVerify('1', ''), false);
   let t = 0; const L = discLock(() => t);
   for (let i = 1; i < DISC_MAX_TRIES; i++) assert.equal(L.fail('k'), 0); assert.equal(L.fail('k'), 15); assert.equal(L.left('k'), 15);
   t += 15 * 60000 + 1; assert.equal(L.left('k'), 0);
@@ -37,10 +37,10 @@ const SA = JSON.stringify({ client_email: 'ops@test-prod.iam.gserviceaccount.com
 const ENV = { FIREBASE_API_KEY: 'AIzaSy' + 'a'.repeat(33), FIREBASE_PROJECT_ID: 'test-prod', FIREBASE_SERVICE_ACCOUNT: SA };
 function harness(org = ORG()) {
   const routes = {}; const app = { post: (p, ...h) => (routes[p] = h) };
-  const users = { cash: { email: 'c@test.sa', tenant: 'default' }, other: { email: 'o@test.sa', tenant: 'default' } };
+  const users = { cash: { email: 'c@test.sa', tenant: 'default' }, cash2: { email: 'c2@test.sa', tenant: 'default' }, other: { email: 'o@test.sa', tenant: 'default' } };
   const requireMember = (req, res, next) => { const u = users[req.who]; if (!u) return res.status(401).json({}); req.user = u; next(); };
   const F = (o) => ({ fields: Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'boolean' ? { booleanValue: v } : Array.isArray(v) ? { arrayValue: { values: v.map(x => ({ stringValue: x })) } } : { stringValue: String(v) }])) });
-  const db = { 'members/c@test.sa': F({ active: true, branchId: 'b1', role: 'cashier' }), 'members/o@test.sa': F({ active: true, branchId: 'b2', role: 'cashier' }), 'platform/admins': F({ emails: [] }) };
+  const db = { 'members/c@test.sa': F({ active: true, branchId: 'b1', role: 'cashier' }), 'members/c2@test.sa': F({ active: true, branchId: 'b1', role: 'cashier' }), 'members/o@test.sa': F({ active: true, branchId: 'b2', role: 'cashier' }), 'platform/admins': F({ emails: [] }) };
   const fetchImpl = async (u, i = {}) => { const ok = (j) => ({ ok: true, status: 200, json: async () => j });
     if (u.includes('oauth2')) return ok({ access_token: 'AT', expires_in: 3600 });
     if (u.endsWith(':commit')) { for (const w of JSON.parse(i.body).writes) { const k = w.update.name.split('/documents/')[1]; if (db[k]) return { ok: false, status: 409, json: async () => ({}) }; db[k] = { fields: w.update.fields }; } return ok({}); }
@@ -67,4 +67,5 @@ test('المسار: الهوية والفرع والمفتاح والمعتمِ�
   for (let i = 1; i < 5; i++) assert.match((await H.call('cash', B({ pin: '000000' }))).json.error, /غير صحيح/);
   assert.match((await H.call('cash', B({ pin: '000000' }))).json.error, /أُوقف/);
   r = await H.call('cash', B()); assert.equal(r.status, 429, 'مقفل حتى مع الرمز الصحيح');
+  r = await H.call('cash2', B()); assert.equal(r.status, 200, 'قفل الطالب لا يقفل المالك عن غيره');
 });

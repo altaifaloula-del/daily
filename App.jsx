@@ -3691,7 +3691,7 @@ function posGlDay(orders, branchId, date, ptValue, rateDef, ix, opt) {   // v56.
       if (ref && (!opt.refOk || opt.refOk(ref))) { const rt = Number(ref.total) || 0, rv = Number(ref.vat) || 0, kr = rt ? (rt - rv) / rt : 100 / (100 + (Number(ref.rate != null ? ref.rate : rateDef) || 0));
         if (!retByRef) { retByRef = {}; Object.values(byId).forEach(x => { if (x && x.kind === 'return' && x.refId && x.status !== 'void') (retByRef[x.refId] = retByRef[x.refId] || []).push(x); });
           Object.values(retByRef).forEach(L => L.sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')) || String(a.id).localeCompare(String(b.id)))); if (ix) ix.retByRef = retByRef; }
-        const L = retByRef[o.refId] || []; const i = L.findIndex(x => x.id === o.id);
+        const L = retByRef[o.refId] || []; const i = o.id ? L.findIndex(x => x.id === o.id) : -1;
         out.disc -= posRetDiscEx(o, ref, i >= 0 ? L.slice(0, i) : L.filter(x => String(x.at || '') < String(o.at || '')), kr); } }
     return; }
     out.n++; const L = o.loyalty || {}; const R = Number(L.redeemAmt) || 0; const D = posDiscOf(o).disc;   // v56.56: الجزء المتساوي بخصمه كفاتورة كاملة
@@ -4113,7 +4113,7 @@ function buildAccounting(org, ops) {
     const net = Math.round(grossAmt / (1 + trate) * 100) / 100;
     return { net, vat: Math.round((grossAmt - net) * 100) / 100 };
   };
-  const accounts = []; const accIx = {}; let posGlIx = null;   // v56.60: فهرس فواتير الأيام لـ posGlDay يُبنى مرة واحدة عند أول حاجة
+  const accounts = []; const accIx = {}; let posGlIx = null, posGlOkSet = null;   // v56.60: فهرس فواتير الأيام لـ posGlDay يُبنى مرة واحدة عند أول حاجة
   const addAcc = (code, name, kind, meta) => {
     const a = { code, name, kind, debit: 0, credit: 0, ...(meta || {}) };
     accounts.push(a); accIx[code] = a; return a;
@@ -4319,7 +4319,7 @@ function buildAccounting(org, ops) {
       });
       let sv = splitVat(tot); let pg = null, dMis = null, posGlInv = false;
       if (posGlAt(org, c.date)) {   // v56.18 (POS 6a)
-        const d = posGlDay(ops.posOrders || [], c.branchId, c.date, posGlPv(org), taxOn ? trate * 100 : 0, posGlIx || (posGlIx = posGlIndex(ops.posOrders || [])), { retDisc: posRetDiscAt(org, c.date), refOk: (ref) => posGlAt(org, ref.date) });
+        const d = posGlDay(ops.posOrders || [], c.branchId, c.date, posGlPv(org), taxOn ? trate * 100 : 0, posGlIx || (posGlIx = posGlIndex(ops.posOrders || [])), { retDisc: posRetDiscAt(org, c.date), refOk: (ref) => ref.status !== 'void' && posGlAt(org, ref.date) && (posGlOkSet || (posGlOkSet = new Set(posGlCheck(org, ops).filter(r => r.ok).map(r => r.branchId + '|' + r.date)))).has(ref.branchId + '|' + ref.date) });   // (المراجعة المحاسبية ج2) خصم البيع قُيِّد فعلًا في 4104 (إغلاق يومه مطابق)
         if ((d.n + d.retN) > 0 && Math.abs(tot - d.total) < 0.005) { d.net = Math.round((tot - d.vat) * 100) / 100; pg = d; sv = { net: d.net, vat: d.vat }; posGlLines(d).forEach(([code, dr, cr]) => lines.push(L(code, dr, cr))); }
         else if ((d.n + d.retN) > 0) { posGlInv = true; if (posMisLoyAt(org, c.date)) dMis = d; }   // v56.33 P2 — غير مطابق وله فواتير
       }

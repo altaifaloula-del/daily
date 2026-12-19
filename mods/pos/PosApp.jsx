@@ -778,8 +778,8 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
           {dc.on && <div data-disclimit style={{ gridColumn: '1 / -1', fontSize: 12, lineHeight: 1.8 }}>
             {dc.pct > 0 && <button className={'btn sm' + (dcPreset ? ' pri' : ' gh')} data-discpreset style={{ marginInlineEnd: 6 }} onClick={() => setDisc(d => ({ ...d, mode: 'pct', amt: String(dc.pct), preset: true }))}>خصم {dc.pct}%</button>}
             <span style={{ color: 'var(--faint)' }}>المسموح للكاشير: {dc.amt > 0 ? 'حتى ' + money(dc.amt) + ' للفاتورة' : 'لا خصم حر'}{dc.pct > 0 ? ' · أو النسبة الجاهزة ' + dc.pct + '%' : ''} — وما فوقه برمز الإدارة</span>
-            {dcChk && dcChk.needAdmin && <div data-discneed style={{ color: dcOkNow ? 'var(--mint)' : 'var(--amber)', fontWeight: 600 }}>{dcOkNow ? '✓ ' + (dcSelf ? 'معتمد بصلاحيتك' : 'اعتمده ' + dcAppr.by) : 'يحتاج رمز ' + (dcChk.needOwner ? 'المالك' : 'الإدارة') + ': ' + dcChk.why.map(w => DISC_WHY_AR[w]).join('، ')}
-              {!dcOkNow && <button className="btn sm gh" data-discappr style={{ marginInlineStart: 6 }} onClick={() => setApprF({ uid: '', pin: '' })}><Lock size={13} />رمز الإدارة</button>}</div>}
+            {dcChk && dcChk.needAdmin && <div data-discneed style={{ color: dcOkNow2 ? 'var(--mint)' : 'var(--amber)', fontWeight: 600 }}>{dcOkNow2 ? '✓ ' + (dcSelf ? 'معتمد بصلاحيتك' : 'اعتمده ' + dcAppr.by) : 'يحتاج رمز ' + (dcChk.needOwner ? 'المالك' : 'الإدارة') + ': ' + dcChk.why.map(w => DISC_WHY_AR[w]).join('، ')}
+              {!dcOkNow2 && <button className="btn sm gh" data-discappr style={{ marginInlineStart: 6 }} onClick={() => setApprF({ uid: '', pin: '' })}><Lock size={13} />رمز الإدارة</button>}</div>}
             {(manual > 0 || T.disc > 0) && dcFloor.unknown.length > 0 && <div data-discfloorunk style={{ color: 'var(--faint)' }}>لم يُفحص الحد الأدنى لـ {dcFloor.unknown.length} صنف — تكلفته غير متاحة على هذا الجهاز</div>}
             {dcFloor.low.length > 0 && <div data-discfloor style={{ color: 'var(--rose)' }}>{dcFloor.low.map(x => x.name + ': الصافي ' + money(x.net) + ' أقل من الحد ' + money(x.min) + ' قبل الضريبة').join(' · ')}</div>}
           </div>}

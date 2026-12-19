@@ -16,6 +16,8 @@ const KEY = /^[A-Za-z0-9_-]{1,120}$/;
 const HEX = /^[a-f0-9]{64}$/;
 export const DISC_ADMIN_ROLES = ['system_admin', 'general_management'];
 export const DISC_MAX_TRIES = 5, DISC_LOCK_MS = 15 * 60 * 1000;
+/** (المراجعة الأمنية ج2) سقف يومي لكل معتمِد من كل الطالبين معًا — يحد التخمين الموزّع، ولا يقفل المالك بمحاولات طالب واحد (قفله على نفسه) */
+export const DISC_DAY_TRIES = 20, DISC_DAY_MS = 24 * 3600 * 1000;
 const PIN_KDF_ITER = 600000;   // مطابق لـ App.jsx
 
 /** تحقق نقي من جسم الطلب */
@@ -40,22 +42,23 @@ export function discApprover(org, approverId, owner) {
   return { u };
 }
 
-/** التحقق من الرمز — مطابق لـ pinCheck في App.jsx (p2$ = PBKDF2، وإلا التجزئة القديمة) */
-export function pinVerify(pin, stored, prefix = 'pin:') {
+/** التحقق من الرمز — مطابق لـ pinCheck في App.jsx (p2$ = PBKDF2، وإلا التجزئة القديمة). غير متزامن: لا يحجب الخادم عن بقية المنشآت */
+export async function pinVerify(pin, stored, prefix = 'pin:') {
   const st = String(stored || ''); if (!st) return false;
   const eq = (a, b) => { const A = Buffer.from(String(a)), B = Buffer.from(String(b)); return A.length === B.length && crypto.timingSafeEqual(A, B); };
   if (st.startsWith('p2$')) { const [, salt, h] = st.split('$'); if (!salt || !h) return false;
-    return eq(crypto.pbkdf2Sync(String(pin), Buffer.from(salt, 'utf8'), PIN_KDF_ITER, 32, 'sha256').toString('hex'), h); }
+    const k = await new Promise((ok, no) => crypto.pbkdf2(String(pin), Buffer.from(salt, 'utf8'), PIN_KDF_ITER, 32, 'sha256', (e, d) => (e ? no(e) : ok(d))));
+    return eq(k.toString('hex'), h); }
   return eq(crypto.createHash('sha256').update(prefix + pin + '::rms8').digest('hex'), st);
 }
 
 /** قفل المحاولات في ذاكرة الخادم لكل منشأة ومعتمِد */
-export function discLock(now = Date.now) {
+export function discLock(now = Date.now, max = DISC_MAX_TRIES, ms = DISC_LOCK_MS) {
   const M = new Map();
   return {
     left: (k) => { const r = M.get(k); return r && r.until > now() ? Math.ceil((r.until - now()) / 60000) : 0; },
     fail: (k) => { const r = M.get(k) || {}; const n = (r.until && r.until <= now() ? 0 : (r.n || 0)) + 1;
-      M.set(k, n >= DISC_MAX_TRIES ? { n: 0, until: now() + DISC_LOCK_MS } : { n }); return n >= DISC_MAX_TRIES ? Math.ceil(DISC_LOCK_MS / 60000) : 0; },
+      M.set(k, n >= max ? { n: 0, until: now() + ms } : { n }); return n >= max ? Math.ceil(ms / 60000) : 0; },
     ok: (k) => { M.delete(k); },
   };
 }
@@ -68,7 +71,7 @@ const fieldsOf = (d) => { const o = {}; Object.entries((d && d.fields) || {}).fo
 export function mountPosDisc(app, { express, requireMember, rateLimit, T, fetchImpl = fetch, log = console, orgLoader = null, now = Date.now, timeoutMs = FETCH_MS, idOf = null }) {
   const json = express.json({ limit: '4kb' });
   const lim = rateLimit({ windowMs: 60 * 1000, max: 12, keyFn: (r) => 'pd:' + String((r.user && r.user.tenant) || 'default') + ':' + String((r.user && r.user.email) || '').toLowerCase() });
-  const lock = discLock(now);
+  const lock = discLock(now), dayLock = discLock(now, DISC_DAY_TRIES, DISC_DAY_MS);
   const tokens = new Map();
   const tenantOf = (req) => T.byId((req.user && req.user.tenant) || 'default') || T.def;
   const tok = (t) => { if (!tokens.has(t.id)) tokens.set(t.id, saTokenSource(t.sa, { fetchImpl })); return tokens.get(t.id)(); };
@@ -105,9 +108,11 @@ export function mountPosDisc(app, { express, requireMember, rateLimit, T, fetchI
     let org; try { org = await loadOrg(t); } catch (e) { log.error('pos/disc-approve org', t.id, e.message); return res.status(502).json({ error: 'تعذّرت قراءة إعداد المنشأة' }); }
     if (!(((org || {}).posCfg || {}).discCtl || {}).on) return res.status(409).json({ error: 'صلاحيات الخصم غير مفعّلة للمنشأة' });
     const A = discApprover(org, q.approverId, q.owner); if (A.err) return res.status(422).json({ ok: false, error: A.err });
-    const lk = t.id + ':' + q.approverId; const left = lock.left(lk);
+    // القفل لكل (معتمِد + طالب): محاولات طالب واحد تقفله هو لا المالك على كل الفروع؛ والسقف اليومي للمعتمِد من كل الطالبين
+    const lk = t.id + ':' + q.approverId + ':' + email, dk = t.id + ':' + q.approverId; const left = lock.left(lk) || dayLock.left(dk);
     if (left) return res.status(429).json({ ok: false, error: 'محاولات خاطئة كثيرة — أُوقف الاعتماد بهذا المعتمِد ' + left + ' دقيقة' });
-    if (!pinVerify(q.pin, A.u.pinHash)) { const m = lock.fail(lk); log.log('pos/disc-approve', t.id, 'bad-pin', q.branchId);
+    let good = false; try { good = await pinVerify(q.pin, A.u.pinHash); } catch (e) { log.error('pos/disc-approve kdf', t.id, e.message); return res.status(502).json({ error: 'تعذّر التحقق' }); }
+    if (!good) { const m = lock.fail(lk) || dayLock.fail(dk); log.log('pos/disc-approve', t.id, 'bad-pin', q.branchId, 'approver=' + q.approverId, 'by=' + email);
       return res.status(422).json({ ok: false, error: m ? 'محاولات خاطئة كثيرة — أُوقف الاعتماد بهذا المعتمِد ' + m + ' دقيقة' : 'الرمز غير صحيح' }); }
     lock.ok(lk);
     const id = newId();
