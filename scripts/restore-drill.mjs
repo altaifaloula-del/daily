@@ -4,7 +4,7 @@
 // الخطوات: فك التشفير ⇒ فحص المحرك وتوازن الدفاتر ⇒ مطابقة السجلات المحمية ⇒ تفكيك المستندات ⇒ (استعادة في المحاكي) ⇒ إعادة التجميع ⇒ مقارنة البصمات.
 import fs from 'node:fs';
 import { decrypt, assemble, composeLogical, decodeFields } from './backup-lib.mjs';
-import { disassemble, fingerprint, diffPrints, reconcileProtected } from './restore-lib.mjs';
+import { disassemble, fingerprint, diffPrints, reconcileProtected, fsEncode as enc } from './restore-lib.mjs';
 import { buildEngine } from '../tests/build-engine.mjs';
 
 const file = process.env.BACKUP_FILE, pass = process.env.BACKUP_KEY, emu = process.env.FIRESTORE_EMULATOR_HOST, pid = process.env.PROJECT_ID || 'restore-drill';
@@ -29,8 +29,6 @@ let back;
 if (emu) {
   const base = 'http://' + emu + '/v1/projects/' + pid + '/databases/(default)/documents';
   const H = { 'Content-Type': 'application/json', Authorization: 'Bearer owner' };   // المحاكي: صلاحية المالك تتجاوز القواعد
-  const enc = (v) => v === null || v === undefined ? { nullValue: null } : typeof v === 'boolean' ? { booleanValue: v } : typeof v === 'number' ? (Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v })
-    : typeof v === 'string' ? { stringValue: v } : Array.isArray(v) ? { arrayValue: { values: v.map(enc) } } : { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, enc(x)])) } };
   const put = async (col, id, data) => { const r = await fetch(base + '/' + col + '/' + encodeURIComponent(id), { method: 'PATCH', headers: H, body: JSON.stringify({ fields: enc(data).mapValue.fields }) }); if (!r.ok) fail('كتابة ' + col + '/' + id + ': ' + r.status); };
   for (const [id, d] of Object.entries(docs)) await put('platform', id, d);
   for (const [col, m] of Object.entries(pl.raw || {})) for (const [id, d] of Object.entries(m)) await put(col, id, d);
