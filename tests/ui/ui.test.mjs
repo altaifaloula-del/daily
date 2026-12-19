@@ -14042,3 +14042,54 @@ test('v56.372 السجل المحمي مصدر الحقيقة: الزر يظهر
   assert.deepEqual(await p.evaluate(() => [window.curOrg.finRecords.read, window.curOrg.finRecords.truth]), [false, false]);
   assert.deepEqual(errs, []); await ctx.close();
 });
+
+/* ——— v56.376 قرار المجلس 10: تقييم ما بعد التسليم (org.qrCfg.dlv، مطفأ) ——— */
+const qrDlvInit = (pub) => `window.__qrW = []; window.__qrPub = ${JSON.stringify(pub)};
+  window.__qrFsTest = { db: {}, doc: (db, col, id) => ({ col, id }), collection: (db, c) => ({ c }), serverTimestamp: () => 'TS',
+    setDoc: async (r, d) => { window.__qrW.push({ op: 'set', col: r.col, id: r.id, d }); window.__qrPub[r.id] = d; },
+    getDoc: async (r) => ({ id: r.id, exists: () => !!window.__qrPub[r.id], data: () => window.__qrPub[r.id] }),
+    addDoc: async (c, d) => { window.__qrW.push({ op: 'add', col: c.c, d }); return { id: 'x1' }; } };`;
+const qrDlvOpen = async (hash, pub) => { const ctx = await clockCtx({ viewport: { width: 1280, height: 900 } }); const p = await ctx.newPage(); const errs = [];
+  p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept().catch(() => {})); await p.addInitScript(qrDlvInit(pub));
+  await p.goto(base + hash); await p.waitForTimeout(500); await settle(p); return { p, errs, ctx }; };
+test('v56.376 تقييم ما بعد التسليم: مطفأ ⇒ كما كان؛ المفتاح لمسؤول النظام، وبنود الفرع تُنشر ولا يمحوها الإيقاف، والصفحة العامة ترسل بخانات r1..rN', { timeout: 180000 }, async () => {
+  // 1) شاشة رموز الفروع: مطفأ ⇒ لا عمود نوع ولا زر بنود
+  const { p, errs, ctx } = await qrDlvOpen('live/QrBranchesView/admin', { b1: { name: 'المثال الشمال', company: 'ش', active: true } });
+  assert.equal(await p.locator('[data-qrdlv-edit]').count(), 0); assert.equal(await p.locator('th:has-text("نوع التقييم")').count(), 0);
+  await p.click('[data-qrdlv-switch]'); await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => window.curOrg.qrCfg.dlv), true);
+  assert.match(JSON.stringify(await p.evaluate(() => window.__orgLog.at(-1))), /تقييم ما بعد التسليم/);
+  await p.click('[data-qrdlv-edit="b1"]'); await p.waitForTimeout(200);
+  assert.match(await p.inputValue('[data-qrdlv-text]'), /الالتزام بموعد التسليم[\s\S]*خدمة ما بعد البيع/);
+  await p.fill('[data-qrdlv-text]', 'بند\nبند'); assert.match(await p.locator('[data-qrdlv-err]').innerText(), /مكرر/);
+  assert.equal(await p.locator('[data-qrdlv-save]').isDisabled(), true);
+  await p.fill('[data-qrdlv-text]', 'الالتزام بموعد التسليم\nحالة المنتج عند الوصول\nفريق التركيب');
+  await p.screenshot({ path: path.join(cache, 'qr-dlv-items-desktop-1280-ar.png') });
+  await p.click('[data-qrdlv-save]'); await p.waitForTimeout(300);
+  let w = await p.evaluate(() => window.__qrW.at(-1));
+  assert.deepEqual([w.col, w.id, w.d.mode, w.d.items, w.d.active], ['qr_branches', 'b1', 'dlv', ['الالتزام بموعد التسليم', 'حالة المنتج عند الوصول', 'فريق التركيب'], true]);
+  await p.evaluate(() => window.setOrg(g => ({ ...g })));  await p.waitForTimeout(200);
+  assert.match(await p.locator('[data-qrdlv-mode="b1"]').innerText(), /ما بعد التسليم · 3/);
+  await p.click('button:has-text("إيقاف")'); await p.waitForTimeout(300);
+  w = await p.evaluate(() => window.__qrW.at(-1)); assert.deepEqual([w.d.active, w.d.mode, w.d.items.length], [false, 'dlv', 3], 'الإيقاف لا يمحو البنود');
+  assert.deepEqual(errs, []); await ctx.close();
+  // 2) الصفحة العامة لفرع التسليم
+  const items = ['الالتزام بموعد التسليم', 'حالة المنتج عند الوصول', 'فريق التركيب'];
+  const r = await qrDlvOpen('live/QrRatePublic/admin', { b1: { name: 'المثال الشمال', company: 'ش', active: true, mode: 'dlv', items } });
+  await r.p.waitForSelector('[data-qrdlv-items]');
+  assert.match(await r.p.locator('h1').first().innerText(), /تجربة التسليم من المثال الشمال/);
+  assert.equal(await r.p.locator('input[inputmode="numeric"]').count(), 0, 'لا رقم طاولة');
+  const rows = r.p.locator('[data-qrdlv-items] > div:not(.card-t)'); assert.equal(await rows.count(), 3);
+  for (let i = 0; i < 3; i++) await rows.nth(i).locator('button').nth(i === 1 ? 1 : 4).click();
+  await r.p.fill('[data-qrdlv-order]', 'SO-77');
+  await r.p.screenshot({ path: path.join(cache, 'qr-dlv-public-1280-ar.png') });
+  await r.p.click('button:has-text("إرسال التقييم")'); await r.p.waitForTimeout(400);
+  const a = await r.p.evaluate(() => window.__qrW.at(-1));
+  assert.deepEqual(a.d, { branchId: 'b1', kind: 'dlv', labels: items, ratings: { r1: 5, r2: 2, r3: 5 }, comment: '', orderNo: 'SO-77', source: 'qr', createdAt: 'TS' });
+  assert.deepEqual(r.errs, []); await r.ctx.close();
+  // 3) فرع المطعم: الصفحة كما كانت (بنود الطعام ورقم الطاولة)
+  const f = await qrDlvOpen('live/QrRatePublic/admin', { b1: { name: 'المثال الشمال', company: 'ش', active: true } });
+  await f.p.waitForSelector('button:has-text("قيّم")');
+  assert.equal(await f.p.locator('[data-qrdlv-items]').count(), 0); assert.match(await f.p.locator('main').innerText(), /رقم الطاولة[\s\S]*جودة الطعام/);
+  assert.deepEqual(f.errs, []); await f.ctx.close();
+});

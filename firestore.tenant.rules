@@ -858,17 +858,42 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/qr_branches/$(bId)).data.active == true;
     }
 
+    /* v56.376 قرار المجلس 10 (QRF-07): فرع «تقييم ما بعد التسليم» — mode 'dlv' وبنوده items (1–8 نصوص ≤ 40)؛ بلا mode ⇒ تقييم المطعم كما كان */
+    function qrDlvItemsOk(d) {
+      return !('mode' in d) ? !('items' in d)
+        : d.mode == 'dlv' && d.items is list && d.items.size() >= 1 && d.items.size() <= 8 && d.items.toSet().size() == d.items.size()
+          && qrLbl(d.items, 0) && qrLbl(d.items, 1) && qrLbl(d.items, 2) && qrLbl(d.items, 3)
+          && qrLbl(d.items, 4) && qrLbl(d.items, 5) && qrLbl(d.items, 6) && qrLbl(d.items, 7);
+    }
+    function qrLbl(L, i) { return L.size() <= i || (L[i] is string && L[i].size() >= 2 && L[i].size() <= 40); }
+    function qrSlot(r, n, i) { return (i < n) ? (('r' + string(i + 1)) in r && validRating(r['r' + string(i + 1)])) : !(('r' + string(i + 1)) in r); }
+    function qrDlvFeedback(d) {
+      let br = get(/databases/$(database)/documents/qr_branches/$(d.branchId)).data;
+      let n = br.items.size();
+      return br.get('mode', '') == 'dlv'
+        && d.keys().hasOnly(['branchId', 'kind', 'labels', 'ratings', 'comment', 'orderNo', 'source', 'createdAt'])
+        && d.keys().hasAll(['branchId', 'kind', 'labels', 'ratings', 'comment', 'orderNo', 'source', 'createdAt'])
+        && d.kind == 'dlv' && d.labels == br.items
+        && d.ratings is map && d.ratings.keys().hasOnly(['r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'r7', 'r8']) && d.ratings.size() == n
+        && qrSlot(d.ratings, n, 0) && qrSlot(d.ratings, n, 1) && qrSlot(d.ratings, n, 2) && qrSlot(d.ratings, n, 3)
+        && qrSlot(d.ratings, n, 4) && qrSlot(d.ratings, n, 5) && qrSlot(d.ratings, n, 6) && qrSlot(d.ratings, n, 7)
+        && d.comment is string && d.comment.size() <= 1000
+        && shortOrNull(d.orderNo) && d.source == 'qr' && d.createdAt == request.time;
+    }
     match /qr_branches/{branchId} {
       allow read: if true;
       allow create, update: if subOk() && (isMember() && (isAdmin() || (isCentral() && !readOnlyRole()))
-        && request.resource.data.keys().hasOnly(['name', 'company', 'active', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['name', 'company', 'active', 'updatedAt', 'mode', 'items'])
         && request.resource.data.name is string && request.resource.data.name.size() <= 80
-        && request.resource.data.active is bool);
+        && request.resource.data.active is bool
+        && qrDlvItemsOk(request.resource.data));
       allow delete: if subOk() && (isAdmin());
     }
 
     match /qr_feedback/{id} {
-      allow create: if subOk() && (request.resource.data.keys().hasOnly(['branchId', 'ratings', 'comment', 'tableNo', 'invoiceNo', 'source', 'createdAt'])
+      // v56.376: تقييم ما بعد التسليم (فرع mode 'dlv') — وإلا شكل تقييم المطعم كما كان حرفيًا. فرع التسليم لا يقبل شكل المطعم
+      allow create: if subOk() && ((request.resource.data.get('kind', '') == 'dlv' && qrBranchOpen(request.resource.data.branchId) && qrDlvFeedback(request.resource.data))
+        || (request.resource.data.keys().hasOnly(['branchId', 'ratings', 'comment', 'tableNo', 'invoiceNo', 'source', 'createdAt'])
         && request.resource.data.keys().hasAll(['branchId', 'ratings', 'comment', 'tableNo', 'invoiceNo', 'source', 'createdAt'])
         && qrBranchOpen(request.resource.data.branchId)
         && request.resource.data.ratings is map
@@ -889,7 +914,8 @@ service cloud.firestore {
         && shortOrNull(request.resource.data.tableNo)
         && shortOrNull(request.resource.data.invoiceNo)
         && request.resource.data.source == 'qr'
-        && request.resource.data.createdAt == request.time);
+        && request.resource.data.createdAt == request.time
+        && get(/databases/$(database)/documents/qr_branches/$(request.resource.data.branchId)).data.get('mode', '') != 'dlv'));
       allow read: if isMember() && canBranch(resource.data.branchId);
       allow update: if subOk() && (isMember() && canBranch(resource.data.branchId) && !readOnlyRole()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'notes', 'resolvedAt', 'updatedAt', 'ai', 'aiError'])

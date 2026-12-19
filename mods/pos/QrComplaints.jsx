@@ -1,7 +1,7 @@
 /* نُقل من App.jsx (v38.3) — يُحمَّل عند فتح التطبيق فقط */
 import React, { useState } from 'react';
 import { Timer, Check, PenLine } from 'lucide-react';
-import { QR_ITEMS, QR_STATUS, qrDate, qrF1, qrIsComplaint, qrOverall, qrOverdue, qrStatusOf } from '../../App.jsx';
+import { QR_ITEMS, QR_STATUS, qrDate, qrF1, qrIsComplaint, qrOverall, qrOverdue, qrStatusOf, qrItemsOf, qrRatingOf } from '../../App.jsx';   // v56.376 بنود التقييم نفسه
 import { QrTaskBadges, QrTaskButton, QrTaskSwitch } from './QrComplaintTask.jsx';   // شكوى ← مهمة (معطّل افتراضيًا)
 
 export function QrComplaints({ scopeFb, nb, upd, ro, me, loading, org, ops, commit, commitOrg, say }) {
@@ -30,7 +30,7 @@ export function QrComplaints({ scopeFb, nb, upd, ro, me, loading, org, ops, comm
       {!loading && !list.length && <div className="card"><div className="empty">لا توجد شكاوى هنا. تُفتح تذكرة تلقائيًا عند كل تقييم متوسطه أقل من 3 نجوم.</div></div>}
       {list.map(c => {
         const st = qrStatusOf(c);
-        const low = QR_ITEMS.filter(i => (Number(c.ratings && c.ratings[i.key]) || 0) <= 2);
+        const low = qrItemsOf(c, QR_ITEMS).filter(i => qrRatingOf(c, i) <= 2);
         return (
           <div key={c.id} className="card" style={{ fontSize: 12.5 }}>
             <div className="row" style={{ justifyContent: 'space-between' }}>
@@ -43,11 +43,11 @@ export function QrComplaints({ scopeFb, nb, upd, ro, me, loading, org, ops, comm
             {c.comment && <div style={{ marginTop: 6, color: 'var(--dim)' }}>«{c.comment}»</div>}
             {low.length > 0 && (
               <div className="row" style={{ gap: 4, marginTop: 6 }}>
-                {low.map(i => <span key={i.key} className="badge b-amber">{i.label}: {c.ratings[i.key]}</span>)}
+                {low.map(i => <span key={i.key} className="badge b-amber">{i.label}: {qrRatingOf(c, i)}</span>)}
               </div>
             )}
             <div style={{ marginTop: 6, fontSize: 11, color: 'var(--faint)' }}>
-              {qrDate(c.createdAt)}{c.tableNo ? ' · طاولة ' + c.tableNo : ''}{c.invoiceNo ? ' · فاتورة ' + c.invoiceNo : ''}
+              {qrDate(c.createdAt)}{c.tableNo ? ' · طاولة ' + c.tableNo : ''}{c.invoiceNo ? ' · فاتورة ' + c.invoiceNo : ''}{c.orderNo ? ' · طلب ' + c.orderNo : ''}
               {c.ai && c.ai.issue && c.ai.issue !== '—' ? ' · ' + c.ai.issue + ' (أهمية ' + c.ai.severity + '/5)' : ''}
             </div>
             {Array.isArray(c.notes) && c.notes.length > 0 && (

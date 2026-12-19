@@ -1,7 +1,7 @@
 /* شكوى العميل ← مهمة موظف (org.qrTasks.on، معطّل افتراضيًا). المنطق في qr-task-core.js */
 import React, { useState, useRef } from 'react';
 import { Send, Check, ClipboardList } from 'lucide-react';
-import { Field, Modal, QR_ITEMS, ROLES, attToday, nowISO, qrStatusOf, uid } from '../../App.jsx';
+import { Field, Modal, QR_ITEMS, ROLES, attToday, nowISO, qrStatusOf, uid, qrItemsOf, qrRatingOf } from '../../App.jsx';
 import { TX } from '../../i18n.js';
 import { qrTaskApply, qrTaskCan, qrTaskEmps, qrTaskLow, qrTaskNo, qrTaskOn, qrTasksOf } from '../../qr-task-core.js';
 
@@ -48,7 +48,7 @@ export function QrTaskButton({ org, ops, me, c, commit, upd, say }) {
   if (!qrTaskOn(org) || !qrTaskCan(me, ROLES) || !commit) return null;
   if (qrTasksOf((ops || {}).taskAssignments, c.id).some(t => t.status !== 'done')) return null;
   const emps = qrTaskEmps(org, c.branchId);
-  const start = () => setF({ empId: '', title: TX('معالجة شكوى عميل رقم') + ' ' + qrTaskNo(c), dueDate: attToday(), priority: 'high', note: qrTaskLow(c, QR_ITEMS).map(l => TX(l)).join(' · ') });
+  const start = () => setF({ empId: '', title: TX('معالجة شكوى عميل رقم') + ' ' + qrTaskNo(c), dueDate: attToday(), priority: 'high', note: qrTaskLow({ ratings: Object.fromEntries(qrItemsOf(c, QR_ITEMS).map(i => [i.key, qrRatingOf(c, i)])) }, qrItemsOf(c, QR_ITEMS)).map(l => TX(l)).join(' · ')   /* v56.376 */ });
   const set = (k) => (e) => { const v = e.target.value; setF(p => ({ ...p, [k]: v })); };
   const save = async () => {
     if (lock.current) return; lock.current = true; setBusy(true);

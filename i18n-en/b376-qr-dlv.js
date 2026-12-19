@@ -1,0 +1,26 @@
+/* v56.376 — قرار المجلس 10: تقييم ما بعد التسليم */
+const EN_ = {
+  "قيّم التسليم": "Rate the delivery",
+  "نأسف لتجربتك. ستصل ملاحظتك إلى فريق الفرع لمراجعتها.": "Sorry about your experience. Your feedback will reach the branch team for review.",
+  "كيف كانت تجربة التسليم من": "How was the delivery from",
+  "كيف كانت تجربتك في": "How was your experience at",
+  "رقم الطلب أو الفاتورة (اختياري)": "Order or invoice number (optional)",
+  "مثال: التركيب ممتاز لكن الموعد تأخر": "e.g. installation was great but delivery was late",
+  "ما بعد التسليم": "Post-delivery",
+  "نوع التقييم": "Rating type",
+  "بنود التسليم": "Delivery items",
+  "حفظ كتقييم ما بعد التسليم": "Save as post-delivery rating",
+  "رجوع لتقييم المطعم": "Back to restaurant rating",
+  "تقييم ما بعد التسليم": "Post-delivery rating",
+  "أُوقف — الفروع المنشورة بتقييم التسليم تبقى كما هي حتى تُعاد لتقييم المطعم": "Turned off — branches published with delivery rating stay as they are until switched back to restaurant rating",
+  "فُعّل ✓ — اختر «بنود التسليم» لكل فرع": "Turned on ✓ — choose “Delivery items” for each branch",
+  "صار فرع": "Branch",
+  "يستقبل تقييم ما بعد التسليم ✓": "now receives post-delivery ratings ✓",
+  "عاد فرع": "Branch",
+  "لتقييم المطعم": "is back to restaurant rating",
+  "بنود تقييم ما بعد التسليم —": "Post-delivery rating items —",
+  "قيّم تجربة التسليم": "Rate your delivery experience",
+  "تقييم ما بعد التسليم (لمعارض الأثاث والسجاد بدل بنود المطعم)": "Post-delivery rating (for furniture and carpet showrooms instead of restaurant items)",
+  "فعّل استقبال التقييمات لكل فرع أولًا (ينشر للعامة اسم الفرع وبنود التقييم فقط)، ثم اطبع الرمز وضعه على الطاولات. الإيقاف يمنع الإرسال فورًا دون حذف أي تقييم.": "Enable feedback for each branch first (only the branch name and rating items are published), then print the code and place it on tables. Disabling stops submissions immediately without deleting any rating.",
+};
+export default EN_;
