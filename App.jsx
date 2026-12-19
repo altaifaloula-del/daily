@@ -52,6 +52,7 @@ import { meterAdd, auditPoller, pollLoop, LISTEN_PAUSE_MS, VIS_REFRESH_GAP_MS } 
 import { InfoNote } from './mods/ui/InfoTip.jsx';   // v56.86 شرح الأقسام خلف «i» (org.uiCfg.infoTips، معطّل افتراضيًا)
 import { infoTipsOn, setInfoTips, uiCfgDir } from './infotips.js';
 import { posDirBcs } from './pos-barcode.js';
+import { pbDirLink, prodBrowseOn } from './prod-browse.js';   // v56.371 استعراض المنتجات (org.uiCfg.prodBrowse، مطفأ افتراضيًا)
 import { curSymOn, curSymSetOn, curSymIsOn, domCur, curDocHtml, curPlain, curUndo, curText, sarFaceCss } from './cur-sym.js';
 import { actOn, brAct, isRetailBr, scopeAct, domAct, actDir, actDirBranch, actPlain } from './biz-act.js';   // v56.363 نشاط لكل فرع (org.actCfg.on، مطفأ افتراضيًا) — عرض فقط   // v56.342 رمز الريال ⃁ ورموز العملات بجانب المبالغ (org.uiCfg.curSym، مطفأ افتراضيًا) — عرض فقط
 import { grpMenu, appsOffOf, appEntOk } from './ent-group.js';   // v56.364 مجموعة المنشآت + تطبيقات لكل منشأة (مطفأ افتراضيًا)
@@ -88,6 +89,8 @@ const CashierBook = lazyComp(() => import('./mods/pos/CashierBook.jsx'), 'Cashie
 const DailyBranchReport = lazyComp(() => import('./mods/acct/DailyBranchReport.jsx'), 'DailyBranchReport');
 const PosImport = lazyComp(() => import('./mods/pos/PosImport.jsx'), 'PosImport');
 const SalesInvoices = lazyComp(() => import('./mods/pos/SalesInvoices.jsx'), 'SalesInvoices');
+const ItemSales = lazyComp(() => import('./mods/pos/ItemSales.jsx'), 'ItemSales');
+const ProdBrowseBtn = lazyComp(() => import('./mods/ui/ProductBrowser.jsx'), 'ProdBrowseBtn');   // v56.371 مبيعات الأصناف (مع org.uiCfg.prodBrowse وحده)
 const Sales = lazyComp(() => import('./mods/pos/Sales.jsx'), 'Sales');
 const BranchCompare = lazyComp(() => import('./mods/acct/BranchCompare.jsx'), 'BranchCompare');
 const SmartPurchasing = lazyComp(() => import('./mods/inv/SmartPurchasing.jsx'), 'SmartPurchasing');
@@ -1444,7 +1447,7 @@ function dirOf(org) {
     company: { name: (org.company || {}).name || '', logoUrl: (org.company || {}).logoUrl || '', activity: (org.company || {}).activity || '', taxNumber: (org.company || {}).taxNumber || '' },
     branding: tbNorm(org.branding),   // v56.0: هوية المنشأة (بلا أسرار) — كي تطبع أجهزة الفروع الإيصالات والتقارير بهوية منشأتها
     // v34.0: ما تحتاجه نقطة البيع على أجهزة الفروع — الأصناف بأسعار البيع فقط (بلا تكلفة ولا وصفات)، الإعدادات، العروض، الولاء، الضريبة
-    products: (org.products || []).map(p => ({ id: p.id, name: p.name, sellPrice: p.sellPrice || 0, cat: p.cat || '', ...(p.posOff ? { posOff: true } : {}), ...(p.disc ? { disc: p.disc } : {}), ...(p.img ? { img: p.img } : {}), ...posDirBcs(org, p), ...posDirUnits(org, p) })),   // v45.4: صورة المنتج المصغّرة لنقطة البيع
+    products: (org.products || []).map(p => ({ id: p.id, name: p.name, sellPrice: p.sellPrice || 0, cat: p.cat || '', ...(p.posOff ? { posOff: true } : {}), ...(p.disc ? { disc: p.disc } : {}), ...(p.img ? { img: p.img } : {}), ...posDirBcs(org, p), ...posDirUnits(org, p), ...pbDirLink(org, p) })),   // v45.4: صورة المنتج المصغّرة لنقطة البيع
     posCfg: org.posCfg || {}, posPromos: org.posPromos || [], loyaltyCfg: org.loyaltyCfg || {}, mkt: { loy: ((org.mkt || {}).loy) || {}, seg: ((org.mkt || {}).seg) || {}, approveDiscPct: (org.mkt || {}).approveDiscPct },   // v48.1 إعداد الولاء المتقدم وقواعد الشرائح (بلا أسرار)
     taxCfg: { enabled: !!(org.taxCfg || {}).enabled, rate: (org.taxCfg || {}).rate || 15 },
     branches: (org.branches || []).map(b => ({ id: b.id, name: b.name, defaultFloat: b.defaultFloat || 0, isActive: b.isActive !== false, logoUrl: b.logoUrl || '', brandColor: tbHex(b.brandColor), city: b.city || '', bankName: b.bankName || '', bankAcc: b.bankAcc || '', geofence: b.geofence || null, ...actDirBranch(org, b) })),   // v56.363: نشاط الفرع (يُرسل مُفعَّلًا وتجزئةً فقط)   // v24.0: الجيوفنس لازم لكشك الحضور على جهاز الفرع
@@ -6136,7 +6139,7 @@ function emptyOps() {
    ويُحفظ آخر 20 خطأ على الجهاز (للإرسال للدعم) — لا تتوقف المنصة كلها بسبب قسم واحد */
 const ERRLOG_KEY = 'mizan:errlog';
 // v38.5 — رقم الإصدار في مكان واحد (الشريط العلوي وسجل الأخطاء)
-const APP_VER = 'v56.366';
+const APP_VER = 'v56.371';
 // v56.69 (خفض قراءات Firestore — الخطة المجانية 50 ألف قراءة/يوم): النبضة كل دقيقتين، والمتصل من نبض خلال 5 دقائق،
 //   والاستطلاع الاحتياطي مع الاستماع اللحظي كل 15 دقيقة
 const PULSE_EVERY = 120000, PULSE_ONLINE_MS = 300000, PULSE_MIN_GAP = 60000, POLL_LIVE_MS = 900000;
@@ -10107,10 +10110,13 @@ function salesDaySource(ops, branchId, date) {
 function SalesHub(props) {
   const [v, setV] = useState('analysis');
   const siOk = siTabOk(props.me && props.me.role);   // v56.63 قرار المالك: فواتير المبيعات للمركز فقط
+  const pbOn = prodBrowseOn(props.org);   // v56.371: قسم «مبيعات الأصناف» وزر «استعراض المنتجات» مع المفتاح وحده (مطفأ ⇒ كما كان حرفيًا)
+  const allSc = (ROLES[props.me && props.me.role] || {}).scope === 'all';
   return (
     <div className="grid" style={{ gap: 12 }}>
-      <div className="card" style={{ padding: '9px 13px' }}><SectionNav label="أقسام المبيعات" app="المبيعات" ctl={ctlBarOn(props.org)} cur={v} onPick={setV} items={[{ id: 'analysis', ar: 'تحليل المبيعات', icon: BarChart3 }, siOk && { id: 'invoices', ar: 'فواتير المبيعات', icon: FileText }, { id: 'posimp', ar: 'استيراد نقاط البيع', icon: Upload }]} /></div>
-      {v === 'analysis' ? <Sales {...props} /> : v === 'posimp' ? <PosImport {...props} /> : siOk ? <SalesInvoices {...props} /> : <Sales {...props} />}
+      <div className="card" style={{ padding: '9px 13px' }}><SectionNav label="أقسام المبيعات" app="المبيعات" ctl={ctlBarOn(props.org)} cur={v} onPick={setV} items={[{ id: 'analysis', ar: 'تحليل المبيعات', icon: BarChart3 }, siOk && { id: 'invoices', ar: 'فواتير المبيعات', icon: FileText }, { id: 'posimp', ar: 'استيراد نقاط البيع', icon: Upload }, pbOn && { id: 'itemsales', ar: 'مبيعات الأصناف', icon: FileBarChart }]}
+        extra={pbOn ? <ProdBrowseBtn org={props.org} ops={props.ops} ctx="sales" showCost={allSc} /> : null} /></div>
+      {v === 'itemsales' && pbOn ? <ItemSales {...props} ctx="sales" showCost={allSc} /> : v === 'analysis' ? <Sales {...props} /> : v === 'posimp' ? <PosImport {...props} /> : siOk ? <SalesInvoices {...props} /> : <Sales {...props} />}
     </div>
   );
 }

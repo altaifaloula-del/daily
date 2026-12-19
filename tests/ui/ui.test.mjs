@@ -13918,3 +13918,70 @@ test('v56.366 جاهزية المنشأة: مطفأة افتراضيًا، وت�
   await p.locator('[data-entready]').scrollIntoViewIfNeeded(); await shot(p, 'ready-card');
   assert.deepEqual(errs, []); await ctx.close();
 });
+
+/* v56.371 — استعراض المنتجات ومبيعات الأصناف (org.uiCfg.prodBrowse، مطفأ افتراضيًا، قراءة فقط) */
+test('v56.371 استعراض المنتجات: مطفأ افتراضيًا، ويفتح في نقطة البيع والمشتريات والمخزون والمبيعات بلا كتابة', { timeout: 240000 }, async () => {
+  const dir = process.env.SHOT371 || ''; const shot = (p, n) => dir ? p.screenshot({ path: dir + '/' + n + '.png', fullPage: false }) : null;
+  const on = (p) => p.evaluate(() => window.setOrg(g => ({ ...g, uiCfg: { ...(g.uiCfg || {}), prodBrowse: true } })));
+  // نقطة البيع
+  let { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/PosApp/bm');   // مدير الفرع (نقطة البيع مفعّلة لفرعه في المثال)
+  assert.equal(await p.locator('[data-pbx-open]').count(), 0, 'مطفأ ⇒ لا زر');
+  await p.evaluate(() => {   // مثال تجزئة: منتج = صنف مخزني واحد، ورصيد في المستودع الرئيسي
+    window.setOrg(g => ({ ...g, posCfg: { ...(g.posCfg || {}), branches: ['b1'], autoPrint: false },
+      items: [...(g.items || []).filter(x => !String(x.id).startsWith('pb-')), { id: 'pb-i1', name: 'سجادة تركية 2×3', unit: 'حبة', cat: 'سجاد', barcode: '6281000000011', minQty: 2 }, { id: 'pb-i2', name: 'كنبة ثلاثية', unit: 'حبة', cat: 'أثاث' }],
+      products: [...(g.products || []).filter(x => !String(x.id).startsWith('pb-')), { id: 'pb-p1', name: 'سجادة تركية 2×3', cat: 'سجاد', sellPrice: 1150, parts: [{ itemId: 'pb-i1', qty: 1 }] }, { id: 'pb-p2', name: 'كنبة ثلاثية', cat: 'أثاث', sellPrice: 3450, parts: [{ itemId: 'pb-i2', qty: 1 }] }] }));
+    window.setOps(o => ({ ...o, stockMoves: [...(o.stockMoves || []), { id: 'pb-m1', kind: 'in', itemId: 'pb-i1', qty: 5, date: '2026-12-01', unitCost: 800 }], whMoves: [...(o.whMoves || []), { id: 'pb-w1', whId: 'wh-b1', kind: 'in', itemId: 'pb-i1', qty: 3, date: '2026-12-02', at: '2026-12-02T10:00:00Z' }] }));
+  });
+  await p.waitForTimeout(300);
+  const before = await p.evaluate(() => JSON.stringify(window.curOrg.products || []));
+  await on(p); await p.locator('[data-pbx-open="pos"]').click(); await p.waitForSelector('[data-pbx-grid]');
+  const n = await p.locator('[data-pbx-card]').count(); assert.ok(n > 0, 'بطاقات المنتجات');
+  await shot(p, 'pos-grid');
+  await p.locator('[data-pbx-q]').fill('سجاده'); await p.waitForTimeout(150);   // ة/ه
+  assert.equal(await p.locator('[data-pbx-card]').count(), 1, 'البحث المطبّع يجد المنتج');
+  assert.match(await p.locator('[data-pbx-card="p:pb-p1"]').innerText(), /الرصيد\s*3/, 'رصيد مستودع الفرع في نقطة البيع');
+  await p.locator('[data-pbx-q]').fill('6281000000011'); await p.waitForTimeout(150); assert.equal(await p.locator('[data-pbx-card="p:pb-p1"]').count(), 1, 'بالباركود');
+  await p.locator('[data-pbx-q]').fill(''); await p.locator('[data-pbx-st]').selectOption('out'); await p.waitForTimeout(150);
+  assert.equal(await p.locator('[data-pbx-card="p:pb-p2"]').count(), 1); assert.equal(await p.locator('[data-pbx-card="p:pb-p1"]').count(), 0, 'تصفية «نفد»');
+  await p.locator('[data-pbx-st]').selectOption('');
+  await p.locator('[data-pbx-q]').fill('zzzz-لا-يوجد'); await p.waitForSelector('[data-pbx-empty]');
+  await p.locator('[data-pbx-q]').fill(''); await p.locator('[data-pbx-card="p:pb-p1"]').click(); await p.waitForSelector('[data-pbx-detail]');
+  assert.equal(await p.locator('[data-pbx-detail]').innerText().then(t => /تكلفة|متوسط التكلفة/.test(t)), false, 'مدير الفرع لا يرى التكلفة');
+  assert.equal(await p.locator('[data-pbx-wh] tbody tr').count(), 2, 'الرصيد بكل مستودع (الفرع والرئيسي)');
+  await shot(p, 'pos-detail');
+  await p.locator('[data-pbx-back]').click(); await p.waitForSelector('[data-pbx-grid]');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(200); assert.equal(await p.locator('[data-pbx]').count(), 0, 'Escape يغلق');
+  await posIconOpenShift(p).catch(() => {});
+  const moreSel = p.locator('select.pos-moresel');
+  assert.ok(await moreSel.locator('option[value="itemsales"]').count() === 1, 'مبيعات الأصناف في «المزيد» للمدير');
+  await moreSel.selectOption('itemsales'); await p.waitForSelector('[data-itemsales] [data-pmxtable]');
+  assert.equal(await p.evaluate(() => JSON.stringify(window.curOrg.products || [])), before, 'لا تغيير في المنتجات');
+  assert.deepEqual(errs, []); await ctx.close();
+  // المشتريات: الأصناف المخزنية افتراضيًا
+  ({ p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Hub/admin/purchasing:suppliers'));
+  assert.equal(await p.locator('[data-pbx-open]').count(), 0);
+  await on(p); await p.locator('[data-pbx-open="buy"]').click(); await p.waitForSelector('[data-pbx-grid]');
+  assert.equal(await p.locator('[data-pbx-kind="item"][aria-selected="true"]').count() + (await p.locator('[data-pbx-kind]').count() === 0 ? 1 : 0), 1, 'الأصناف المخزنية أولًا في المشتريات');
+  await shot(p, 'buy-grid');
+  assert.deepEqual(errs, []); await ctx.close();
+  // المخزون
+  ({ p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Inventory/admin'));
+  await on(p); await p.locator('[data-pbx-open="inv"]').click(); await p.waitForSelector('[data-pbx-grid]');
+  assert.deepEqual(errs, []); await ctx.close();
+  // المبيعات: قسم مبيعات الأصناف، واسم الصنف يفتح استعراضه
+  ({ p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/SalesHub/admin'));
+  assert.equal(await p.locator('button', { hasText: 'مبيعات الأصناف' }).count(), 0, 'مطفأ ⇒ لا قسم');
+  await p.evaluate(() => {
+    window.setOrg(g => ({ ...g, items: [...(g.items || []).filter(x => x.id !== 'pb-i1'), { id: 'pb-i1', name: 'سجادة تركية 2×3', unit: 'حبة', cost: 800 }],
+      products: [...(g.products || []).filter(x => x.id !== 'pb-p1'), { id: 'pb-p1', name: 'سجادة تركية 2×3', cat: 'سجاد', sellPrice: 1150, parts: [{ itemId: 'pb-i1', qty: 1 }] }] }));
+    window.setOps(o => ({ ...o, posOrders: [...(o.posOrders || []), { id: 'pb-o1', no: 'PB-1', branchId: 'b1', date: '2026-12-10', at: '2026-12-10T10:00:00Z', status: 'paid', net: 2000, total: 2300, lines: [{ productId: 'pb-p1', name: 'سجادة تركية 2×3', qty: 2, price: 1150, disc: 300 }] }] }));
+  });
+  await on(p); await p.locator('button', { hasText: 'مبيعات الأصناف' }).first().click(); await p.waitForSelector('[data-itemsales] [data-pmxtable]');
+  await p.locator('[data-itemsales] input[aria-label="من تاريخ"]').fill('2020-01-01'); await p.waitForTimeout(200);
+  await shot(p, 'sales-items');
+  const row = p.locator('[data-pmxtable] tbody tr', { has: p.locator('[data-pmx-pick="pb-p1"]') });
+  assert.match(await row.innerText(), /2[\s\S]*2,000\.00[\s\S]*1,600\.00[\s\S]*400\.00/, 'الكمية 2، الإيراد الصافي 2000، التكلفة 2×800، الربح 400');
+  await p.locator('[data-pmx-pick="pb-p1"]').click(); await p.waitForSelector('[data-pbx-detail="p:pb-p1"]'); await shot(p, 'sales-pick');
+  assert.match(await p.locator('[data-pbx-detail]').innerText(), /تكلفة المنتج[\s\S]*800\.00/, 'المركز يرى التكلفة');
+  assert.deepEqual(errs, []); await ctx.close();
+});

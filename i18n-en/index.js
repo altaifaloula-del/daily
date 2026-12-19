@@ -199,6 +199,8 @@ import * as entTpl from './b365-ent-template.js';   // v56.365 قالب منشأ
 parts.push(entTpl);
 import * as entReady from './b366-ent-ready.js';   // v56.366 جاهزية المنشأة (b366)
 parts.push(entReady);
+import * as prodBrowse from './b371-prod-browse.js';   // v56.371 استعراض المنتجات (b371)
+parts.push(prodBrowse);
 const D = {};
 parts.forEach(p => Object.assign(D, p.default || {}));
 export default D;
