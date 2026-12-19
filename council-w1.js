@@ -38,7 +38,8 @@ export const manInFromDefault = (todayStr) => String(todayStr || '').slice(0, 7)
 export const posRetStockOn = (org) => (((org && org.posCfg) || {}).retStock) === true;
 export const POS_RET_COND = { stock: 'يعود للمخزون (سليم)', damaged: 'تالف — يُسجَّل هدرًا' };
 
-/** الحالة الافتراضية في نافذة المرتجع: «يعود للمخزون» لفرع التجزئة فقط، و«تالف» للمطعم (الطبق المطبوخ لا يعود مواد خام) */
+/** الحالة الافتراضية في نافذة المرتجع: «يعود للمخزون» (قرار المالك)، إلا فرعًا نشاطه «مطعم» صراحةً (org.actCfg مفعّل) فـ«تالف»:
+    الطبق المطبوخ لا يعود مواد خام */
 export const posRetCondDefault = (retail) => retail ? 'stock' : 'damaged';
 
 /** هل يُسجَّل مرتجع نقطة البيع هدرًا؟ فقط ما عُلِّم صراحة «يعود للمخزون» يُستثنى */

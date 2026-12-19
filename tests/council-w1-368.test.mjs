@@ -74,7 +74,7 @@ test('POS-01 — «تالف»: هدر كما كان، والرصيد 9', () => {
 });
 
 test('POS-01 — الافتراضي: التجزئة «يعود للمخزون» والمطعم «تالف»', () => {
-  assert.equal(posRetCondDefault(true), 'stock'); assert.equal(posRetCondDefault(false), 'damaged');
+  assert.equal(posRetCondDefault(true), 'stock'); assert.equal(posRetCondDefault(false), 'damaged', 'فرع معرَّف مطعمًا');
 });
 
 test('POS-01 — المرتجع يعود بتكلفة البيع الأصلية لا بالمتوسط الجديد (IFRS 15 B21)', () => {

@@ -7,7 +7,7 @@ import { posTables, kdsOn, openTab, tabSum, tableStates, KDS_NEXT, KDS_ST, kdsLi
 import { couponWhy, cpnReserve, cpnRelease, loyEarnX, loyTier, loyGet } from '../../App.jsx';
 import { domFilter, domOk, userBrIds, DomainChips, ROLES as ROLES_D, isRetailBr } from '../../App.jsx';   // v53.0 مجالات النشاط   // v48.1 الكوبونات المحدودة والولاء المتقدم
 import { posReturnRecheck, posReturnable, posReturnCalc, posRefundOptions, posReturnHtml, posReturnLoyDed, WASTE_REASONS } from '../../App.jsx';   // v46.8 المرتجع
-import { posRetStockOn, POS_RET_COND, posRetCondDefault, saleDeductOn } from '../../App.jsx';   // v56.368 (POS-01) المرتجع يعود للمخزون — org.posCfg.retStock، مطفأ افتراضيًا
+import { posRetStockOn, POS_RET_COND, posRetCondDefault, saleDeductOn, actOn } from '../../App.jsx';   // v56.368 (POS-01) المرتجع يعود للمخزون — org.posCfg.retStock، مطفأ افتراضيًا
 import { posDocView, APPS, CloudHealth, Field, Modal, Num, POS_SH_KEY, PosLoyalty, PosPromos, PosQuickProducts, PosSettings, PosShifts, QUOTA_MSG, ROLES, businessDay, isoD, logClientError, loyBal, loyEarn, loyPost, loyQ, loyQSet, loyRedeemMax, makeXlsx, money, normPhone, nowISO, pendShiftsGet, pendShiftsSet, posCashNet, posDaySummary, posDev, posOrdersStats, posPriceCart, posPrint, posQueue, posQueueSet, posR2, posReceiptHtml, posTotals, posZHtml, promoActive, promoHits, sha256Hex, uid, recCfgOf, recIndex, recFor } from '../../App.jsx';
 
 import { posAppPricesOn, posAppHasPrices, posPriceListErr } from '../../App.jsx';
@@ -497,7 +497,7 @@ export function PosApp({ org, ops, me, myBranches, commit, commitOrg, say, setTa
     if (o.pending) return say('انتظر إرسال الفاتورة أولًا', 'no');
     if (o.status === 'void') return say('الفاتورة ملغاة — لا مرتجع عليها', 'no');   // v56.2
     const left = posReturnable(opsR, o); if (!left.some(x => x > 0)) return say('أُرجعت كل أصناف هذه الفاتورة سابقًا', 'no');
-    setRet({ o, q: {}, reason: 'returned', note: '', cond: posRetCondDefault(!!br && isRetailBr(org, br.id)), k: (posRefundOptions(o)[0] || {}).k || 'cash' });
+    setRet({ o, q: {}, reason: 'returned', note: '', cond: posRetCondDefault(!(br && actOn(org) && !isRetailBr(org, br.id))), k: (posRefundOptions(o)[0] || {}).k || 'cash' });
   };
   // v56.253 (OP-2): قفل الحفظ — النقرة الثانية لا تبدأ مرتجعًا ثانيًا، والزرّان معطّلان حتى ينتهي الحفظ
   const saveReturn = async (printNow) => { if (retBusy.current) return; retBusy.current = true; setRetSaving(true); try { await saveReturnRun(printNow); } finally { retBusy.current = false; setRetSaving(false); } };

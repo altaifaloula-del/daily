@@ -10,7 +10,7 @@ const EN_ = {
   "يعود للمخزون": "goes back to stock",
   "بتكلفته.": "at its cost.",
   "المرتجع يعود للمخزون (للمعارض)": "Returns go back to stock (showrooms)",
-  "يُسأل الكاشير عن حالة المرتجع: في فرع التجزئة الافتراضي «يعود للمخزون» بتكلفة البيع الأصلية، وفي المطعم «تالف». التالف يُسجَّل هدرًا كما هو الآن. يعمل مع خصم المبيعات من المخزون، والمرتجعات السابقة لا تتغير.": "The cashier is asked for the return's condition: in a retail branch the default is “back to stock” at the original sale cost, in a restaurant “damaged”. Damaged is recorded as waste as today. Works with automatic sales deduction from stock; earlier returns do not change.",
+  "يُسأل الكاشير عن حالة المرتجع: الافتراضي «يعود للمخزون» بتكلفة البيع الأصلية، وفي الفرع المعرَّف مطعمًا «تالف». التالف يُسجَّل هدرًا كما هو الآن. يعمل مع خصم المبيعات من المخزون، والمرتجعات السابقة لا تتغير.": "The cashier is asked for the return's condition: the default is “back to stock” at the original sale cost; in a branch set as a restaurant, “damaged”. Damaged is recorded as waste as today. Works with automatic sales deduction from stock; earlier returns do not change.",
   "تاريخ السريان الحالي داخل فترة مقفلة — لا يُطفأ ولا يُغيَّر": "The current effective date is inside a locked period — it cannot be turned off or changed",
   "— إلغاء العكس بالمتوسط": "— cancel reversal at average",
   "— يعود للمخزون بتكلفة البيع": "— back to stock at sale cost",
