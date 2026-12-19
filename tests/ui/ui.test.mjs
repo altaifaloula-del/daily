@@ -14128,3 +14128,34 @@ test('v56.372 السجل المحمي مصدر الحقيقة: الزر يظهر
   assert.deepEqual(await p.evaluate(() => [window.curOrg.finRecords.read, window.curOrg.finRecords.truth]), [false, false]);
   assert.deepEqual(errs, []); await ctx.close();
 });
+
+test('v56.379 الإعدادات: شريط «يحتاج انتباهك» يلخّص فحوص صيانة النظام (عرض فقط) ويفتحها، والمفتاح يخفيه', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 1440, height: 1000 } }, 'live/Admin/admin');
+  await navOnOrg(p); await p.waitForTimeout(300);
+  await p.evaluate(() => window.setOps(o => ({ ...o, invoices: [...(o.invoices || []), { id: 'dq1', supplierName: 'مورد التجربة', invoiceNo: 'D-77', date: '2026-10-05', total: 100 }, { id: 'dq2', supplierName: 'مورد التجربة', invoiceNo: 'D-77', date: '2026-10-06', total: 100 }] })));
+  await p.locator('[data-adm-home]').click();
+  const bar = p.locator('[data-sh-attn="list"]'); await bar.waitFor({ timeout: 8000 });
+  assert.equal(await bar.locator('[data-sh-attn-item="dupinv"]').count(), 1, 'الفاتورة المكررة تظهر');
+  assert.match(await bar.innerText(), /يحتاج انتباهك[\s\S]*خلل/);
+  const before = await p.evaluate(() => (window.__orgLog || []).length);
+  await shShot(p, 'attn-desktop-1440-ar');
+  if (await bar.locator('[data-sh-attn-more]').count()) { await bar.locator('[data-sh-attn-more]').click(); assert.equal(await bar.locator('[data-sh-attn-more]').getAttribute('aria-expanded'), 'true'); }
+  await bar.locator('[data-sh-attn-open]').click(); await p.waitForTimeout(400);
+  assert.equal(await p.locator('[data-settings-home]').count(), 0, 'الزر يفتح «صيانة النظام»');
+  assert.match(await p.locator('body').innerText(), /فواتير موردين مكررة/);
+  assert.equal(await p.evaluate(() => (window.__orgLog || []).length), before, 'عرض فقط: لا كتابة');
+  await p.evaluate(() => window.setOrg(g => ({ ...g, uiCfg: { ...(g.uiCfg || {}), shAttn: false } }))); await p.waitForTimeout(200);
+  await p.locator('[data-adm-home]').click(); await p.waitForTimeout(500);
+  assert.equal(await p.locator('[data-sh-attn]').count(), 0, 'shAttn=false يخفي الشريط');
+  assert.deepEqual(errs, []); await ctx.close();
+});
+test('v56.379 الإعدادات: شريط «يحتاج انتباهك» على الجوال 390 بلا تجاوز أفقي', async () => {
+  const { p, errs, ctx } = await open({ viewport: { width: 390, height: 844 } }, 'live/Admin/admin');
+  await navOnOrg(p); await p.waitForTimeout(300);
+  await p.evaluate(() => window.setOps(o => ({ ...o, invoices: [...(o.invoices || []), { id: 'dq1', supplierName: 'مورد التجربة', invoiceNo: 'D-77', date: '2026-10-05', total: 100 }, { id: 'dq2', supplierName: 'مورد التجربة', invoiceNo: 'D-77', date: '2026-10-06', total: 100 }] })));
+  await p.locator('[data-adm-home]').click();
+  await p.locator('[data-sh-attn="list"]').waitFor({ timeout: 8000 }); await p.waitForTimeout(300);
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'بلا تجاوز أفقي');
+  await shShot(p, 'attn-mobile-390-ar');
+  assert.deepEqual(errs, []); await ctx.close();
+});
